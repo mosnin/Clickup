@@ -8,8 +8,10 @@ import { clip, parseUrn, readLinks, type Link } from "./_admetosObjects";
 //
 // Operate consumes two Govern events, so that an agent Govern suspends or
 // deletes stops working here at once instead of when its five-minute agent
-// token runs out, and Podium's action items, so that what a call decided
-// someone should do lands in Operate as a task.
+// token runs out; Podium's action items, so that what a call decided
+// someone should do lands in Operate as a task; and Accounts' lifecycle
+// events, so that a person removed from the org (or the org, or Operate's
+// installation in it) loses access here too.
 //
 // Inert unless the bus is configured (ADMETOS_EVENTS_URL, ADMETOS_ISSUER,
 // ADMETOS_CLIENT_ID, ADMETOS_CLIENT_SECRET) AND ADMETOS_WEBHOOK_SECRET_KEY
@@ -29,11 +31,26 @@ export const GOVERN_AGENT_DELETED = "com.admetos.govern.agent.deleted";
 
 export const PODIUM_ACTION_ITEM_CREATED = "com.admetos.podium.action_item.created";
 
+/** ACCOUNTS_EVENT_TYPES in @admetos/contracts: a footing in a workspace changed or ended. */
+export const ACCOUNTS_MEMBER_REMOVED = "com.admetos.accounts.member.removed";
+export const ACCOUNTS_MEMBER_ROLE_CHANGED = "com.admetos.accounts.member.role_changed";
+export const ACCOUNTS_ORGANIZATION_DELETED = "com.admetos.accounts.organization.deleted";
+export const ACCOUNTS_INSTALLATION_REMOVED = "com.admetos.accounts.installation.removed";
+export const ACCOUNTS_AGENT_REVOKED = "com.admetos.accounts.agent.revoked";
+
+/** Operate's app id in Admetos (ADMETOS_APP_ID in _admetosBus.ts). */
+const OPERATE_APP_ID = "operate";
+
 /** What Operate subscribes to, one subscription per type. */
 export const CONSUMED_EVENT_TYPES = [
   GOVERN_AGENT_STATUS_CHANGED,
   GOVERN_AGENT_DELETED,
   PODIUM_ACTION_ITEM_CREATED,
+  ACCOUNTS_MEMBER_REMOVED,
+  ACCOUNTS_MEMBER_ROLE_CHANGED,
+  ACCOUNTS_ORGANIZATION_DELETED,
+  ACCOUNTS_INSTALLATION_REMOVED,
+  ACCOUNTS_AGENT_REVOKED,
 ] as const;
 
 /** Govern's agent id, the same id Admetos agent tokens carry as `agent.id`. */
@@ -320,4 +337,52 @@ export function actionItem(e: InboundEnvelope): ActionItem | null {
     links,
     description,
   };
+}
+
+// ── Accounts: access ending or narrowing ────────────────────────────────
+
+/** An Admetos person id, the subject Operate stores in `clerkId` columns. */
+const ADMETOS_USER_ID = /^usr_[A-Za-z0-9]{8,64}$/;
+const ROLES = ["owner", "admin", "member"] as const;
+type Role = (typeof ROLES)[number];
+
+/** What one Accounts event asks of the workspace mirroring its org. */
+export type AccountsAction =
+  | { kind: "member_removed"; userId: string }
+  | { kind: "member_role_changed"; userId: string; role: Role }
+  | { kind: "organization_deleted" }
+  | { kind: "installation_removed" }
+  | { kind: "agent_revoked"; admetosAgentId: string };
+
+/**
+ * Accounts' lifecycle events, read by their contracts payloads
+ * (ACCOUNTS_EVENT_DATA). Every payload names its workspace in `data.org`; one
+ * that disagrees with the envelope's org is ignored rather than applied to
+ * either. An installation removed for another app is not about Operate.
+ */
+export function accountsAction(e: InboundEnvelope): AccountsAction | null {
+  if (e.data.org !== e.orgid) return null;
+  const userId = typeof e.data.userId === "string" ? e.data.userId : "";
+  switch (e.type) {
+    case ACCOUNTS_MEMBER_REMOVED:
+      return ADMETOS_USER_ID.test(userId) ? { kind: "member_removed", userId } : null;
+    case ACCOUNTS_MEMBER_ROLE_CHANGED: {
+      const role = (ROLES as readonly unknown[]).includes(e.data.role)
+        ? (e.data.role as Role)
+        : null;
+      return ADMETOS_USER_ID.test(userId) && role
+        ? { kind: "member_role_changed", userId, role }
+        : null;
+    }
+    case ACCOUNTS_ORGANIZATION_DELETED:
+      return { kind: "organization_deleted" };
+    case ACCOUNTS_INSTALLATION_REMOVED:
+      return e.data.appId === OPERATE_APP_ID ? { kind: "installation_removed" } : null;
+    case ACCOUNTS_AGENT_REVOKED: {
+      const id = typeof e.data.agentId === "string" ? e.data.agentId : "";
+      return GOVERN_AGENT_ID.test(id) ? { kind: "agent_revoked", admetosAgentId: id } : null;
+    }
+    default:
+      return null;
+  }
 }

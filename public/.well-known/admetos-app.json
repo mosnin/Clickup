@@ -39,7 +39,16 @@
       { "type": "com.admetos.operate.sprint.started", "description": "A sprint started." },
       { "type": "com.admetos.operate.sprint.completed", "description": "A sprint was completed." }
     ],
-    "subscribes": []
+    "subscribes": [
+      { "filter": "com.admetos.govern.agent.status_changed", "endpoint": "https://www.operate.to/admetos/events" },
+      { "filter": "com.admetos.govern.agent.deleted", "endpoint": "https://www.operate.to/admetos/events" },
+      { "filter": "com.admetos.podium.action_item.created", "endpoint": "https://www.operate.to/admetos/events" },
+      { "filter": "com.admetos.accounts.member.removed", "endpoint": "https://www.operate.to/admetos/events" },
+      { "filter": "com.admetos.accounts.member.role_changed", "endpoint": "https://www.operate.to/admetos/events" },
+      { "filter": "com.admetos.accounts.organization.deleted", "endpoint": "https://www.operate.to/admetos/events" },
+      { "filter": "com.admetos.accounts.installation.removed", "endpoint": "https://www.operate.to/admetos/events" },
+      { "filter": "com.admetos.accounts.agent.revoked", "endpoint": "https://www.operate.to/admetos/events" }
+    ]
   },
   "mcp": { "url": "https://operate.to/api/mcp" },
   "objects": [

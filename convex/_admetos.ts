@@ -41,7 +41,7 @@ export function orgClaim(identity: UserIdentity): AdmetosOrgClaim | null {
 // Placeholder owner for a mirrored workspace whose Admetos owner has not
 // signed in to Operate yet. Never a real subject, so `ownerClerkId ===
 // identity.subject` checks can't match it.
-function unownedMarker(orgId: string) {
+export function unownedMarker(orgId: string) {
   return `admetos-org:${orgId}`;
 }
 

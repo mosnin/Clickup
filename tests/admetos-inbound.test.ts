@@ -8,6 +8,11 @@ import {
   GOVERN_AGENT_DELETED,
   GOVERN_AGENT_STATUS_CHANGED,
   PODIUM_ACTION_ITEM_CREATED,
+  ACCOUNTS_AGENT_REVOKED,
+  ACCOUNTS_INSTALLATION_REMOVED,
+  ACCOUNTS_MEMBER_REMOVED,
+  ACCOUNTS_MEMBER_ROLE_CHANGED,
+  ACCOUNTS_ORGANIZATION_DELETED,
   admetosConsumerConfig,
   checkSignature,
   openSecret,
@@ -16,6 +21,7 @@ import {
   signWebhook,
 } from "../convex/_admetosInbound";
 import { buildEnvelope } from "../convex/_admetosBus";
+import manifest from "../public/.well-known/admetos-app.json";
 
 // Operate consuming Govern's agent events from the Admetos event bus,
 // offline: deliveries are signed here exactly as the bus signs them
@@ -609,5 +615,202 @@ describe("Podium action items", () => {
     expect(task.sourceLinks).toEqual([
       { rel: "from", urn: ITEM_URN, is: "work", title: "Send Acme the revised deck" },
     ]);
+  });
+});
+
+describe("Accounts lifecycle events", () => {
+  const ADA = "usr_ada000001";
+  const accounts = (type: string, data: Record<string, unknown>, orgid = ORG) => ({
+    ...envelope(type, { org: orgid, by: "usr_admin0001", ...data }, orgid),
+    source: "adm://accounts",
+    actorid: "accounts",
+  });
+
+  async function seedMember(
+    workspaceId: Id<"workspaces">,
+    userClerkId: string,
+    role: "owner" | "admin" | "member" = "member",
+  ) {
+    await t.run(async (ctx) => {
+      await ctx.db.insert("memberships", {
+        workspaceId,
+        userClerkId,
+        role,
+        joinedAt: Date.now(),
+      });
+      await ctx.db.insert("admetosPersonTokens", {
+        tokenHash: `${userClerkId}`.padEnd(64, "0"),
+        userClerkId,
+        workspaceId,
+        scopes: ["context:read"],
+        expiresAt: Date.now() + 60_000,
+        createdAt: Date.now(),
+      });
+    });
+  }
+  const memberships = (ws: Id<"workspaces">) =>
+    t.run(async (ctx) =>
+      (await ctx.db.query("memberships").collect()).filter(
+        (m) => m.workspaceId === ws,
+      ),
+    );
+  const personTokens = () =>
+    t.run(async (ctx) => ctx.db.query("admetosPersonTokens").collect());
+
+  it("declares exactly what it subscribes to, so an install grants it", () => {
+    expect(manifest.events.subscribes.map((s) => s.filter)).toEqual([
+      ...CONSUMED_EVENT_TYPES,
+    ]);
+    for (const s of manifest.events.subscribes) {
+      expect(s.endpoint).toBe("https://www.operate.to/admetos/events");
+    }
+  });
+
+  it("subscribes to every Accounts type the contracts define", () => {
+    for (const type of [
+      ACCOUNTS_MEMBER_REMOVED,
+      ACCOUNTS_MEMBER_ROLE_CHANGED,
+      ACCOUNTS_ORGANIZATION_DELETED,
+      ACCOUNTS_INSTALLATION_REMOVED,
+      ACCOUNTS_AGENT_REVOKED,
+    ]) {
+      expect(CONSUMED_EVENT_TYPES).toContain(type);
+    }
+  });
+
+  it("a person removed from the org loses the mirrored membership and their gateway tokens", async () => {
+    const ws = await seedWorkspace(ORG);
+    const other = await seedWorkspace(OTHER_ORG);
+    await seedMember(ws, ADA);
+    await seedMember(ws, "usr_bob000001");
+    await seedMember(other, ADA);
+    await seedSubscription(ORG);
+
+    const res = await deliver(
+      accounts(ACCOUNTS_MEMBER_REMOVED, {
+        memberId: "mem_1",
+        userId: ADA,
+        role: "member",
+        reason: "removed",
+      }),
+    );
+    expect(res.status).toBe(204);
+    expect((await memberships(ws)).map((m) => m.userClerkId)).toEqual(["usr_bob000001"]);
+    // Another org's workspace keeps them, and their tokens there.
+    expect((await memberships(other)).map((m) => m.userClerkId)).toEqual([ADA]);
+    const tokens = await personTokens();
+    expect(tokens.filter((r) => r.userClerkId === ADA).map((r) => r.workspaceId)).toEqual([other]);
+  });
+
+  it("removing the owner gives up the ownership Operate derived", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedMember(ws, "usr_owner001", "owner");
+    await seedSubscription(ORG);
+    await deliver(
+      accounts(ACCOUNTS_MEMBER_REMOVED, {
+        memberId: "mem_1",
+        userId: "usr_owner001",
+        role: "owner",
+        reason: "left",
+      }),
+    );
+    const workspace = await t.run(async (ctx) => ctx.db.get(ws));
+    expect(workspace!.ownerClerkId).toBe(`admetos-org:${ORG}`);
+    expect(await memberships(ws)).toHaveLength(0);
+  });
+
+  it("a role change sets the mirrored role and never adds anyone", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedMember(ws, ADA, "member");
+    await seedSubscription(ORG);
+    await deliver(
+      accounts(ACCOUNTS_MEMBER_ROLE_CHANGED, {
+        memberId: "mem_1",
+        userId: ADA,
+        role: "admin",
+        previousRole: "member",
+      }),
+    );
+    await deliver(
+      accounts(ACCOUNTS_MEMBER_ROLE_CHANGED, {
+        memberId: "mem_2",
+        userId: "usr_stranger1",
+        role: "owner",
+        previousRole: "member",
+      }),
+    );
+    const rows = await memberships(ws);
+    expect(rows.map((m) => [m.userClerkId, m.role])).toEqual([[ADA, "admin"]]);
+  });
+
+  it("ignores a payload whose org disagrees with the envelope", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedMember(ws, ADA);
+    await seedSubscription(ORG);
+    const body = accounts(ACCOUNTS_MEMBER_REMOVED, {
+      memberId: "mem_1",
+      userId: ADA,
+      role: "member",
+      reason: "removed",
+    });
+    body.data = { ...body.data, org: OTHER_ORG };
+    expect((await deliver(body)).status).toBe(204);
+    expect(await memberships(ws)).toHaveLength(1);
+  });
+
+  it("Accounts revoking an agent pauses it and deletes its tokens", async () => {
+    const ws = await seedWorkspace(ORG);
+    const a = await seedAgent(ws);
+    await seedSubscription(ORG);
+    await t.run(async (ctx) =>
+      ctx.db.insert("admetosAgentTokens", {
+        tokenHash: "c".repeat(64),
+        agentId: a,
+        scopes: ["context:read"],
+        expiresAt: Date.now() + 60_000,
+        createdAt: Date.now(),
+      }),
+    );
+    await deliver(accounts(ACCOUNTS_AGENT_REVOKED, { agentId: AGENT_ID }));
+    expect((await agent(a))!.status).toBe("paused");
+    expect(await t.run(async (ctx) => ctx.db.query("admetosAgentTokens").collect())).toHaveLength(0);
+    expect(await events("agent.paused")).toHaveLength(1);
+  });
+
+  it("uninstalling Operate stops every Admetos credential but keeps the members", async () => {
+    const ws = await seedWorkspace(ORG);
+    const a = await seedAgent(ws);
+    await seedMember(ws, ADA);
+    await seedSubscription(ORG);
+    // Another app's uninstall is not about Operate.
+    await deliver(
+      accounts(ACCOUNTS_INSTALLATION_REMOVED, {
+        appId: "podium",
+        installationId: "ins_1",
+      }),
+    );
+    expect((await agent(a))!.status).toBe("active");
+    await deliver(
+      accounts(ACCOUNTS_INSTALLATION_REMOVED, {
+        appId: "operate",
+        installationId: "ins_2",
+      }),
+    );
+    expect((await agent(a))!.status).toBe("paused");
+    expect(await personTokens()).toHaveLength(0);
+    expect(await memberships(ws)).toHaveLength(1);
+  });
+
+  it("deleting the org removes every mirrored membership and credential, not the work", async () => {
+    const ws = await seedWorkspace(ORG);
+    const a = await seedAgent(ws);
+    await seedMember(ws, ADA, "owner");
+    await seedMember(ws, "usr_bob000001");
+    await seedSubscription(ORG);
+    await deliver(accounts(ACCOUNTS_ORGANIZATION_DELETED, {}));
+    expect(await memberships(ws)).toHaveLength(0);
+    expect(await personTokens()).toHaveLength(0);
+    expect((await agent(a))!.status).toBe("paused");
+    expect(await t.run(async (ctx) => ctx.db.get(ws))).not.toBeNull();
   });
 });

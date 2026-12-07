@@ -2041,7 +2041,8 @@ export default defineSchema({
   })
     .index("by_token_hash", ["tokenHash"])
     .index("by_expires", ["expiresAt"])
-    .index("by_user", ["userClerkId"]),
+    .index("by_user", ["userClerkId"])
+    .index("by_workspace", ["workspaceId"]),
 
   // Admetos event bus webhook subscriptions Operate holds, one per (org,
   // consumed type) (convex/admetosSubscriptions.ts). The signing secret the
