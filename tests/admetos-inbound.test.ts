@@ -13,6 +13,8 @@ import {
   ACCOUNTS_MEMBER_REMOVED,
   ACCOUNTS_MEMBER_ROLE_CHANGED,
   ACCOUNTS_ORGANIZATION_DELETED,
+  ACCOUNTS_PERSON_ERASED,
+  FORMER_MEMBER,
   admetosConsumerConfig,
   checkSignature,
   openSecret,
@@ -673,6 +675,7 @@ describe("Accounts lifecycle events", () => {
       ACCOUNTS_ORGANIZATION_DELETED,
       ACCOUNTS_INSTALLATION_REMOVED,
       ACCOUNTS_AGENT_REVOKED,
+      ACCOUNTS_PERSON_ERASED,
     ]) {
       expect(CONSUMED_EVENT_TYPES).toContain(type);
     }
@@ -858,5 +861,161 @@ describe("Accounts lifecycle events", () => {
     expect(await personTokens()).toHaveLength(0);
     expect((await agent(a))!.status).toBe("paused");
     expect(await t.run(async (ctx) => ctx.db.get(ws))).not.toBeNull();
+  });
+
+  describe("person.erased", () => {
+    const erased = (orgid = ORG) =>
+      accounts(ACCOUNTS_PERSON_ERASED, { userId: ADA, by: ADA }, orgid);
+
+    async function seedPerson(ws: Id<"workspaces">, other: Id<"workspaces">) {
+      await t.run(async (ctx) => {
+        await ctx.db.insert("users", {
+          clerkId: ADA,
+          email: "ada@example.com",
+          emailVerified: true,
+          name: "Ada Lovelace",
+          imageUrl: "https://img.example/ada.png",
+        });
+        await ctx.db.insert("uiPreferences", { userClerkId: ADA, appearance: {}, updatedAt: Date.now() });
+        await ctx.db.insert("mentions", {
+          mentionedClerkId: ADA,
+          parentType: "workspace",
+          parentId: ws,
+          createdAt: Date.now(),
+        });
+        for (const scopeId of [ws, other]) {
+          await ctx.db.insert("pages", {
+            title: "Plan",
+            markdown: "# Plan",
+            scopeType: "workspace",
+            scopeId,
+            position: 0,
+            createdByActorId: ADA,
+            createdByName: "Ada Lovelace",
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          });
+          await ctx.db.insert("events", {
+            scopeType: "workspace",
+            scopeId,
+            type: "task.created",
+            actorType: "user",
+            actorId: ADA,
+            actorName: "Ada Lovelace",
+            entityType: "task",
+            entityId: "task_1",
+            entityTitle: "Ship it",
+            createdAt: Date.now(),
+          });
+        }
+      });
+    }
+    const user = () =>
+      t.run(async (ctx) =>
+        (await ctx.db.query("users").collect()).find((u) => u.clerkId === ADA) ?? null,
+      );
+    const pagesIn = (ws: Id<"workspaces">) =>
+      t.run(async (ctx) =>
+        (await ctx.db.query("pages").collect()).filter((p) => p.scopeId === ws),
+      );
+    const authoredIn = (ws: Id<"workspaces">) =>
+      t.run(async (ctx) =>
+        (await ctx.db.query("events").collect()).filter(
+          (e) => e.scopeId === ws && e.type === "task.created",
+        ),
+      );
+
+    it("is declared in the manifest and the consumed types alike", () => {
+      expect(CONSUMED_EVENT_TYPES).toContain(ACCOUNTS_PERSON_ERASED);
+      expect(manifest.events.subscribes.map((s) => s.filter)).toContain(
+        ACCOUNTS_PERSON_ERASED,
+      );
+    });
+
+    it("erases the profile, their own rows and their name on this workspace's records, keeping the work", async () => {
+      const ws = await seedWorkspace(ORG);
+      const other = await seedWorkspace(OTHER_ORG);
+      await seedMember(ws, ADA);
+      await seedMember(other, ADA);
+      await seedPerson(ws, other);
+      await seedSubscription(ORG);
+
+      // member.removed came first, as Accounts sends it.
+      await deliver(
+        accounts(ACCOUNTS_MEMBER_REMOVED, {
+          memberId: "mem_1",
+          userId: ADA,
+          role: "member",
+          reason: "left",
+          by: ADA,
+        }),
+      );
+      expect((await deliver(erased())).status).toBe(204);
+
+      const row = await user();
+      expect(row).toMatchObject({ clerkId: ADA, name: FORMER_MEMBER, email: "" });
+      expect(row!.imageUrl).toBeUndefined();
+      expect(row!.erasedAt).toBeTypeOf("number");
+      expect(await t.run(async (ctx) => ctx.db.query("uiPreferences").collect())).toHaveLength(0);
+      expect(await t.run(async (ctx) => ctx.db.query("mentions").collect())).toHaveLength(0);
+
+      // The work stays, without their name.
+      const [page] = await pagesIn(ws);
+      expect(page).toMatchObject({ title: "Plan", createdByActorId: ADA, createdByName: FORMER_MEMBER });
+      expect((await authoredIn(ws))[0].actorName).toBe(FORMER_MEMBER);
+      const audit = await events("member.removed");
+      expect(audit).toHaveLength(1);
+      expect(audit[0].entityTitle).toBe(FORMER_MEMBER);
+
+      // Another org's workspace waits for its own event.
+      expect((await pagesIn(other))[0].createdByName).toBe("Ada Lovelace");
+      expect((await authoredIn(other))[0].actorName).toBe("Ada Lovelace");
+      expect((await memberships(other)).map((m) => m.userClerkId)).toEqual([ADA]);
+    });
+
+    it("ends access when it arrives before member.removed, and a replay is a no-op", async () => {
+      const ws = await seedWorkspace(ORG);
+      await seedMember(ws, ADA, "admin");
+      await seedPerson(ws, ws);
+      await seedSubscription(ORG);
+      const event = erased();
+
+      expect((await deliver(event)).status).toBe(204);
+      expect(await memberships(ws)).toHaveLength(0);
+      expect((await personTokens()).filter((r) => r.userClerkId === ADA)).toHaveLength(0);
+      expect(await events("member.removed")).toHaveLength(1);
+      const erasedAt = (await user())!.erasedAt;
+
+      expect((await deliver(event)).status).toBe(204);
+      expect((await user())!.erasedAt).toBe(erasedAt);
+      expect(await events("member.removed")).toHaveLength(1);
+
+      // The late member.removed finds nothing left to do.
+      await deliver(
+        accounts(ACCOUNTS_MEMBER_REMOVED, {
+          memberId: "mem_1",
+          userId: ADA,
+          role: "admin",
+          reason: "left",
+          by: ADA,
+        }),
+      );
+      expect(await events("member.removed")).toHaveLength(1);
+      expect((await user())!.name).toBe(FORMER_MEMBER);
+    });
+
+    it("refuses a bad signature, and an org Operate does not mirror touches nothing", async () => {
+      const ws = await seedWorkspace(ORG);
+      await seedMember(ws, ADA);
+      await seedPerson(ws, ws);
+      await seedSubscription(ORG);
+      await seedSubscription("org_unknown1", "whsec_unknown", "sub_unknown1");
+
+      expect((await deliver(erased(), { secret: "whsec_wrong" })).status).toBe(401);
+      expect((await deliver(erased("org_unknown1"), { secret: "whsec_unknown" })).status).toBe(204);
+      expect((await user())!.name).toBe("Ada Lovelace");
+      expect(await memberships(ws)).toHaveLength(1);
+      expect((await pagesIn(ws))[0].createdByName).toBe("Ada Lovelace");
+    });
   });
 });

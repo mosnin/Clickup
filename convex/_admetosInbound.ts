@@ -37,6 +37,11 @@ export const ACCOUNTS_MEMBER_ROLE_CHANGED = "com.admetos.accounts.member.role_ch
 export const ACCOUNTS_ORGANIZATION_DELETED = "com.admetos.accounts.organization.deleted";
 export const ACCOUNTS_INSTALLATION_REMOVED = "com.admetos.accounts.installation.removed";
 export const ACCOUNTS_AGENT_REVOKED = "com.admetos.accounts.agent.revoked";
+/** ADR 0020: the person deleted their Admetos account. Sent per workspace, after member.removed. */
+export const ACCOUNTS_PERSON_ERASED = "com.admetos.accounts.person.erased";
+
+/** What an erased person is called wherever their work stays behind. */
+export const FORMER_MEMBER = "Former member";
 
 /** Operate's app id in Admetos (ADMETOS_APP_ID in _admetosBus.ts). */
 const OPERATE_APP_ID = "operate";
@@ -51,6 +56,7 @@ export const CONSUMED_EVENT_TYPES = [
   ACCOUNTS_ORGANIZATION_DELETED,
   ACCOUNTS_INSTALLATION_REMOVED,
   ACCOUNTS_AGENT_REVOKED,
+  ACCOUNTS_PERSON_ERASED,
 ] as const;
 
 /** Govern's agent id, the same id Admetos agent tokens carry as `agent.id`. */
@@ -350,6 +356,7 @@ type Role = (typeof ROLES)[number];
 export type AccountsAction =
   | { kind: "member_removed"; userId: string; reason: "removed" | "left" }
   | { kind: "member_role_changed"; userId: string; role: Role }
+  | { kind: "person_erased"; userId: string }
   | { kind: "organization_deleted" }
   | { kind: "installation_removed" }
   | { kind: "agent_revoked"; admetosAgentId: string };
@@ -380,6 +387,8 @@ export function accountsAction(e: InboundEnvelope): AccountsAction | null {
         ? { kind: "member_role_changed", userId, role }
         : null;
     }
+    case ACCOUNTS_PERSON_ERASED:
+      return ADMETOS_USER_ID.test(userId) ? { kind: "person_erased", userId } : null;
     case ACCOUNTS_ORGANIZATION_DELETED:
       return { kind: "organization_deleted" };
     case ACCOUNTS_INSTALLATION_REMOVED:

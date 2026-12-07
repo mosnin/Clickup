@@ -16,6 +16,7 @@ import {
   openSecret,
   parseEnvelope,
   secretAad,
+  FORMER_MEMBER,
 } from "./_admetosInbound";
 import {
   blockAdmetosAgent,
@@ -55,6 +56,11 @@ import { unownedMarker } from "./_admetos";
 //     involved and delete their Admetos tokens, and the former deletes every
 //     person token in the workspace, so nothing Admetos minted works here.
 //   - organization.deleted does all of that and deletes every membership.
+//   - person.erased (ADR 0020: the person deleted their Admetos account)
+//     ends access as member.removed does, in case that has not arrived,
+//     then erases Operate's copy of them: the profile row keeps only its id
+//     and reads "Former member", their own settings, inbox and presence go,
+//     and the names copied onto this workspace's records are replaced.
 // The records themselves stay: deleting work is a decision for a person,
 // and a platform admin can still export it.
 
@@ -99,6 +105,7 @@ export const apply = internalMutation({
           userId: v.string(),
           role: v.union(v.literal("owner"), v.literal("admin"), v.literal("member")),
         }),
+        v.object({ kind: v.literal("person_erased"), userId: v.string() }),
         v.object({ kind: v.literal("organization_deleted") }),
         v.object({ kind: v.literal("installation_removed") }),
         v.object({ kind: v.literal("agent_revoked"), admetosAgentId: v.string() }),
@@ -262,7 +269,11 @@ async function applyAccounts(
   const workspaceId = workspace._id;
   const unowned = unownedMarker(orgId);
 
-  if (action.kind === "member_removed" || action.kind === "member_role_changed") {
+  if (
+    action.kind === "member_removed" ||
+    action.kind === "member_role_changed" ||
+    action.kind === "person_erased"
+  ) {
     const membership = await ctx.db
       .query("memberships")
       .withIndex("by_user_and_workspace", (q) =>
@@ -284,7 +295,7 @@ async function applyAccounts(
         entityTitle: person?.name ?? action.userId,
         payload: { source: "admetos", ...payload },
       });
-    if (action.kind === "member_removed") {
+    if (action.kind === "member_removed" || action.kind === "person_erased") {
       if (membership) await ctx.db.delete(membership._id);
       await revokePersonTokens(ctx, workspaceId, action.userId);
       if (workspace.ownerClerkId === action.userId) {
@@ -293,8 +304,11 @@ async function applyAccounts(
       if (membership) {
         await audit("member.removed", {
           role: membership.role,
-          reason: action.reason,
+          reason: action.kind === "member_removed" ? action.reason : "left",
         });
+      }
+      if (action.kind === "person_erased") {
+        await erasePerson(ctx, workspaceId, action.userId, person);
       }
       return 0;
     }
@@ -361,6 +375,112 @@ async function applyAccounts(
     await ctx.db.patch(workspaceId, { ownerClerkId: unowned });
   }
   return paused;
+}
+
+/**
+ * Erase Operate's copy of a person whose Admetos account is gone (ADR 0020).
+ * Idempotent: every step is a delete or an overwrite with the same value.
+ *
+ * The profile row is one per person, not per workspace, and the account it
+ * mirrors no longer exists, so it keeps only its id (records still point at
+ * it) and every reader shows "Former member". What only that person used
+ * (appearance, layouts, favourites, notifications, their mention inbox,
+ * presence, read markers) is deleted. Work in this workspace stays with the
+ * workspace; the names copied onto it are replaced. Another workspace's
+ * copies wait for that workspace's own event.
+ */
+async function erasePerson(
+  ctx: MutationCtx,
+  workspaceId: Id<"workspaces">,
+  userId: string,
+  person: Doc<"users"> | null,
+): Promise<void> {
+  const oldName = person && !person.erasedAt ? person.name : undefined;
+  if (person && !person.erasedAt) {
+    await ctx.db.patch(person._id, {
+      name: FORMER_MEMBER,
+      email: "",
+      emailVerified: undefined,
+      imageUrl: undefined,
+      suspendedReason: undefined,
+      erasedAt: Date.now(),
+    });
+  }
+
+  const own = [
+    ctx.db.query("uiPreferences").withIndex("by_user", (q) => q.eq("userClerkId", userId)).collect(),
+    ctx.db.query("screenLayouts").withIndex("by_user", (q) => q.eq("userClerkId", userId)).collect(),
+    ctx.db.query("favorites").withIndex("by_user", (q) => q.eq("userClerkId", userId)).collect(),
+    ctx.db.query("notifications").withIndex("by_user", (q) => q.eq("userClerkId", userId)).collect(),
+    ctx.db.query("mentions").withIndex("by_user", (q) => q.eq("mentionedClerkId", userId)).collect(),
+    ctx.db.query("presence").withIndex("by_actor", (q) => q.eq("actorId", userId)).collect(),
+    ctx.db.query("channelReads").withIndex("by_actor", (q) => q.eq("actorId", userId)).collect(),
+  ];
+  for (const rows of await Promise.all(own)) {
+    for (const row of rows) await ctx.db.delete(row._id);
+  }
+
+  // Names copied onto this workspace's records.
+  const scope = String(workspaceId);
+  const authored = await ctx.db
+    .query("events")
+    .withIndex("by_actor", (q) => q.eq("actorType", "user").eq("actorId", userId))
+    .collect();
+  for (const e of authored) {
+    if (e.scopeId === scope && e.actorName !== FORMER_MEMBER) {
+      await ctx.db.patch(e._id, { actorName: FORMER_MEMBER });
+    }
+  }
+  const aboutThem = await ctx.db
+    .query("events")
+    .withIndex("by_actor", (q) => q.eq("actorType", "system").eq("actorId", "admetos"))
+    .collect();
+  for (const e of aboutThem) {
+    if (e.scopeId === scope && e.entityId === userId && e.entityTitle !== FORMER_MEMBER) {
+      await ctx.db.patch(e._id, { entityTitle: FORMER_MEMBER });
+    }
+  }
+  const pages = await ctx.db
+    .query("pages")
+    .withIndex("by_scope", (q) => q.eq("scopeType", "workspace").eq("scopeId", scope))
+    .collect();
+  for (const page of pages) {
+    const patch: Partial<Doc<"pages">> = {};
+    if (page.createdByActorId === userId) patch.createdByName = FORMER_MEMBER;
+    if (page.updatedByActorId === userId) patch.updatedByName = FORMER_MEMBER;
+    if (Object.keys(patch).length) await ctx.db.patch(page._id, patch);
+    const revisions = await ctx.db
+      .query("pageRevisions")
+      .withIndex("by_page", (q) => q.eq("pageId", page._id))
+      .collect();
+    for (const r of revisions) {
+      if (r.actorId === userId && r.actorName !== FORMER_MEMBER) {
+        await ctx.db.patch(r._id, { actorName: FORMER_MEMBER });
+      }
+    }
+  }
+  const nodes = await ctx.db
+    .query("planNodes")
+    .withIndex("by_scope_and_kind", (q) => q.eq("scopeType", "workspace").eq("scopeId", scope))
+    .collect();
+  for (const n of nodes) {
+    const patch: Partial<Doc<"planNodes">> = {};
+    if (n.authorId === userId) patch.authorName = FORMER_MEMBER;
+    if (n.acceptedByClerkId === userId) patch.acceptedByName = FORMER_MEMBER;
+    if (oldName && n.retractedByName === oldName) patch.retractedByName = FORMER_MEMBER;
+    if (Object.keys(patch).length) await ctx.db.patch(n._id, patch);
+  }
+  if (oldName) {
+    const channels = await ctx.db
+      .query("channels")
+      .withIndex("by_scope", (q) => q.eq("scopeType", "workspace").eq("scopeId", scope))
+      .collect();
+    for (const c of channels) {
+      if (c.lastMessageByName === oldName) {
+        await ctx.db.patch(c._id, { lastMessageByName: FORMER_MEMBER });
+      }
+    }
+  }
 }
 
 function reply(status: number, error?: string): Response {

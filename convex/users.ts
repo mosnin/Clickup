@@ -95,6 +95,9 @@ export const ensureCurrent = mutation({
     if (!identity) throw new ConvexError("Not authenticated");
 
     const existing = await userByClerkId(ctx, identity.subject);
+    // An erased account is never filled in again: a token that outlived the
+    // deletion must not bring the name back.
+    if (existing?.erasedAt) throw new ConvexError("This account was deleted");
     // Admetos has no user webhook: its signed ID token is the profile, so
     // this mutation plays the webhook's part and keeps the row current.
     const admetos = isAdmetosIdentity(identity);

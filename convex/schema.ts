@@ -41,6 +41,10 @@ export default defineSchema({
     // every authenticated operation (enforced in _authz.requireIdentity).
     suspendedAt: v.optional(v.number()),
     suspendedReason: v.optional(v.string()),
+    // The Admetos account behind this row was deleted (ADR 0020,
+    // accounts.person.erased): the row keeps only its id, so records that
+    // point at it read "Former member", and it is never filled in again.
+    erasedAt: v.optional(v.number()),
   })
     .index("by_clerk_id", ["clerkId"])
     .index("by_email", ["email"]),
