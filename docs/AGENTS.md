@@ -32,6 +32,18 @@ its keys and webhooks.
 }
 ```
 
+**Admetos agent token** — an agent registered in Admetos Govern needs no
+Operate key. It sends its short-lived Admetos agent token as the bearer
+(`Authorization: Bearer <jwt>`) instead of `cua_…`. Operate verifies it
+offline against the Admetos issuer (ES256, `aud` =
+`urn:admetos:app:operate`), maps the token's org to the workspace that
+mirrors it, and on first use creates the agent there **read-only**; a
+workspace admin promotes it on its agent page. From then on it is governed
+like any keyed agent (pause, stop, budgets, list limits, metering). A token
+without `context:write` can only read, whatever the agent's role. A person's
+token is refused. Requires `ADMETOS_ISSUER` and `ADMETOS_AGENT_TOKEN_SECRET`
+(Next and Convex); otherwise JWT bearers are refused and keys work as before.
+
 **stdio** — for clients that only launch local servers, use the bundled
 proxy:
 

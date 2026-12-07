@@ -75,7 +75,9 @@ async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
   return await res.json();
 }
 
-export async function discover(config: AdmetosConfig): Promise<Discovery> {
+export async function discover(
+  config: Pick<AdmetosConfig, "issuer">,
+): Promise<Discovery> {
   const now = Date.now();
   if (
     discoveryCache &&
@@ -97,7 +99,7 @@ export async function discover(config: AdmetosConfig): Promise<Discovery> {
   return doc;
 }
 
-async function keySet(discovery: Discovery, forceReload = false) {
+export async function keySet(discovery: Discovery, forceReload = false) {
   const now = Date.now();
   if (
     !forceReload &&

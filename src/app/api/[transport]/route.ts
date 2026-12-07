@@ -17,6 +17,7 @@ import { QUERY_VOCABULARY } from "@/lib/data-stream";
 import { ALL_SHAPES } from "@/lib/panel";
 import { STYLE_ENUMS } from "@/lib/component-style";
 import { oauthResource } from "@/lib/oauth-server";
+import { admetosAgentTokenGate } from "@/lib/admetos/agent-token";
 // The Chat dashboard's agent surface (C6b). A separate application sharing one
 // endpoint (D11), so its catalog lives in its own module and lands here in one
 // line rather than growing this file by a twelfth of itself.
@@ -33,6 +34,9 @@ import {
 //
 //   { "url": "https://<app>/api/mcp",
 //     "headers": { "Authorization": "Bearer cua_..." } }
+//
+// An Admetos agent token (ADR 0011) works in place of the key when the
+// deployment is configured for it; see src/lib/admetos/agent-token.ts.
 //
 // Every tool is a thin adapter over the key-authenticated Convex functions
 // in convex/agentApi.ts — authorization, validation, events, and webhooks
@@ -3195,6 +3199,12 @@ async function guarded(req: Request): Promise<Response> {
   if (pathname !== "/api/mcp") {
     return new Response("Not found", { status: 404 });
   }
+  // An Admetos agent token (a JWT bearer) is verified here, offline, and
+  // registered with Convex; from then on it is the agent's credential like a
+  // `cua_` key and every tool below takes the same path. Operate keys pass
+  // through untouched.
+  const agentTokenRefusal = await admetosAgentTokenGate(req);
+  if (agentTokenRefusal) return withCors(req, agentTokenRefusal);
   // Streamable HTTP formally asks clients to advertise both response types.
   // A large share of first connections are hand-written curl commands,
   // though, and older examples only sent Content-Type. Normalize that narrow

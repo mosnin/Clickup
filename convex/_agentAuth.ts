@@ -3,6 +3,7 @@ import type { QueryCtx, MutationCtx, DatabaseWriter } from "./_generated/server"
 import type { Doc, Id } from "./_generated/dataModel";
 import { getSpaceForList } from "./_authz";
 import { buildPaymentRequired, paymentRequiredError, x402Config } from "./_x402";
+import { ADMETOS_AGENT_WRITE_SCOPE } from "./_admetos";
 import {
   ADMIN_BURST_LIMIT_PER_MINUTE,
   ADMIN_DAILY_ACTION_LIMIT,
@@ -129,7 +130,10 @@ export async function requireAgentByKey(
   expectedOAuthResource?: string,
 ): Promise<{
   agent: Doc<"agents">;
-  key: Doc<"agentKeys"> | Doc<"oauthAccessTokens">;
+  key:
+    | Doc<"agentKeys">
+    | Doc<"oauthAccessTokens">
+    | Doc<"admetosAgentTokens">;
 }> {
   const keyHash = sha256Hex(apiKey);
   const agentKey = await ctx.db
@@ -142,17 +146,42 @@ export async function requireAgentByKey(
         .query("oauthAccessTokens")
         .withIndex("by_token_hash", (q) => q.eq("tokenHash", keyHash))
         .unique();
-  const key = agentKey ?? oauthToken;
+  // An Admetos agent token the MCP route verified and registered
+  // (convex/admetosAgents.ts). From here on it is one more credential: same
+  // agent row, same role, pause, stop, budget, burst and metering checks.
+  const admetosToken =
+    agentKey || oauthToken
+      ? null
+      : await ctx.db
+          .query("admetosAgentTokens")
+          .withIndex("by_token_hash", (q) => q.eq("tokenHash", keyHash))
+          .unique();
+  const key = agentKey ?? oauthToken ?? admetosToken;
   if (
     !key ||
-    key.revokedAt !== undefined ||
-    (oauthToken !== null && oauthToken.expiresAt <= Date.now())
+    (agentKey !== null && agentKey.revokedAt !== undefined) ||
+    (oauthToken !== null &&
+      (oauthToken.revokedAt !== undefined ||
+        oauthToken.expiresAt <= Date.now())) ||
+    (admetosToken !== null && admetosToken.expiresAt <= Date.now())
   ) {
     throw new ConvexError("Invalid API key");
   }
   const agent = await ctx.db.get(key.agentId);
   if (!agent) throw new ConvexError("Invalid API key");
   if (agent.status !== "active") throw new ConvexError("Agent is paused");
+  // The token's scopes cap the agent's role: no write scope, no writes,
+  // whatever the row says. The effective permission is the lesser of the
+  // two (the role check below still applies to tokens that carry it).
+  if (
+    admetosToken &&
+    mode === "write" &&
+    !admetosToken.scopes.includes(ADMETOS_AGENT_WRITE_SCOPE)
+  ) {
+    throw new ConvexError(
+      `This agent token is read-only (no ${ADMETOS_AGENT_WRITE_SCOPE} scope)`,
+    );
+  }
   if (oauthToken) {
     let stillAuthorized: boolean;
     if (agent.parentType === "user") {

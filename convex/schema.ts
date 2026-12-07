@@ -1972,12 +1972,36 @@ export default defineSchema({
     lastHeartbeatAt: v.optional(v.number()),
     currentTaskId: v.optional(v.id("tasks")),
     statusText: v.optional(v.string()),
+    // The Govern agent id (`agt_…`) of an agent that arrived with an
+    // Admetos agent token rather than an Operate key. Provisioned on first
+    // use (convex/admetosAgents.ts); unset for every other agent.
+    admetosAgentId: v.optional(v.string()),
     createdAt: v.number(),
   })
     .index("by_parent", ["parentType", "parentId"])
     // Revoking a fleet is an index range over its members, not a scan of
     // every agent in the scope.
-    .index("by_grant", ["provisionedByGrantId"]),
+    .index("by_grant", ["provisionedByGrantId"])
+    .index("by_admetos_agent", ["admetosAgentId"]),
+
+  // Admetos agent tokens the MCP route has verified (ADR 0011). Convex
+  // cannot check the issuer's signature, so the Next route does, then
+  // registers the token's hash here behind a server-only secret; the token
+  // then works as the agent's `apiKey` until it expires (≤5 minutes), going
+  // through requireAgentByKey like any other credential. Rows past
+  // expiresAt are dead and swept on later registrations.
+  admetosAgentTokens: defineTable({
+    tokenHash: v.string(),
+    agentId: v.id("agents"),
+    // The token's scopes. Without the write scope the agent is read-only
+    // whatever its role says.
+    scopes: v.array(v.string()),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+    lastUsedAt: v.optional(v.number()),
+  })
+    .index("by_token_hash", ["tokenHash"])
+    .index("by_expires", ["expiresAt"]),
 
   // One row per (agent, UTC day) counting mutations, for the daily action
   // budget. Cheap: single indexed read + patch per agent mutation.

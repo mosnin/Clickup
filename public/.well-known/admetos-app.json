@@ -20,8 +20,11 @@
       "offline_access",
       "org:read",
       "events:publish",
-      "events:subscribe"
-    ]
+      "events:subscribe",
+      "context:read",
+      "context:write"
+    ],
+    "agents": { "scopes": ["context:read", "context:write"] }
   },
   "events": {
     "publishes": [

@@ -126,3 +126,31 @@ export function secretsMatch(a: string, b: string): boolean {
   }
   return diff === 0;
 }
+
+// ── Agent tokens (Admetos ADR 0011) ────────────────────────────────────
+//
+// Operate's manifest id; its agent tokens carry `aud` = the app audience.
+// Must equal `id` in public/.well-known/admetos-app.json (a test checks).
+export const ADMETOS_APP_ID = "operate";
+export const ADMETOS_APP_AUDIENCE = `urn:admetos:app:${ADMETOS_APP_ID}`;
+
+// The scopes Operate declares under `auth.agents.scopes`. The platform's
+// scope vocabulary is closed, so these are its generic context scopes, not
+// Operate's own `operate:*` OAuth scopes: read lets an agent call every read
+// tool, write additionally lets it act (still capped by the agent's role).
+export const ADMETOS_AGENT_READ_SCOPE = "context:read";
+export const ADMETOS_AGENT_WRITE_SCOPE = "context:write";
+export const ADMETOS_AGENT_SCOPES = [
+  ADMETOS_AGENT_READ_SCOPE,
+  ADMETOS_AGENT_WRITE_SCOPE,
+] as const;
+
+// Server-to-Convex secret for registering verified agent tokens. Shorter
+// than this is treated as unset: the registration path then refuses
+// everything rather than trusting a guessable value.
+export const MIN_AGENT_TOKEN_SECRET_LENGTH = 32;
+
+export function agentTokenSecret(): string | null {
+  const value = process.env.ADMETOS_AGENT_TOKEN_SECRET?.trim() ?? "";
+  return value.length >= MIN_AGENT_TOKEN_SECRET_LENGTH ? value : null;
+}

@@ -24,6 +24,7 @@ import type * as _scope from "../_scope.js";
 import type * as _situations from "../_situations.js";
 import type * as _webhookNetwork from "../_webhookNetwork.js";
 import type * as _x402 from "../_x402.js";
+import type * as admetosAgents from "../admetosAgents.js";
 import type * as admetosBus from "../admetosBus.js";
 import type * as admin from "../admin.js";
 import type * as agentAi from "../agentAi.js";
@@ -178,6 +179,7 @@ declare const fullApi: ApiFromModules<{
   _situations: typeof _situations;
   _webhookNetwork: typeof _webhookNetwork;
   _x402: typeof _x402;
+  admetosAgents: typeof admetosAgents;
   admetosBus: typeof admetosBus;
   admin: typeof admin;
   agentAi: typeof agentAi;
