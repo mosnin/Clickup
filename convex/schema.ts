@@ -2001,7 +2001,23 @@ export default defineSchema({
     lastUsedAt: v.optional(v.number()),
   })
     .index("by_token_hash", ["tokenHash"])
-    .index("by_expires", ["expiresAt"]),
+    .index("by_expires", ["expiresAt"])
+    .index("by_agent", ["agentId"]),
+
+  // Govern agents a workspace removed. Without a row here, the next Admetos
+  // agent token for that Govern id would provision the agent again
+  // (convex/admetosAgents.ts), so deleting it would last five minutes.
+  // Written by agents.remove and by Govern's own agent.deleted event;
+  // registerAgentToken refuses a blocked id; an owner or admin lifts the
+  // block with agents.unblockAdmetosAgent.
+  admetosAgentBlocks: defineTable({
+    workspaceId: v.id("workspaces"),
+    admetosAgentId: v.string(),
+    // "removed": a person here deleted it. "govern_deleted": Govern did.
+    reason: v.union(v.literal("removed"), v.literal("govern_deleted")),
+    blockedBy: v.string(),
+    createdAt: v.number(),
+  }).index("by_workspace_agent", ["workspaceId", "admetosAgentId"]),
 
   // One row per (agent, UTC day) counting mutations, for the daily action
   // budget. Cheap: single indexed read + patch per agent mutation.

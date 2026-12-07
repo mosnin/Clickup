@@ -8,6 +8,7 @@ import {
 } from "./_admetos";
 import { assertCanCreateAgent } from "./_adminEntitlements";
 import { emitEvent } from "./events";
+import { isAdmetosAgentBlocked } from "./_admetosAgentBlock";
 
 // Admetos agent tokens (Admetos ADR 0011) on Operate's MCP endpoint.
 //
@@ -87,6 +88,15 @@ export const registerAgentToken = mutation({
     }
     if (workspace.suspendedAt !== undefined) {
       refuse("workspace_suspended", "This workspace is suspended");
+    }
+
+    // Removed here (or deleted in Govern): stays removed until an owner or
+    // admin lifts the block, rather than coming back on its next token.
+    if (await isAdmetosAgentBlocked(ctx, workspace._id, args.agentId)) {
+      refuse(
+        "agent_removed",
+        "This agent was removed from the workspace. An owner or admin can allow it again.",
+      );
     }
 
     let agent = await ctx.db

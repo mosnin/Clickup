@@ -352,6 +352,85 @@ describe("Admetos agent tokens on /api/mcp", () => {
     ).rejects.toThrow(/paused/);
   });
 
+  describe("removal is sticky", () => {
+    async function asAdmin(workspaceId: Id<"workspaces">, role: "owner" | "admin" | "member" = "admin") {
+      await t.run(async (ctx) =>
+        ctx.db.insert("memberships", {
+          workspaceId,
+          userClerkId: "usr_admin001",
+          role,
+          joinedAt: Date.now(),
+        }),
+      );
+      return t.withIdentity({ subject: "usr_admin001" });
+    }
+
+    it("removing an Admetos agent refuses its next token and deletes its token rows", async () => {
+      const workspaceId = await seedWorkspace();
+      const admin = await asAdmin(workspaceId);
+      const token = await mint();
+      expect(await gate(token)).toBeNull();
+      const [a] = await agents();
+      expect(
+        await t.run(async (ctx) => ctx.db.query("admetosAgentTokens").collect()),
+      ).toHaveLength(1);
+
+      await admin.mutation(api.agents.remove, { agentId: a._id });
+
+      expect(
+        await t.run(async (ctx) => ctx.db.query("admetosAgentTokens").collect()),
+      ).toHaveLength(0);
+      const r = await refusal(await mint());
+      expect(r.status).toBe(403);
+      expect(r.body.error).toBe("agent_removed");
+      expect(await agents()).toHaveLength(0);
+    });
+
+    it("lifting the block lets the agent be provisioned again", async () => {
+      const workspaceId = await seedWorkspace();
+      const admin = await asAdmin(workspaceId);
+      await gate(await mint());
+      const [a] = await agents();
+      await admin.mutation(api.agents.remove, { agentId: a._id });
+
+      const res = await admin.mutation(api.agents.unblockAdmetosAgent, {
+        workspaceId,
+        admetosAgentId: AGENT.id,
+      });
+      expect(res.unblocked).toBe(true);
+      expect(await gate(await mint())).toBeNull();
+      const rows = await agents();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ admetosAgentId: AGENT.id, role: "readonly" });
+    });
+
+    it("only an owner or admin can lift the block", async () => {
+      const workspaceId = await seedWorkspace();
+      const admin = await asAdmin(workspaceId);
+      await gate(await mint());
+      const [a] = await agents();
+      await admin.mutation(api.agents.remove, { agentId: a._id });
+
+      await t.run(async (ctx) =>
+        ctx.db.insert("memberships", {
+          workspaceId,
+          userClerkId: "usr_member01",
+          role: "member",
+          joinedAt: Date.now(),
+        }),
+      );
+      await expect(
+        t
+          .withIdentity({ subject: "usr_member01" })
+          .mutation(api.agents.unblockAdmetosAgent, {
+            workspaceId,
+            admetosAgentId: AGENT.id,
+          }),
+      ).rejects.toThrow(/owners and admins/);
+      expect((await refusal(await mint())).body.error).toBe("agent_removed");
+    });
+  });
+
   it("stops accepting a registered token once it expires", async () => {
     await seedWorkspace();
     const token = await mint();

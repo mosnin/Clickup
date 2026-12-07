@@ -13,6 +13,10 @@ import { assertCanCreateAgent } from "./_adminEntitlements";
 import { validateWebhookUrl } from "./webhooks";
 import { releaseAgentClaims, stopNotice } from "./_agentStop";
 import { emitEvent } from "./events";
+import {
+  blockAdmetosAgent,
+  revokeAdmetosAgentTokens,
+} from "./_admetosAgentBlock";
 import { normalizeCapabilities } from "./capabilities";
 
 // Human-facing management of AI agent principals: create/pause/delete
@@ -714,7 +718,18 @@ export const remove = mutation({
   handler: async (ctx, { agentId }) => {
     const agent = await ctx.db.get(agentId);
     if (!agent) return;
-    await requireAgentManageAccess(ctx, agentId);
+    const { subject } = await requireAgentManageAccess(ctx, agentId);
+    // An agent Govern vouches for would be provisioned again by its next
+    // Admetos token; the block is what makes this removal stick.
+    if (agent.admetosAgentId && agent.parentType === "workspace") {
+      await blockAdmetosAgent(ctx, {
+        workspaceId: agent.parentId as Id<"workspaces">,
+        admetosAgentId: agent.admetosAgentId,
+        reason: "removed",
+        blockedBy: subject,
+      });
+    }
+    await revokeAdmetosAgentTokens(ctx, agentId);
     const keys = await ctx.db
       .query("agentKeys")
       .withIndex("by_agent", (q) => q.eq("agentId", agentId))
@@ -798,6 +813,25 @@ export const remove = mutation({
     for (const m of mentions) await ctx.db.delete(m._id);
 
     await ctx.db.delete(agentId);
+  },
+});
+
+/**
+ * Let a removed Admetos agent back in: its next agent token provisions it
+ * again (read-only, like any first arrival). Owners and admins only.
+ */
+export const unblockAdmetosAgent = mutation({
+  args: { workspaceId: v.id("workspaces"), admetosAgentId: v.string() },
+  handler: async (ctx, { workspaceId, admetosAgentId }) => {
+    await requireScopeAccess(ctx, "workspace", workspaceId, "manage");
+    const rows = await ctx.db
+      .query("admetosAgentBlocks")
+      .withIndex("by_workspace_agent", (q) =>
+        q.eq("workspaceId", workspaceId).eq("admetosAgentId", admetosAgentId),
+      )
+      .collect();
+    for (const row of rows) await ctx.db.delete(row._id);
+    return { unblocked: rows.length > 0 };
   },
 });
 
