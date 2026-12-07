@@ -177,6 +177,33 @@ describe("callback", () => {
     });
   });
 
+  it("traces every call to the issuer, one trace per token exchange", async () => {
+    const flow = await startLogin();
+    const id = await idToken({ nonce: flow.nonce, sid: "sid-1" });
+    tokenAnswer = () => Response.json({ id_token: id, refresh_token: "rt-1" });
+    resetAdmetosCaches();
+    const calls = (fetch as unknown as { mock: { calls: [unknown, RequestInit?][] } }).mock.calls;
+    calls.length = 0;
+    expect((await runCallback(flow)).status).toBe(303);
+
+    const traced = calls.map(([url, init]) => ({
+      path: new URL(String(url)).pathname,
+      traceparent: (init?.headers as Record<string, string> | undefined)?.traceparent,
+    }));
+    expect(traced.map((c) => c.path)).toEqual(
+      expect.arrayContaining(["/.well-known/openid-configuration", "/oauth2/token"]),
+    );
+    for (const c of traced) {
+      expect(c.traceparent).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
+    }
+    const traceOf = (path: string) =>
+      traced.find((c) => c.path === path)!.traceparent!.split("-")[1];
+    // Discovery and the code exchange it served are one trace; spans differ.
+    expect(traceOf("/oauth2/token")).toBe(traceOf("/.well-known/openid-configuration"));
+    const spans = new Set(traced.map((c) => c.traceparent!.split("-")[2]));
+    expect(spans.size).toBe(traced.length);
+  });
+
   it("rejects a state that does not match the one it issued", async () => {
     const flow = await startLogin();
     tokenAnswer = () => Response.json({ id_token: "never-reached" });

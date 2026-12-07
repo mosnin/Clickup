@@ -4,6 +4,7 @@ import {
   type JSONWebKeySet,
   type JWTPayload,
 } from "jose";
+import { admetosFetch, newTraceId } from "@convex/_admetosBus";
 import type { AdmetosOrg, AdmetosSession } from "./session";
 
 // A standard OpenID Connect relying party for Admetos Accounts: authorization
@@ -65,18 +66,20 @@ export function resetAdmetosCaches() {
   jwksCache = null;
 }
 
-async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
-  const res = await fetch(url, {
-    ...init,
-    cache: "no-store",
-    signal: AbortSignal.timeout(10_000),
-  });
+// Every call to the issuer goes through admetosFetch (convex/_admetosBus.ts),
+// the same helper the Convex side uses: a 10 second deadline, a W3C
+// `traceparent`, and one log line naming the call and its trace, so a failed
+// sign-in can be found in Admetos's logs. One trace covers the calls of one
+// sign-in (discovery, then the token exchange).
+async function fetchJson(url: string, traceId = newTraceId()): Promise<unknown> {
+  const res = await admetosFetch(fetch, url, { cache: "no-store" }, traceId);
   if (!res.ok) throw new Error(`${url} answered ${res.status}`);
   return await res.json();
 }
 
 export async function discover(
   config: Pick<AdmetosConfig, "issuer">,
+  traceId?: string,
 ): Promise<Discovery> {
   const now = Date.now();
   if (
@@ -88,6 +91,7 @@ export async function discover(
   }
   const doc = (await fetchJson(
     `${config.issuer}/.well-known/openid-configuration`,
+    traceId,
   )) as Discovery;
   // OIDC Discovery §4.3: the document must name the issuer we asked. A
   // mismatch means the URL was redirected or misconfigured; trusting it would
@@ -238,7 +242,8 @@ async function tokenRequest(
   config: AdmetosConfig,
   params: Record<string, string>,
 ): Promise<TokenResponse> {
-  const discovery = await discover(config);
+  const traceId = newTraceId();
+  const discovery = await discover(config, traceId);
   const body = new URLSearchParams(params);
   const headers: Record<string, string> = {
     "content-type": "application/x-www-form-urlencoded",
@@ -256,13 +261,12 @@ async function tokenRequest(
     const secret = encodeURIComponent(config.clientSecret);
     headers.authorization = `Basic ${btoa(`${id}:${secret}`)}`;
   }
-  const res = await fetch(discovery.token_endpoint, {
-    method: "POST",
-    headers,
-    body,
-    cache: "no-store",
-    signal: AbortSignal.timeout(10_000),
-  });
+  const res = await admetosFetch(
+    fetch,
+    discovery.token_endpoint,
+    { method: "POST", headers, body, cache: "no-store" },
+    traceId,
+  );
   if (!res.ok) throw new TokenEndpointError(res.status);
   return (await res.json()) as TokenResponse;
 }
