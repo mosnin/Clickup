@@ -59,7 +59,12 @@ const OUT = "/tmp/panel-fit-gallery";
  * ignore, so the flakiness is removed rather than retried.
  */
 let port = 0;
-const CHROME = "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+// The pre-installed binary, wherever this machine's image put it; CI installs
+// playwright's own and finds it with no path at all.
+const CHROME = [
+  "/opt/pw-browsers/chromium-1194/chrome-linux/chrome",
+  "/opt/pw-browsers/chromium",
+].find((path) => existsSync(path));
 
 /** Both viewports, because `sm:` rules make a 358px tile two different tiles. */
 const VIEWPORTS = [
@@ -558,7 +563,7 @@ beforeAll(async () => {
   await buildPage();
   server = await serve();
   browser = await chromium.launch({
-    executablePath: existsSync(CHROME) ? CHROME : undefined,
+    executablePath: CHROME,
     args: ["--no-sandbox"],
   });
 }, 300_000);

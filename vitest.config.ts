@@ -26,6 +26,10 @@ export default defineConfig({
         test: {
           name: "backend",
           environment: "edge-runtime",
+          // The first case in a file pays for importing every Convex module
+          // into convex-test. On a loaded 4-core runner that alone passed the
+          // 5s default and failed whichever test happened to be first.
+          testTimeout: 30_000,
           include: ["tests/**/*.test.ts"],
           server: { deps: { inline: ["convex-test"] } },
         },
