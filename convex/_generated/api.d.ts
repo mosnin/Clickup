@@ -27,6 +27,7 @@ import type * as _x402 from "../_x402.js";
 import type * as admetosAgents from "../admetosAgents.js";
 import type * as admetosBus from "../admetosBus.js";
 import type * as admetosInbound from "../admetosInbound.js";
+import type * as admetosPeople from "../admetosPeople.js";
 import type * as admetosSubscriptions from "../admetosSubscriptions.js";
 import type * as admin from "../admin.js";
 import type * as agentAi from "../agentAi.js";
@@ -185,6 +186,7 @@ declare const fullApi: ApiFromModules<{
   admetosAgents: typeof admetosAgents;
   admetosBus: typeof admetosBus;
   admetosInbound: typeof admetosInbound;
+  admetosPeople: typeof admetosPeople;
   admetosSubscriptions: typeof admetosSubscriptions;
   admin: typeof admin;
   agentAi: typeof agentAi;

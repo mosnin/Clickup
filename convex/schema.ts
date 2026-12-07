@@ -2024,6 +2024,25 @@ export default defineSchema({
     .index("by_expires", ["expiresAt"])
     .index("by_agent", ["agentId"]),
 
+  // Admetos PERSON access tokens on /api/mcp: a person's AI client connected
+  // through the Admetos MCP gateway. Registered by the MCP route after it
+  // verified the token offline (src/lib/admetos/person-token.ts), the way
+  // agent tokens are. The token then speaks for exactly this user in exactly
+  // this workspace, through the same _authz checks the app itself runs.
+  admetosPersonTokens: defineTable({
+    tokenHash: v.string(),
+    // users.clerkId: the Admetos subject, for people who sign in with Admetos.
+    userClerkId: v.string(),
+    workspaceId: v.id("workspaces"),
+    // Operate's share of the token's scopes. Without context:write it reads.
+    scopes: v.array(v.string()),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_token_hash", ["tokenHash"])
+    .index("by_expires", ["expiresAt"])
+    .index("by_user", ["userClerkId"]),
+
   // Admetos event bus webhook subscriptions Operate holds, one per (org,
   // consumed type) (convex/admetosSubscriptions.ts). The signing secret the
   // bus returns once is stored sealed (AES-256-GCM under

@@ -6,20 +6,30 @@ import {
   MIN_AGENT_TOKEN_SECRET_LENGTH,
 } from "@convex/_admetos";
 import { discover, keySet } from "./oidc";
-import { registerAgentToken } from "./agent-registry";
+import { registerAgentToken, registerPersonToken } from "./agent-registry";
 
-// Admetos agent tokens on /api/mcp (Admetos ADR 0011, specs/tokens.md
-// "Agent tokens"). An agent Govern vouches for presents a 5-minute ES256
-// `at+jwt` signed by Accounts; this file is the offline check, matching
-// `verifyAgentToken` in @admetos/sdk (reimplemented with jose because the
-// platform package lives in another repository), then the hand-off to Convex
-// that turns the verified claims into an Operate agent (convex/admetosAgents.ts).
+// Admetos access tokens on /api/mcp. Two kinds arrive, both 5-minute ES256
+// `at+jwt` signed by Accounts with Operate's audience:
+//
+//  - An AGENT token (ADR 0011, specs/tokens.md "Agent tokens"): an agent
+//    Govern vouches for, acting in its own name. Registered with Convex as an
+//    Operate agent's credential (convex/admetosAgents.ts).
+//  - A PERSON token (ADR 0012, the MCP gateway's exchanged token): a person's
+//    AI client connected through their org's gateway. Registered with Convex
+//    as that person (convex/admetosPeople.ts) and answered by the person
+//    tools, which run as the person through the app's own authorization.
+//
+// This file is the offline check, matching `verifyAgentToken` in
+// @admetos/sdk (reimplemented with jose because the platform package lives in
+// another repository), then the hand-off to Convex.
 //
 // Off unless ADMETOS_ISSUER and ADMETOS_AGENT_TOKEN_SECRET are both set: then
 // a JWT bearer is refused and `cua_` keys work exactly as before.
 
 const AGENT_SUBJECT_PREFIX = "agent:";
 const AGENT_ROLE = "agent";
+/** A person's role in an org (contracts `MemberRole`). */
+const PERSON_ROLES = ["owner", "admin", "member"];
 const AGENT_ID = /^agt_[A-Za-z0-9_]{8,64}$/;
 /** Agent tokens are issued for 300s; one claiming longer is not one. */
 const AGENT_TOKEN_TTL_SECONDS = 300;
@@ -74,21 +84,53 @@ export type VerifiedAgentToken = {
   expiresAt: number;
 };
 
+export type VerifiedPersonToken = {
+  orgId: string;
+  /** The Admetos subject: users.clerkId for people who sign in with Admetos. */
+  subject: string;
+  scopes: string[];
+  expiresAt: number;
+};
+
+export type VerifiedAdmetosToken =
+  | ({ kind: "agent" } & VerifiedAgentToken)
+  | ({ kind: "person" } & VerifiedPersonToken);
+
 function refuse(message: string): never {
   throw new AgentTokenRefusal(401, "invalid_token", message);
 }
 
 /**
- * Verify an agent token offline: ES256 against the issuer's JWKS (from
- * discovery, cached), `iss`, this app's audience alone, `exp`, `typ: at+jwt`,
- * a lifetime no longer than agent tokens are issued for, and the agent shape.
- * A person's token is refused by name. Scopes are narrowed to Operate's.
+ * Verify an Admetos access token offline: ES256 against the issuer's JWKS
+ * (from discovery, cached), `iss`, this app's audience alone, `exp`,
+ * `typ: at+jwt`, a lifetime no longer than five minutes, then the shape of
+ * whichever kind it is. Scopes are narrowed to Operate's.
  */
-export async function verifyAgentToken(
+export async function verifyAdmetosToken(
   token: string,
   config: AgentTokenConfig,
-): Promise<VerifiedAgentToken> {
-  let payload: JWTPayload;
+): Promise<VerifiedAdmetosToken> {
+  const payload = await verifySignature(token, config);
+  if (
+    typeof payload.exp !== "number" ||
+    typeof payload.iat !== "number" ||
+    payload.exp - payload.iat > AGENT_TOKEN_TTL_SECONDS
+  ) {
+    refuse("Token lifetime out of bounds");
+  }
+  if (Array.isArray(payload.aud) && payload.aud.length !== 1) {
+    refuse("A token here names exactly one audience");
+  }
+  if (isAgentToken(payload as { sub?: unknown; org?: unknown })) {
+    return { kind: "agent", ...agentShape(payload) };
+  }
+  return { kind: "person", ...personShape(payload) };
+}
+
+async function verifySignature(
+  token: string,
+  config: AgentTokenConfig,
+): Promise<JWTPayload> {
   try {
     const discovery = await discover({ issuer: config.issuer });
     const options = {
@@ -99,14 +141,13 @@ export async function verifyAgentToken(
       clockTolerance: 30,
     };
     try {
-      payload = (await jwtVerify(token, await keySet(discovery), options))
-        .payload;
+      return (await jwtVerify(token, await keySet(discovery), options)).payload;
     } catch (err) {
       // One reload covers a key rotation inside the cache window.
       if ((err as { code?: string }).code !== "ERR_JWKS_NO_MATCHING_KEY") {
         throw err;
       }
-      payload = (await jwtVerify(token, await keySet(discovery, true), options))
+      return (await jwtVerify(token, await keySet(discovery, true), options))
         .payload;
     }
   } catch (err) {
@@ -114,8 +155,8 @@ export async function verifyAgentToken(
     if (typeof code === "string" && code.startsWith("ERR_")) {
       refuse(
         code === "ERR_JWT_EXPIRED"
-          ? "The agent token has expired"
-          : "The agent token did not verify",
+          ? "The token has expired"
+          : "The token did not verify",
       );
     }
     throw new AgentTokenRefusal(
@@ -124,22 +165,23 @@ export async function verifyAgentToken(
       "Could not reach the Admetos issuer",
     );
   }
+}
 
-  if (!isAgentToken(payload as { sub?: unknown; org?: unknown })) {
-    refuse(
-      "This is a person's token. /api/mcp accepts agent tokens and Operate agent keys only.",
+function operateScopes(scope: unknown): string[] {
+  if (typeof scope !== "string") refuse("Missing scope");
+  const granted = new Set(scope.split(/\s+/));
+  const scopes = ADMETOS_AGENT_SCOPES.filter((s) => granted.has(s));
+  if (scopes.length === 0) {
+    throw new AgentTokenRefusal(
+      403,
+      "insufficient_scope",
+      `The token grants none of ${ADMETOS_AGENT_SCOPES.join(", ")}`,
     );
   }
-  if (
-    typeof payload.exp !== "number" ||
-    typeof payload.iat !== "number" ||
-    payload.exp - payload.iat > AGENT_TOKEN_TTL_SECONDS
-  ) {
-    refuse("Agent token lifetime out of bounds");
-  }
-  if (Array.isArray(payload.aud) && payload.aud.length !== 1) {
-    refuse("An agent token names exactly one audience");
-  }
+  return scopes;
+}
+
+function agentShape(payload: JWTPayload): VerifiedAgentToken {
   const agent = (payload as { agent?: unknown }).agent as
     | { id?: unknown; name?: unknown }
     | undefined;
@@ -167,22 +209,47 @@ export async function verifyAgentToken(
   ) {
     refuse("Not an agent token");
   }
-
-  const granted = new Set(scope.split(/\s+/));
-  const scopes = ADMETOS_AGENT_SCOPES.filter((s) => granted.has(s));
-  if (scopes.length === 0) {
-    throw new AgentTokenRefusal(
-      403,
-      "insufficient_scope",
-      `The agent token grants none of ${ADMETOS_AGENT_SCOPES.join(", ")}`,
-    );
-  }
-
   return {
     orgId: org.id,
     agent: { id: agent.id, name: agent.name.trim() },
-    scopes,
-    expiresAt: payload.exp * 1000,
+    scopes: operateScopes(scope),
+    expiresAt: payload.exp! * 1000,
+  };
+}
+
+/**
+ * A person's access token (contracts `AccessTokenClaims`): `sub` the person,
+ * `org` their current membership with a person's role. A delegated token
+ * (`act`: an agent acting for the person) is not one: an agent acts here in
+ * its own name, with its own agent token.
+ */
+function personShape(payload: JWTPayload): VerifiedPersonToken {
+  const org = (payload as { org?: unknown }).org as
+    | { id?: unknown; role?: unknown }
+    | undefined;
+  if (
+    typeof payload.sub !== "string" ||
+    !payload.sub ||
+    payload.sub.length > 200 ||
+    payload.sub.startsWith(AGENT_SUBJECT_PREFIX) ||
+    !org ||
+    typeof org.id !== "string" ||
+    !org.id ||
+    typeof org.role !== "string" ||
+    !PERSON_ROLES.includes(org.role) ||
+    typeof payload.jti !== "string" ||
+    payload.jti.length < 8 ||
+    typeof (payload as { client_id?: unknown }).client_id !== "string" ||
+    "agent" in payload ||
+    "act" in payload
+  ) {
+    refuse("Not a person's access token");
+  }
+  return {
+    orgId: org.id,
+    subject: payload.sub,
+    scopes: operateScopes((payload as { scope?: unknown }).scope),
+    expiresAt: payload.exp! * 1000,
   };
 }
 
@@ -207,13 +274,14 @@ export function resetAgentTokenCache() {
 }
 
 /**
- * Hand verified claims to Convex: map the org to its workspace, find or
- * provision the agent, and register the token's hash so the token itself is
- * accepted as the agent's credential until it expires.
+ * Hand verified claims to Convex: map the org to its workspace, then either
+ * find or provision the agent, or find the person and their membership, and
+ * register the token's hash so the token itself is accepted as that
+ * principal's credential until it expires.
  */
-export async function registerVerifiedAgentToken(
+export async function registerVerifiedToken(
   token: string,
-  claims: VerifiedAgentToken,
+  claims: VerifiedAdmetosToken,
   config: AgentTokenConfig,
 ): Promise<void> {
   const tokenHash = await sha256Hex(token);
@@ -221,15 +289,26 @@ export async function registerVerifiedAgentToken(
   const known = registered.get(tokenHash);
   if (known !== undefined && known > now) return;
   try {
-    await registerAgentToken({
-      secret: config.secret,
-      tokenHash,
-      expiresAt: claims.expiresAt,
-      orgId: claims.orgId,
-      agentId: claims.agent.id,
-      agentName: claims.agent.name,
-      scopes: claims.scopes,
-    });
+    if (claims.kind === "agent") {
+      await registerAgentToken({
+        secret: config.secret,
+        tokenHash,
+        expiresAt: claims.expiresAt,
+        orgId: claims.orgId,
+        agentId: claims.agent.id,
+        agentName: claims.agent.name,
+        scopes: claims.scopes,
+      });
+    } else {
+      await registerPersonToken({
+        secret: config.secret,
+        tokenHash,
+        expiresAt: claims.expiresAt,
+        orgId: claims.orgId,
+        subject: claims.subject,
+        scopes: claims.scopes,
+      });
+    }
   } catch (err) {
     if (err instanceof ConvexError) {
       const data = err.data as { code?: unknown; message?: unknown } | string;
@@ -257,7 +336,7 @@ export async function registerVerifiedAgentToken(
     throw new AgentTokenRefusal(
       503,
       "temporarily_unavailable",
-      "Could not register the agent token",
+      "Could not register the token",
     );
   }
   if (registered.size >= REGISTERED_CAP) {
@@ -287,34 +366,46 @@ function refusalResponse(refusal: AgentTokenRefusal): Response {
   );
 }
 
+/** What the MCP route does with a request, by its bearer. */
+export type AdmetosGate =
+  /** Not a JWT: an Operate key or OAuth token, on its own path. */
+  | { kind: "operate" }
+  /** A verified, registered agent token: the agent tools. */
+  | { kind: "agent" }
+  /** A verified, registered person token: the person tools. */
+  | { kind: "person" }
+  | { kind: "refused"; response: Response };
+
 /**
- * The MCP route's gate for JWT bearers. Returns null to let the request
- * through (not a JWT, or a verified and registered agent token), or the
- * refusal to send. Operate keys never reach the verifier.
+ * The MCP route's gate for JWT bearers. Operate keys never reach the
+ * verifier; an Admetos token is verified, registered, and sorted by kind.
  */
-export async function admetosAgentTokenGate(
-  req: Request,
-): Promise<Response | null> {
+export async function admetosTokenGate(req: Request): Promise<AdmetosGate> {
   const header = req.headers.get("authorization") ?? "";
   const match = /^Bearer\s+(\S+)\s*$/i.exec(header);
   const token = match?.[1];
-  if (!token || !looksLikeJwt(token)) return null;
+  if (!token || !looksLikeJwt(token)) return { kind: "operate" };
   const config = agentTokenConfig();
   if (!config) {
-    return refusalResponse(
-      new AgentTokenRefusal(
-        401,
-        "invalid_token",
-        "This deployment does not accept Admetos agent tokens",
+    return {
+      kind: "refused",
+      response: refusalResponse(
+        new AgentTokenRefusal(
+          401,
+          "invalid_token",
+          "This deployment does not accept Admetos tokens",
+        ),
       ),
-    );
+    };
   }
   try {
-    const claims = await verifyAgentToken(token, config);
-    await registerVerifiedAgentToken(token, claims, config);
-    return null;
+    const claims = await verifyAdmetosToken(token, config);
+    await registerVerifiedToken(token, claims, config);
+    return { kind: claims.kind };
   } catch (err) {
-    if (err instanceof AgentTokenRefusal) return refusalResponse(err);
+    if (err instanceof AgentTokenRefusal) {
+      return { kind: "refused", response: refusalResponse(err) };
+    }
     throw err;
   }
 }

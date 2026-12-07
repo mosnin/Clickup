@@ -54,9 +54,15 @@ vi.mock("@/lib/admetos/agent-registry", () => ({
       args as Parameters<typeof t.mutation<typeof api.admetosAgents.registerAgentToken>>[1],
     );
   },
+  registerPersonToken: async (args: Record<string, unknown>) => {
+    await t.mutation(
+      api.admetosPeople.registerPersonToken,
+      args as Parameters<typeof t.mutation<typeof api.admetosPeople.registerPersonToken>>[1],
+    );
+  },
 }));
 
-const { admetosAgentTokenGate, resetAgentTokenCache } = await import(
+const { admetosTokenGate, resetAgentTokenCache } = await import(
   "../src/lib/admetos/agent-token"
 );
 const { resetAdmetosCaches } = await import("../src/lib/admetos/oidc");
@@ -138,8 +144,10 @@ function mcpRequest(bearer: string): Request {
   });
 }
 
+// The refusal to send, or null when the request goes through.
 async function gate(bearer: string) {
-  return await admetosAgentTokenGate(mcpRequest(bearer));
+  const result = await admetosTokenGate(mcpRequest(bearer));
+  return result.kind === "refused" ? result.response : null;
 }
 
 async function refusal(bearer: string) {
@@ -256,7 +264,7 @@ describe("Admetos agent tokens on /api/mcp", () => {
     expect(await agents()).toHaveLength(0);
   });
 
-  it("refuses a person's token by name", async () => {
+  it("never turns a person's token into an agent", async () => {
     await seedWorkspace();
     const person = await new SignJWT({
       org: { ...ORG, role: "member" },
@@ -271,10 +279,16 @@ describe("Admetos agent tokens on /api/mcp", () => {
       .setIssuedAt()
       .setExpirationTime("5m")
       .sign(signingKey);
+    // A person's token is the person tools' (admetos-person-tokens.test.ts).
+    // This person never signed in to Operate, so it is refused, and no agent
+    // is provisioned for it either way.
     const r = await refusal(person);
-    expect(r.status).toBe(401);
-    expect(r.body.error_description).toMatch(/person's token/);
+    expect(r.status).toBe(403);
+    expect(r.body.error).toBe("unknown_person");
     expect(await agents()).toHaveLength(0);
+    expect((await admetosTokenGate(mcpRequest(await mint()))).kind).toBe(
+      "agent",
+    );
   });
 
   it("refuses a wrong audience, a wrong issuer, a foreign key, a wrong typ", async () => {

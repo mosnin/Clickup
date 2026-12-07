@@ -18,7 +18,8 @@ import { ALL_SHAPES } from "@/lib/panel";
 import { STYLE_ENUMS } from "@/lib/component-style";
 import { mcpWwwAuthenticate, oauthResource } from "@/lib/oauth-server";
 import { applyMcpCors, applyOperateAuthorization } from "@/lib/oauth-slash";
-import { admetosAgentTokenGate } from "@/lib/admetos/agent-token";
+import { admetosTokenGate } from "@/lib/admetos/agent-token";
+import { personMcpHandler } from "@/lib/admetos/person-mcp";
 // The Chat dashboard's agent surface (C6b). A separate application sharing one
 // endpoint (D11), so its catalog lives in its own module and lands here in one
 // line rather than growing this file by a twelfth of itself.
@@ -3180,12 +3181,18 @@ async function guarded(req: Request): Promise<Response> {
   if (pathname !== "/api/mcp") {
     return new Response("Not found", { status: 404 });
   }
-  // An Admetos agent token (a JWT bearer) is verified here, offline, and
-  // registered with Convex; from then on it is the agent's credential like a
-  // `cua_` key and every tool below takes the same path. Operate keys pass
-  // through untouched.
-  const agentTokenRefusal = await admetosAgentTokenGate(req);
-  if (agentTokenRefusal) return withCors(req, agentTokenRefusal);
+  // An Admetos access token (a JWT bearer) is verified here, offline, and
+  // registered with Convex. An agent's token is then the agent's credential
+  // like a `cua_` key and every tool below takes the same path; a person's
+  // token (their AI client through the Admetos MCP gateway) gets the person
+  // tools, which act as that person. Operate keys pass through untouched.
+  // The gate reads the credential wherever this route accepts one.
+  const gate = await admetosTokenGate(
+    new Request(req.url, {
+      headers: applyOperateAuthorization(new Headers(req.headers), req.url),
+    }),
+  );
+  if (gate.kind === "refused") return withCors(req, gate.response);
   // Streamable HTTP formally asks clients to advertise both response types.
   // A large share of first connections are hand-written curl commands,
   // though, and older examples only sent Content-Type. Normalize that narrow
@@ -3247,11 +3254,13 @@ async function guarded(req: Request): Promise<Response> {
   }
   const profile = searchParams.get("profile");
   const selectedHandler =
-    profile === "claude"
-      ? anthropicAuthHandler
-      : profile === "chatgpt"
-        ? chatgptAuthHandler
-        : authHandler;
+    gate.kind === "person"
+      ? personMcpHandler
+      : profile === "claude"
+        ? anthropicAuthHandler
+        : profile === "chatgpt"
+          ? chatgptAuthHandler
+          : authHandler;
   const response = await selectedHandler(transportRequest);
   const challenge =
     response.status === 401 ||
