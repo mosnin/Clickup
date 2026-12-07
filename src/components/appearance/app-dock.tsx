@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useInsertionEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useMutation, useQuery } from "convex/react";
 import { AnimatePresence, motion } from "motion/react";
 import { api } from "@convex/_generated/api";
@@ -84,7 +91,9 @@ export function AppDock() {
   }, [stored]);
 
   const orderRef = useRef(order);
-  orderRef.current = order;
+  useInsertionEffect(() => {
+    orderRef.current = order;
+  });
 
   const persist = useCallback(
     (next: string[]) => {

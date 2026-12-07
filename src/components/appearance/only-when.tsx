@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useInsertionEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -290,7 +290,9 @@ export function WhenStep({
 }) {
   const value = useMeasured(scope, query);
   const report = useRef(onMeasured);
-  report.current = onMeasured;
+  useInsertionEffect(() => {
+    report.current = onMeasured;
+  });
   useEffect(() => {
     report.current?.(value);
   }, [value]);

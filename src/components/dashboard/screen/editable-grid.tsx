@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useInsertionEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import useMeasure from "react-use-measure";
 import { X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -378,7 +385,9 @@ export function EditableGrid({
   // Synced from the layout only while nothing is being dragged. Doing it on
   // every render is how a drop got overwritten by the pre-drop order arriving
   // one subscription tick later.
-  if (dragOrder === null) orderRef.current = shown.widgets.map((w) => w.id);
+  useInsertionEffect(() => {
+    if (dragOrder === null) orderRef.current = shown.widgets.map((w) => w.id);
+  });
 
   const tileById = useMemo(
     () => new Map(tiles.map((t) => [t.id, t])),
@@ -388,7 +397,9 @@ export function EditableGrid({
   // The saved layout, readable from inside a live gesture without making the
   // gesture depend on it. Same device the resize grip uses, same reason.
   const layoutRef = useRef(layout);
-  layoutRef.current = layout;
+  useInsertionEffect(() => {
+    layoutRef.current = layout;
+  });
 
   // Which tiles exist, independent of the order they are in. Sorted, so a
   // reorder produces the same key and cannot retrigger the drag effect.
@@ -414,7 +425,9 @@ export function EditableGrid({
    */
   const offering = situations.previewPanelId !== null;
   const offeringRef = useRef(offering);
-  offeringRef.current = offering;
+  useInsertionEffect(() => {
+    offeringRef.current = offering;
+  });
   const commit = useCallback(
     (next: ScreenLayout, opts?: { droppedAt?: number }) => {
       if (offeringRef.current) return;
@@ -454,11 +467,9 @@ export function EditableGrid({
   // of place then glitches in" that got reported.
   const dragOrderKey = dragOrder?.join("|") ?? null;
   const savedOrderKey = shown.widgets.map((w) => w.id).join("|");
-  useEffect(() => {
-    if (dragOrderKey !== null && dragOrderKey === savedOrderKey) {
-      setDragOrder(null);
-    }
-  }, [dragOrderKey, savedOrderKey]);
+  if (dragOrderKey !== null && dragOrderKey === savedOrderKey) {
+    setDragOrder(null);
+  }
 
   // ── Entering and leaving edit mode ──
   useEffect(() => {
@@ -1286,17 +1297,19 @@ function ResizeGrip({
   // the drag died after exactly one column. Refs keep one long-lived listener
   // for the whole gesture.
   const spanRef = useRef(span);
-  spanRef.current = span;
   const rowsRef = useRef(rows);
-  rowsRef.current = rows;
   const boundsRef = useRef({ min, max });
-  boundsRef.current = { min, max };
   const naturalRef = useRef(natural);
-  naturalRef.current = natural;
   const onResizeRef = useRef(onResize);
-  onResizeRef.current = onResize;
   const onPreviewRef = useRef(onPreview);
-  onPreviewRef.current = onPreview;
+  useInsertionEffect(() => {
+    spanRef.current = span;
+    rowsRef.current = rows;
+    boundsRef.current = { min, max };
+    naturalRef.current = natural;
+    onResizeRef.current = onResize;
+    onPreviewRef.current = onPreview;
+  });
 
   useEffect(() => {
     const el = ref.current;

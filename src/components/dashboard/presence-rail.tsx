@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useInsertionEffect, useRef } from "react";
 import { useIdentity } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
 import { AnimatePresence, motion } from "motion/react";
@@ -47,9 +47,11 @@ export function usePresence(
   // Held in a ref so a change of `editing` doesn't restart the interval — it
   // should take effect on the next beat, not reset the clock.
   const editingRef = useRef(editing);
-  editingRef.current = editing;
   const nameRef = useRef(name);
-  nameRef.current = name;
+  useInsertionEffect(() => {
+    editingRef.current = editing;
+    nameRef.current = name;
+  });
 
   useEffect(() => {
     if (!surfaceId) return;

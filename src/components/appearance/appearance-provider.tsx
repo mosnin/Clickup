@@ -169,10 +169,17 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
   );
 
   // Leaving the space drops whatever was being watched there.
-  useEffect(() => {
+  const [liveSpaceId, setLiveSpaceId] = useState(spaceId);
+  if (spaceId !== liveSpaceId) {
+    setLiveSpaceId(spaceId);
     setLive(null);
-    if (liveTimer.current) clearTimeout(liveTimer.current);
-  }, [spaceId]);
+  }
+  useEffect(
+    () => () => {
+      if (liveTimer.current) clearTimeout(liveTimer.current);
+    },
+    [spaceId],
+  );
 
   useEffect(
     () => () => {
@@ -417,14 +424,16 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
   // subscription is the source of truth again, which is what lets a change made
   // elsewhere take over cleanly.
   const storedJson = JSON.stringify(resolved.appearance);
-  useEffect(() => {
-    if (!previewPatch || remote === undefined) return;
-    const merged = JSON.stringify({
+  if (
+    previewPatch &&
+    remote !== undefined &&
+    JSON.stringify({
       ...resolved.appearance,
       ...normalizePatch(previewPatch),
-    });
-    if (merged === storedJson) setPreviewPatch(null);
-  }, [previewPatch, remote, resolved.appearance, storedJson]);
+    }) === storedJson
+  ) {
+    setPreviewPatch(null);
+  }
 
   const availableScopes = useMemo<AppearanceScope[]>(() => {
     if (!space) return ["personal"];

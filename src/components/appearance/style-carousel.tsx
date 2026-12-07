@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useInsertionEffect, useRef, useState } from "react";
 import { createAnimatable, type AnimatableObject } from "animejs";
 import { scaled } from "@/lib/anime";
 import { cn } from "@/lib/utils";
@@ -81,9 +81,11 @@ export function StyleCarousel({
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const onCentredRef = useRef(onCentred);
-  onCentredRef.current = onCentred;
   const heroRef = useRef(hero);
-  heroRef.current = hero;
+  useInsertionEffect(() => {
+    onCentredRef.current = onCentred;
+    heroRef.current = hero;
+  });
   const animatables = useRef<Map<string, AnimatableObject>>(new Map());
   const [centred, setCentred] = useState<string | null>(
     selectedId ?? items[0]?.id ?? null,

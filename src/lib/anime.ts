@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useInsertionEffect, useRef } from "react";
 import {
   animate,
   createAnimatable,
@@ -90,7 +90,9 @@ export function useAnimeScope(
 ) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const setupRef = useRef(setup);
-  setupRef.current = setup;
+  useInsertionEffect(() => {
+    setupRef.current = setup;
+  });
 
   useEffect(() => {
     if (!rootRef.current) return;

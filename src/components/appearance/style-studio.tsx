@@ -89,6 +89,7 @@ import {
   type PanelDef,
   type PanelShape,
 } from "@/lib/panel";
+import { useClientValue } from "@/lib/use-client-value";
 
 // The studio, as an island that opens into a shelf.
 //
@@ -888,19 +889,22 @@ const ShelfHintContext = createContext<ShelfHint>({
   dismiss: () => {},
 });
 
+function hintUnseen(): boolean {
+  try {
+    return !window.localStorage.getItem(HINT_KEY);
+  } catch {
+    return true;
+  }
+}
+
 function useShelfHint(): ShelfHint {
-  const [show, setShow] = useState(false);
-  // Read after mount: `localStorage` on the server is a crash, and a hint
-  // rendered by the server and removed by the client is a flash.
-  useEffect(() => {
-    try {
-      if (!window.localStorage.getItem(HINT_KEY)) setShow(true);
-    } catch {
-      setShow(true);
-    }
-  }, []);
+  // Read on the client only: `localStorage` on the server is a crash, and a
+  // hint rendered by the server and removed by the client is a flash.
+  const unseen = useClientValue(hintUnseen, false);
+  const [dismissed, setDismissed] = useState(false);
+  const show = unseen && !dismissed;
   const dismiss = useCallback(() => {
-    setShow(false);
+    setDismissed(true);
     try {
       window.localStorage.setItem(HINT_KEY, "1");
     } catch {
@@ -1518,11 +1522,17 @@ function OnlyWhenChapter({
   const questions = questionsFor(panel);
 
   // Pointing the studio at a different panel starts a different sentence.
-  useEffect(() => {
+  // The generation is part of the seeding key, so a new panel is seeded
+  // afresh without writing the ref during render.
+  const selectionId = selection?.id;
+  const [seenSelectionId, setSeenSelectionId] = useState(selectionId);
+  const [generation, setGeneration] = useState(0);
+  if (selectionId !== seenSelectionId) {
+    setSeenSelectionId(selectionId);
     setDraft(null);
     setStep("question");
-    seeded.current = "";
-  }, [selection?.id]);
+    setGeneration((g) => g + 1);
+  }
 
   if (!selection || !screenKey || !panelId) {
     return (
@@ -1641,7 +1651,7 @@ function OnlyWhenChapter({
           onMeasured={(value) => {
             // Seeded once per question, and never after the number has been
             // touched — see `seedFor`.
-            const key = `${current.starterId}:${current.compare}`;
+            const key = `${generation}:${current.starterId}:${current.compare}`;
             if (seeded.current === key) return;
             const next = seedFor(current, value);
             if (next === null) return;
