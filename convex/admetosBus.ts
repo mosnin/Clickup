@@ -12,6 +12,7 @@ import {
   newTraceId,
   publishToBus,
 } from "./_admetosBus";
+import { AGENT_PROOF_SEND_MARGIN_MS } from "./_admetosAgentProof";
 
 // Publishes one Operate event to the Admetos event bus. Scheduled from
 // emitEvent() (convex/events.ts) only when the bus is configured and the
@@ -71,26 +72,54 @@ export const publish = internalAction({
     eventId: v.id("events"),
     orgId: v.string(),
     attempt: v.number(),
+    // The acting agent's own Admetos token (ADR 0019), only on the first
+    // attempt and only while it has time left (convex/events.ts). Retries
+    // never carry it: they publish as `system`.
+    agent: v.optional(
+      v.object({ id: v.string(), token: v.string(), expiresAt: v.number() }),
+    ),
   },
-  handler: async (ctx, { eventId, orgId, attempt }) => {
+  handler: async (ctx, { eventId, orgId, attempt, agent }) => {
     const cfg = admetosBusConfig();
     if (!cfg) return;
     const found = await ctx.runQuery(internal.admetosBus._event, { eventId });
     if (!found) return;
-    const envelope = await buildEnvelope(found.event, orgId, found.facts);
+    // Expiring before the bus can check it: send as `system` instead.
+    const proof =
+      agent && Date.now() < agent.expiresAt - AGENT_PROOF_SEND_MARGIN_MS
+        ? agent
+        : undefined;
+    const envelope = await buildEnvelope(
+      found.event,
+      orgId,
+      found.facts,
+      proof ? { admetosAgentId: proof.id } : undefined,
+    );
     if (!envelope) return;
+    const token = envelope.actortype === "agent" ? proof?.token : undefined;
 
     const traceId = newTraceId();
-    const outcome = await publishToBus(envelope, cfg, {
-      fetch,
-      now: Date.now,
-      cache: tokens,
-      traceId,
-    });
+    const outcome = await publishToBus(
+      envelope,
+      cfg,
+      { fetch, now: Date.now, cache: tokens, traceId },
+      token,
+    );
     if (outcome.kind === "published") return;
-    if (outcome.kind === "retry" && attempt < BUS_RETRY_DELAYS_MS.length) {
+    // The bus refused the agent's proof, or the attempt failed while carrying
+    // it: the event still goes out, as `system`, at once for a refusal and
+    // after the usual backoff for an outage.
+    if (token && outcome.kind === "dropped") {
+      console.warn(
+        `admetos bus: agent actor refused for ${envelope.type} ${envelope.id} trace=${traceId}: ${outcome.reason}; publishing as system`,
+      );
+    }
+    if (
+      (outcome.kind === "retry" || token) &&
+      attempt < BUS_RETRY_DELAYS_MS.length
+    ) {
       await ctx.scheduler.runAfter(
-        BUS_RETRY_DELAYS_MS[attempt],
+        outcome.kind === "retry" ? BUS_RETRY_DELAYS_MS[attempt] : 0,
         internal.admetosBus.publish,
         { eventId, orgId, attempt: attempt + 1 },
       );

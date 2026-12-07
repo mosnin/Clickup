@@ -6,6 +6,7 @@ import { internal } from "./_generated/api";
 import { canAccessSpace, getSpaceForList } from "./_authz";
 import type { Actor } from "./_agentAuth";
 import { ADMETOS_EVENT_TYPES, admetosBusConfig } from "./_admetosBus";
+import { admetosAgentProofFor } from "./_admetosAgentProof";
 
 // Append-only activity log. emitEvent() is called from inside mutations
 // (tasks, messages, sprints, scheduled tasks) so the event row commits in
@@ -102,6 +103,13 @@ export async function emitEvent(
 // configured, the event is one of the few Operate publishes, and the
 // workspace mirrors an Admetos org. Scheduled, never awaited, for the same
 // reason as the realtime nudge above.
+//
+// When the actor is an agent that called with its Admetos agent token, and
+// the token has at least a minute left, the publish carries it so the event
+// goes out as the agent (Admetos ADR 0019). The token then sits only in this
+// one scheduled call, which runs as soon as the mutation commits; retries
+// never carry it. Any other agent, or a token too close to expiry, publishes
+// as `system` with the agent in `data.actor`, as before.
 async function scheduleAdmetosPublish(
   ctx: MutationCtx,
   eventId: Id<"events">,
@@ -112,10 +120,20 @@ async function scheduleAdmetosPublish(
   const workspaceId = ctx.db.normalizeId("workspaces", e.scopeId);
   const workspace = workspaceId ? await ctx.db.get(workspaceId) : null;
   if (!workspace?.admetosOrgId) return;
+  const proof = admetosAgentProofFor(ctx.db, e.actor, workspace._id, Date.now());
   await ctx.scheduler.runAfter(0, internal.admetosBus.publish, {
     eventId,
     orgId: workspace.admetosOrgId,
     attempt: 0,
+    ...(proof
+      ? {
+          agent: {
+            id: proof.admetosAgentId,
+            token: proof.token,
+            expiresAt: proof.expiresAt,
+          },
+        }
+      : {}),
   });
 }
 

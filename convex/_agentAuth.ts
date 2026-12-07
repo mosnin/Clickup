@@ -4,6 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { getSpaceForList } from "./_authz";
 import { buildPaymentRequired, paymentRequiredError, x402Config } from "./_x402";
 import { ADMETOS_AGENT_WRITE_SCOPE } from "./_admetos";
+import { noteAdmetosAgentProof } from "./_admetosAgentProof";
 import {
   ADMIN_BURST_LIMIT_PER_MINUTE,
   ADMIN_DAILY_ACTION_LIMIT,
@@ -191,6 +192,12 @@ export async function requireAgentByKey(
     throw new ConvexError(
       `This agent token is read-only (no ${ADMETOS_AGENT_WRITE_SCOPE} scope)`,
     );
+  }
+  // In a mutation, keep the token in memory for this mutation only, so an
+  // event this agent causes can go on the Admetos bus as the agent, with
+  // its own token as the proof (convex/_admetosAgentProof.ts).
+  if (admetosToken && "patch" in ctx.db) {
+    noteAdmetosAgentProof(ctx.db, agent, apiKey, admetosToken);
   }
   if (oauthToken) {
     let stillAuthorized: boolean;

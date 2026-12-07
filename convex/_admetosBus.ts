@@ -20,14 +20,19 @@ import {
 // for workspaces that mirror an Admetos org (`workspaces.admetosOrgId`).
 //
 // The token is a machine token (client credentials, one per org
-// installation), so the bus only accepts `actortype: system` with
-// `actorid` = our app id. The Operate person or agent who caused the event
-// therefore travels in `data.actor`, as ids only.
+// installation), so on its own the bus only accepts `actortype: system`
+// with `actorid` = our app id. The Operate person or agent who caused the
+// event travels in `data.actor`, as ids only. When the actor is an agent
+// that called with its Admetos agent token, the publish attaches that token
+// in the `admetos-agent-token` header and the envelope names the agent
+// (`actortype: agent`, `actorid` = its `agt_…` id; Admetos ADR 0019).
 
 /** Manifest id (public/.well-known/admetos-app.json). Namespace and actor. */
 export const ADMETOS_APP_ID = "operate";
 /** `EVENTS_AUDIENCE` in @admetos/contracts. */
 export const EVENTS_AUDIENCE = "urn:admetos:events";
+/** `AGENT_TOKEN_HEADER` in @admetos/contracts. */
+export const AGENT_TOKEN_HEADER = "admetos-agent-token";
 
 /**
  * The deliberate, small set Operate publishes, keyed by Operate's own event
@@ -338,11 +343,16 @@ export function busData(
   }
 }
 
-/** Null when the event is not one Operate publishes. */
+/**
+ * Null when the event is not one Operate publishes. `agent` names the
+ * Admetos agent whose token the publish attaches; it is used only when the
+ * event's own actor is an agent.
+ */
 export async function buildEnvelope(
   row: BusEventRow,
   orgId: string,
   facts: BusFacts = {},
+  agent?: { admetosAgentId: string },
 ): Promise<AdmetosEnvelope | null> {
   const type = ADMETOS_EVENT_TYPES[row.type];
   if (!type || row.scopeType !== "workspace") return null;
@@ -359,8 +369,9 @@ export async function buildEnvelope(
     datacontenttype: "application/json",
     data,
     orgid: orgId,
-    actortype: "system",
-    actorid: ADMETOS_APP_ID,
+    ...(agent && row.actorType === "agent"
+      ? { actortype: "agent" as const, actorid: agent.admetosAgentId }
+      : { actortype: "system" as const, actorid: ADMETOS_APP_ID }),
   };
 }
 
@@ -575,12 +586,20 @@ export async function machineToken(
   };
 }
 
-/** One attempt. The caller owns retry scheduling. */
+/**
+ * One attempt. The caller owns retry scheduling. `agentToken` is the agent's
+ * own Admetos token, attached unchanged for an `actortype: agent` envelope
+ * and sent on this one request only.
+ */
 export async function publishToBus(
   envelope: AdmetosEnvelope,
   cfg: AdmetosBusConfig,
   deps: PublishDeps,
+  agentToken?: string,
 ): Promise<PublishOutcome> {
+  if (agentToken !== undefined && (!agentToken || envelope.actortype !== "agent")) {
+    return { kind: "dropped", reason: "agent token without an agent actor" };
+  }
   const traced = { ...deps, traceId: deps.traceId ?? newTraceId() };
   const tok = await machineToken(cfg, envelope.orgid, traced);
   if (!tok.ok) return tok.outcome;
@@ -592,6 +611,7 @@ export async function publishToBus(
       headers: {
         authorization: `Bearer ${tok.token}`,
         "content-type": "application/json",
+        ...(agentToken ? { [AGENT_TOKEN_HEADER]: agentToken } : {}),
       },
       body: JSON.stringify({ events: [envelope] }),
     }, traced.traceId);
