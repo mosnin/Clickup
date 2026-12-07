@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { canAccessSpace, getSpaceForList } from "./_authz";
 import type { Actor } from "./_agentAuth";
+import { ADMETOS_EVENT_TYPES, admetosBusConfig } from "./_admetosBus";
 
 // Append-only activity log. emitEvent() is called from inside mutations
 // (tasks, messages, sprints, scheduled tasks) so the event row commits in
@@ -92,7 +93,30 @@ export async function emitEvent(
     },
   });
 
+  await scheduleAdmetosPublish(ctx, eventId, e);
+
   return eventId;
+}
+
+// The Admetos event bus (convex/_admetosBus.ts). Inert unless the bus is
+// configured, the event is one of the few Operate publishes, and the
+// workspace mirrors an Admetos org. Scheduled, never awaited, for the same
+// reason as the realtime nudge above.
+async function scheduleAdmetosPublish(
+  ctx: MutationCtx,
+  eventId: Id<"events">,
+  e: EventInput,
+): Promise<void> {
+  if (e.scopeType !== "workspace" || !ADMETOS_EVENT_TYPES[e.type]) return;
+  if (!admetosBusConfig()) return;
+  const workspaceId = ctx.db.normalizeId("workspaces", e.scopeId);
+  const workspace = workspaceId ? await ctx.db.get(workspaceId) : null;
+  if (!workspace?.admetosOrgId) return;
+  await ctx.scheduler.runAfter(0, internal.admetosBus.publish, {
+    eventId,
+    orgId: workspace.admetosOrgId,
+    attempt: 0,
+  });
 }
 
 // Resolve the scope (personal user or workspace) that a list lives in.

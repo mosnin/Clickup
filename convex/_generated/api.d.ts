@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as _admetosBus from "../_admetosBus.js";
 import type * as _adminAuth from "../_adminAuth.js";
 import type * as _agentAuth from "../_agentAuth.js";
 import type * as _authz from "../_authz.js";
@@ -23,6 +24,7 @@ import type * as _scope from "../_scope.js";
 import type * as _situations from "../_situations.js";
 import type * as _webhookNetwork from "../_webhookNetwork.js";
 import type * as _x402 from "../_x402.js";
+import type * as admetosBus from "../admetosBus.js";
 import type * as admin from "../admin.js";
 import type * as agentAi from "../agentAi.js";
 import type * as agentApi from "../agentApi.js";
@@ -160,6 +162,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  _admetosBus: typeof _admetosBus;
   _adminAuth: typeof _adminAuth;
   _agentAuth: typeof _agentAuth;
   _authz: typeof _authz;
@@ -175,6 +178,7 @@ declare const fullApi: ApiFromModules<{
   _situations: typeof _situations;
   _webhookNetwork: typeof _webhookNetwork;
   _x402: typeof _x402;
+  admetosBus: typeof admetosBus;
   admin: typeof admin;
   agentAi: typeof agentAi;
   agentApi: typeof agentApi;
