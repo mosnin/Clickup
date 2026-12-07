@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useClientValue, useIsClient } from "@/lib/use-client-value";
 
 // Light / Dark / System theme switch. The actual `data-theme` attribute is
 // stamped by the inline script in the root layout before paint; this control
@@ -36,19 +37,22 @@ export function setTheme(choice: Choice) {
 }
 export type ThemeChoice = Choice;
 
-export function ThemeToggle({ collapsed }: { collapsed?: boolean }) {
-  const [choice, setChoice] = useState<Choice>("system");
-  const [mounted, setMounted] = useState(false);
+function readStoredChoice(): Choice {
+  try {
+    const stored = localStorage.getItem("theme");
+    return stored === "dark" || stored === "light" ? stored : "system";
+  } catch {
+    /* private mode */
+    return "system";
+  }
+}
 
-  useEffect(() => {
-    setMounted(true);
-    try {
-      const stored = localStorage.getItem("theme");
-      setChoice(stored === "dark" || stored === "light" ? stored : "system");
-    } catch {
-      /* private mode */
-    }
-  }, []);
+export function ThemeToggle({ collapsed }: { collapsed?: boolean }) {
+  // The stored choice is read on the client only; one picked here since wins.
+  const mounted = useIsClient();
+  const stored = useClientValue(readStoredChoice, "system");
+  const [picked, setChoice] = useState<Choice | null>(null);
+  const choice = picked ?? stored;
 
   // When following the OS, react to OS changes live.
   useEffect(() => {

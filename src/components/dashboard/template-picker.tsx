@@ -55,12 +55,14 @@ export function TemplatePicker({
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
 
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (!open) {
       setSelected(null);
       setName("");
     }
-  }, [open]);
+  }
 
   useEffect(() => {
     if (!open) return;

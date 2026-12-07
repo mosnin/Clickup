@@ -12,6 +12,7 @@ import { useToast } from "@/components/toast";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 import { userSpacesFromTree } from "@/lib/user-spaces";
 import { formatDate } from "@/lib/dates";
+import { useIsClient } from "@/lib/use-client-value";
 
 // Bring tasks in from a CSV (ClickUp exports or any generic CSV) into a
 // chosen list. Three steps: pick the destination list, upload + map CSV
@@ -121,8 +122,7 @@ export function ImportDialog({
   const tree = useQuery(api.sidebar.tree, open ? {} : "skip");
   const importTasks = useMutation(api.importer.importTasks);
 
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useIsClient();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [listSearch, setListSearch] = useState("");

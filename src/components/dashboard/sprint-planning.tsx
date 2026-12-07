@@ -300,9 +300,12 @@ function EstimateChip({
     return () => window.removeEventListener("pointerdown", onPointerDown);
   }, [open]);
 
-  useEffect(() => {
+  // Starts from the stored estimate on every open, and follows it while open.
+  const [seen, setSeen] = useState({ open: false, points });
+  if (open !== seen.open || points !== seen.points) {
+    setSeen({ open, points });
     if (open) setCustom(points != null ? String(points) : "");
-  }, [open, points]);
+  }
 
   function choose(value: number | null) {
     onSet(taskId, value);

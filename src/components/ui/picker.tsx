@@ -97,7 +97,14 @@ export function Picker({
     );
   }, [options, query, selectedId]);
 
-  useEffect(() => setHighlight(0), [query, open]);
+  // Closing clears the query; any change to the query or to open starts the
+  // highlight at the top.
+  if (!open && query !== "") setQuery("");
+  const [shown, setShown] = useState({ query, open });
+  if (query !== shown.query || open !== shown.open) {
+    setShown({ query, open });
+    setHighlight(0);
+  }
 
   // Close on outside click.
   useEffect(() => {
@@ -114,7 +121,6 @@ export function Picker({
 
   useEffect(() => {
     if (open) requestAnimationFrame(() => inputRef.current?.focus());
-    else setQuery("");
   }, [open]);
 
   function choose(id: string) {

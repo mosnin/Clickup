@@ -528,11 +528,9 @@ function ConfirmStep({
   }, [tree, workspaceId]);
 
   // Default to the first available list so the common path is one click.
-  useEffect(() => {
-    if (listId === null && listOptions.length > 0) {
-      setListId(listOptions[0].id as Id<"lists">);
-    }
-  }, [listOptions, listId]);
+  if (listId === null && listOptions.length > 0) {
+    setListId(listOptions[0].id as Id<"lists">);
+  }
 
   const startMs = fromDateInputValue(start) ?? now;
   const endMs = startMs + template.lengthDays * ONE_DAY_MS;

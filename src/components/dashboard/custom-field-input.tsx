@@ -16,6 +16,7 @@ import {
   formatFileSize,
   formatMoney,
 } from "@/lib/custom-fields";
+import { useDraft } from "@/lib/use-draft";
 
 // Type-aware editor for one custom field value on one task.
 //
@@ -123,8 +124,7 @@ function DebouncedText({
   placeholder?: string;
   type?: string;
 }) {
-  const [draft, setDraft] = useState(initial);
-  useEffect(() => setDraft(initial), [initial]);
+  const [draft, setDraft] = useDraft(initial);
 
   return (
     <input
@@ -190,8 +190,7 @@ function Textish({ field, value, onCommit, size }: Props) {
 
 function LongText({ value, onCommit, size }: Props) {
   const initial = value?.textValue ?? "";
-  const [draft, setDraft] = useState(initial);
-  useEffect(() => setDraft(initial), [initial]);
+  const [draft, setDraft] = useDraft(initial);
   return (
     <textarea
       value={draft}
@@ -341,7 +340,11 @@ function ProgressInput({ field, value, onCommit, size }: Props) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const dragging = useRef(false);
 
-  useEffect(() => setDraft(null), [stored]);
+  const [draftFor, setDraftFor] = useState(stored);
+  if (stored !== draftFor) {
+    setDraftFor(stored);
+    setDraft(null);
+  }
 
   function pctFromEvent(clientX: number): number {
     const rect = trackRef.current?.getBoundingClientRect();

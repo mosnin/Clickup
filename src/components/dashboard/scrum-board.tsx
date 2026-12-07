@@ -110,20 +110,23 @@ export function ScrumBoard({
 
   // Drop an override once the live query confirms the server landed on the
   // same category — keeps optimistic moves from drifting from reality.
-  useEffect(() => {
-    if (!data) return;
-    setOverrides((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      for (const t of data.tasks) {
-        if (next[t._id] === t.statusCategory) {
-          delete next[t._id];
-          changed = true;
+  const [confirmedBy, setConfirmedBy] = useState(data);
+  if (data !== confirmedBy) {
+    setConfirmedBy(data);
+    if (data) {
+      setOverrides((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const t of data.tasks) {
+          if (next[t._id] === t.statusCategory) {
+            delete next[t._id];
+            changed = true;
+          }
         }
-      }
-      return changed ? next : prev;
-    });
-  }, [data]);
+        return changed ? next : prev;
+      });
+    }
+  }
 
   const tasksById = useMemo(() => {
     const map = new Map<Id<"tasks">, DisplayTask>();
@@ -538,9 +541,12 @@ function EstimateBadge({
     return () => window.removeEventListener("pointerdown", onPointerDown);
   }, [open]);
 
-  useEffect(() => {
+  // Starts from the stored estimate on every open, and follows it while open.
+  const [seen, setSeen] = useState({ open: false, points });
+  if (open !== seen.open || points !== seen.points) {
+    setSeen({ open, points });
     if (open) setCustom(points != null ? String(points) : "");
-  }, [open, points]);
+  }
 
   async function choose(value: number | null) {
     setOpen(false);

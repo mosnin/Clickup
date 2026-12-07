@@ -124,10 +124,19 @@ export function CommandPalette() {
   useEffect(() => {
     if (open) requestAnimationFrame(() => inputRef.current?.focus());
   }, [open]);
-  useEffect(
-    () => setHighlight(0),
-    [query, open, createTitle, spacePick, listNameSpace],
-  );
+  // Any change to what the palette is showing starts the highlight at the top.
+  const showing = { query, open, createTitle, spacePick, listNameSpace };
+  const [shown, setShown] = useState(showing);
+  if (
+    showing.query !== shown.query ||
+    showing.open !== shown.open ||
+    showing.createTitle !== shown.createTitle ||
+    showing.spacePick !== shown.spacePick ||
+    showing.listNameSpace !== shown.listNameSpace
+  ) {
+    setShown(showing);
+    setHighlight(0);
+  }
 
   // Every list in the tree, used both for navigation and for the
   // create-task list picker.

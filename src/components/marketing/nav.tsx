@@ -86,10 +86,12 @@ export function MarketingNav() {
   }, [isHome]);
 
   // Close the mobile overlay + products dropdown on route change.
-  useEffect(() => {
+  const [navPath, setNavPath] = useState(pathname);
+  if (pathname !== navPath) {
+    setNavPath(pathname);
     setOpen(false);
     setProductsOpen(false);
-  }, [pathname]);
+  }
 
   // Lock body scroll while the mobile overlay is open.
   useEffect(() => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { WifiOff } from "lucide-react";
 
 // Tiny offline pill. Subscribes to the browser's online/offline events
@@ -9,25 +9,7 @@ import { WifiOff } from "lucide-react";
 // reconnect, so the only thing the user needs to know is "your changes
 // will sync".
 export function OfflineIndicator() {
-  const [online, setOnline] = useState(true);
-
-  useEffect(() => {
-    if (typeof navigator !== "undefined") {
-      setOnline(navigator.onLine);
-    }
-    function on() {
-      setOnline(true);
-    }
-    function off() {
-      setOnline(false);
-    }
-    window.addEventListener("online", on);
-    window.addEventListener("offline", off);
-    return () => {
-      window.removeEventListener("online", on);
-      window.removeEventListener("offline", off);
-    };
-  }, []);
+  const online = useSyncExternalStore(subscribeOnline, readOnline, () => true);
 
   if (online) return null;
 
@@ -41,4 +23,17 @@ export function OfflineIndicator() {
       You&apos;re offline, changes will sync when you reconnect.
     </div>
   );
+}
+
+function subscribeOnline(onChange: () => void) {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+}
+
+function readOnline(): boolean {
+  return typeof navigator === "undefined" ? true : navigator.onLine;
 }

@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { gsap } from "gsap";
+import { useMediaQuery } from "@/lib/use-client-value";
 
 // TextType (React Bits) ported to TypeScript. Types text character by
 // character with a gsap-blinked cursor. Honors reduced motion: when the user
@@ -41,15 +42,7 @@ export type TextTypeProps = {
 } & Record<string, unknown>;
 
 function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReduced(mq.matches);
-    const onChange = () => setReduced(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-  return reduced;
+  return useMediaQuery("(prefers-reduced-motion: reduce)");
 }
 
 export default function TextType({
@@ -208,25 +201,21 @@ export default function TextType({
     hideCursorWhileTyping &&
     (currentCharIndex < textArray[currentTextIndex].length || isDeleting);
 
-  return createElement(
-    Component,
-    {
-      ref: containerRef,
-      className: `text-type ${className}`,
-      ...props,
-    },
-    <span className="text-type__content" style={{ color: currentColor }}>
-      {displayedText}
-    </span>,
-    showCursor && (
-      <span
-        ref={cursorRef}
-        className={`text-type__cursor ${cursorClassName} ${
-          shouldHideCursor ? "text-type__cursor--hidden" : ""
-        }`}
-      >
-        {cursorCharacter}
+  return (
+    <Component ref={containerRef} className={`text-type ${className}`} {...props}>
+      <span className="text-type__content" style={{ color: currentColor }}>
+        {displayedText}
       </span>
-    ),
+      {showCursor && (
+        <span
+          ref={cursorRef}
+          className={`text-type__cursor ${cursorClassName} ${
+            shouldHideCursor ? "text-type__cursor--hidden" : ""
+          }`}
+        >
+          {cursorCharacter}
+        </span>
+      )}
+    </Component>
   );
 }

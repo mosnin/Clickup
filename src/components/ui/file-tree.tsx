@@ -233,13 +233,13 @@ function FileTreeFile({ node }: { node: FileTreeElement }) {
   const icon = React.createElement(resolveFileIcon(node.name, node.icon), {
     className: "size-4",
   });
-  const highlightTarget = useHighlightTarget();
+  const { ref: targetRef, onMouseEnter: highlightRow } = useHighlightTarget();
 
   return (
     <div
-      ref={highlightTarget.ref}
+      ref={targetRef}
       className="relative z-10"
-      onMouseEnter={highlightTarget.onMouseEnter}
+      onMouseEnter={highlightRow}
     >
       {/* Not a target itself, but it sits between rows that are: a tree whose
           folders grew on touch and whose files did not would read as two
@@ -262,7 +262,7 @@ function FileTreeFile({ node }: { node: FileTreeElement }) {
 function FileTreeFolder({ node }: { node: FileTreeElement }) {
   const { defaultOpenIds, highlightColor, indentSize, showIcons } =
     useFileTree();
-  const highlightTarget = useHighlightTarget();
+  const { ref: targetRef, onMouseEnter: highlightRow } = useHighlightTarget();
   const [isOpen, setIsOpen] = React.useState(
     node.defaultOpen ?? defaultOpenIds.has(node.id),
   );
@@ -273,8 +273,8 @@ function FileTreeFolder({ node }: { node: FileTreeElement }) {
       <div data-value={node.id} className="relative z-10">
         <button type="button" className="w-full text-start" onClick={toggle}>
           <div
-            ref={highlightTarget.ref}
-            onMouseEnter={highlightTarget.onMouseEnter}
+            ref={targetRef}
+            onMouseEnter={highlightRow}
           >
             {/* `.tap-row` rather than `.tap-target`: a halo on this row would
                 reach into the rows above and below it, and a press between two

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import {
   snippetFor,
@@ -8,6 +8,7 @@ import {
 } from "@/lib/connect-snippet";
 import { servingMcpUrl } from "@/lib/oauth-resource";
 import { cn } from "@/lib/utils";
+import { useClientValue } from "@/lib/use-client-value";
 
 // Paste-ready connection config for an agent, with the API key filled in.
 // This is the moment the product's promise ("agent online in minutes") gets
@@ -38,12 +39,12 @@ export function ConnectSnippet({
 }) {
   const [runtime, setRuntime] = useState<AgentRuntime>("claude");
   const [copied, setCopied] = useState(false);
-  const [url, setUrl] = useState("https://www.operate.to/api/mcp");
-  useEffect(() => {
-    // Apex 308s POSTs. A snippet copied on the apex host must still
-    // point the runtime at www.
-    setUrl(servingMcpUrl(window.location.origin));
-  }, []);
+  // Apex 308s POSTs. A snippet copied on the apex host must still
+  // point the runtime at www.
+  const url = useClientValue(
+    () => servingMcpUrl(window.location.origin),
+    "https://www.operate.to/api/mcp",
+  );
 
   const snippet = snippetFor(runtime, url, apiKey ?? "");
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { AnimatePresence, motion } from "motion/react";
 import { api } from "@convex/_generated/api";
@@ -13,6 +13,7 @@ import {
   type PanelState,
 } from "@/lib/panel-memory";
 import { cn } from "@/lib/utils";
+import { useIsClient } from "@/lib/use-client-value";
 
 // The panel says what changed.
 //
@@ -164,8 +165,7 @@ export function useSetPanelWatch() {
 /** Everything a panel needs, in one call. */
 export function usePanelAttention(panelId: string | null, value: number | null) {
   const state = usePanelMemory(panelId, value);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useIsClient();
   return {
     state,
     // Server and client disagree about `Date.now()`, and a delta rendered

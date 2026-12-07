@@ -82,6 +82,7 @@ import { errorMessage } from "@/lib/errors";
 import { useProjectExpanded } from "@/lib/project-collapse";
 import { useNav } from "@/lib/use-nav";
 import { userSpacesFromTree } from "@/lib/user-spaces";
+import { useClientValue } from "@/lib/use-client-value";
 
 type SidebarTree = NonNullable<ReturnType<typeof useTreeQuery>>;
 type SpaceNode = SidebarTree["workspaces"][number]["spaces"][number];
@@ -467,23 +468,26 @@ function InboxMenuItem() {
  */
 const SPACES_OPEN_KEY = "sidebar_spaces_open";
 
+function readSpacesOpen(): boolean {
+  try {
+    return localStorage.getItem(SPACES_OPEN_KEY) === "true";
+  } catch {
+    // Storage denied = the default, which is fine.
+    return false;
+  }
+}
+
 function SpacesDisclosure({ children }: { children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    try {
-      setOpen(localStorage.getItem(SPACES_OPEN_KEY) === "true");
-    } catch {
-      // Storage denied = the default, which is fine.
-    }
-  }, []);
+  // Read on the client only; a toggle since wins over what was stored.
+  const stored = useClientValue(readSpacesOpen, false);
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? stored;
   const toggle = () => {
-    setOpen((cur) => {
-      const next = !cur;
-      try {
-        localStorage.setItem(SPACES_OPEN_KEY, String(next));
-      } catch {}
-      return next;
-    });
+    const next = !open;
+    setChosen(next);
+    try {
+      localStorage.setItem(SPACES_OPEN_KEY, String(next));
+    } catch {}
   };
   return (
     <>
@@ -983,12 +987,12 @@ function TreeRow({
   className?: string;
   children: React.ReactNode;
 }) {
-  const hover = useTreeHover();
+  const { ref, onMouseEnter } = useTreeHover();
   return (
     <div
       className={cn("relative z-10 flex min-w-0 items-center gap-0.5", className)}
-      onMouseEnter={hover.onMouseEnter}
-      ref={hover.ref}
+      onMouseEnter={onMouseEnter}
+      ref={ref}
     >
       {children}
     </div>
