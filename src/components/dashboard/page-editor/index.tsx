@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useInsertionEffect, useMemo, useRef } from "react";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { buildExtensions, type MentionSuggestion } from "./extensions";
 import { SelectionToolbar } from "./selection-toolbar";
@@ -48,20 +48,27 @@ export function PageBodyEditor({
   /** Store an image and return its URL, or null if the upload failed. */
   uploadImage?: (file: File) => Promise<string | null>;
 }) {
+  // Opted out of the compiler: Tiptap's extensions are built once and read
+  // the latest props through refs when they run, which it cannot prove.
+  "use no memo";
   // The suggestion menus read these on every keystroke. Refs, not closure
   // captures, because the extensions are built once and would otherwise
   // pin the first render's lists forever.
   const mentionsRef = useRef(mentionables);
-  mentionsRef.current = mentionables;
   const titlesRef = useRef(pageTitles);
-  titlesRef.current = pageTitles;
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
   const openLinkRef = useRef(onOpenPageLink);
-  openLinkRef.current = onOpenPageLink;
   const uploadRef = useRef(uploadImage);
-  uploadRef.current = uploadImage;
+  useInsertionEffect(() => {
+    mentionsRef.current = mentionables;
+    titlesRef.current = pageTitles;
+    onChangeRef.current = onChange;
+    openLinkRef.current = onOpenPageLink;
+    uploadRef.current = uploadImage;
+  });
 
+  // The refs below are read inside Tiptap callbacks, never during render.
+  /* eslint-disable react-hooks/refs */
   const extensions = useMemo(() => {
     const mentionSuggestion = {
       char: "@",
@@ -203,6 +210,7 @@ export function PageBodyEditor({
       PageLinkSuggestion.configure({ suggestion: pageLinkSuggestion }),
     ];
   }, []);
+  /* eslint-enable react-hooks/refs */
 
   const editor = useEditor({
     extensions,
@@ -240,7 +248,9 @@ export function PageBodyEditor({
   }, [editor, editable]);
 
   const onReadyRef = useRef(onReady);
-  onReadyRef.current = onReady;
+  useInsertionEffect(() => {
+    onReadyRef.current = onReady;
+  });
   useEffect(() => {
     if (editor) onReadyRef.current?.(editor);
   }, [editor]);

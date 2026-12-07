@@ -10,17 +10,17 @@ const config = [
     // react-hooks 7's React Compiler rules. The app does not run the
     // compiler, but what these rules catch (impure renders, components made
     // during render, refs read while rendering, state set straight from an
-    // effect) are bugs or wasted renders without it too. The rules that are
-    // clean are errors. The three still being worked through are warnings so
-    // new code sees them: 71 set-state-in-effect, 70 refs and 1 immutability
-    // sites remain (npx eslint src). Lower the counts as files are touched.
+    // effect) are bugs or wasted renders without it too. All of them are
+    // clean and are errors. The two deliberate exceptions carry a disable
+    // with the reason: the page editor (Tiptap reads props through refs) and
+    // the huddle teardown (leaving a LiveKit room when the call ends).
     rules: {
       "react-hooks/purity": "error",
       "react-hooks/static-components": "error",
       "react-hooks/preserve-manual-memoization": "error",
-      "react-hooks/immutability": "warn",
-      "react-hooks/refs": "warn",
-      "react-hooks/set-state-in-effect": "warn",
+      "react-hooks/immutability": "error",
+      "react-hooks/refs": "error",
+      "react-hooks/set-state-in-effect": "error",
     },
   },
   {
