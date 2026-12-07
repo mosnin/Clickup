@@ -564,6 +564,11 @@ export default defineSchema({
     requiresApproval: v.optional(v.boolean()),
     approvedByClerkId: v.optional(v.string()),
     approvedAt: v.optional(v.number()),
+    // How many different people must approve before the gate opens, when it
+    // is more than one (a held tool call Govern asked two people about,
+    // Admetos ADR 0026), and who has so far. Absent means one, as before.
+    approvalsRequired: v.optional(v.number()),
+    approverIds: v.optional(v.array(v.string())),
     // Phase F — scrum planning:
     //   - estimatePoints: story-point estimate; sums drive sprint capacity
     //     bars, points-based velocity, and workload balancing.

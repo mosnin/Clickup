@@ -31,6 +31,9 @@ export const GOVERN_AGENT_DELETED = "com.admetos.govern.agent.deleted";
 
 export const PODIUM_ACTION_ITEM_CREATED = "com.admetos.podium.action_item.created";
 
+/** Admetos ADR 0026: the MCP gateway held a tool call until people approve it. */
+export const GOVERN_CALL_APPROVAL_REQUESTED = "com.admetos.govern.call_approval.requested";
+
 /** ACCOUNTS_EVENT_TYPES in @admetos/contracts: a footing in a workspace changed or ended. */
 export const ACCOUNTS_MEMBER_REMOVED = "com.admetos.accounts.member.removed";
 export const ACCOUNTS_MEMBER_ROLE_CHANGED = "com.admetos.accounts.member.role_changed";
@@ -51,6 +54,7 @@ export const CONSUMED_EVENT_TYPES = [
   GOVERN_AGENT_STATUS_CHANGED,
   GOVERN_AGENT_DELETED,
   PODIUM_ACTION_ITEM_CREATED,
+  GOVERN_CALL_APPROVAL_REQUESTED,
   ACCOUNTS_MEMBER_REMOVED,
   ACCOUNTS_MEMBER_ROLE_CHANGED,
   ACCOUNTS_ORGANIZATION_DELETED,
@@ -298,6 +302,11 @@ export type ActionItem = {
   links: Link[];
   /** The task's description: where it came from, as a link back. */
   description: string;
+  /**
+   * A held tool call (Govern): the task waits on approval, from this many
+   * different people. Absent for ordinary work.
+   */
+  approvalsRequired?: number;
 };
 
 /**
@@ -342,6 +351,50 @@ export function actionItem(e: InboundEnvelope): ActionItem | null {
     ...(Number.isFinite(dueMs) ? { due: dueMs } : {}),
     links,
     description,
+  };
+}
+
+// ── Govern: a tool call held for approval ───────────────────────────────
+
+/** More than this many approvers is not a request a person can act on. */
+const MAX_APPROVALS = 10;
+
+/**
+ * Govern names the held call in `subject` (`urn:admetos:govern:
+ * call_approval:apr_…`) and sends a `work` card titled with the tool and
+ * app, due when the hold lapses, with `approvalsRequired` in data. It becomes
+ * a task that waits on approval: approving it here, or completing it, is a
+ * yes; closing it is a no (Govern reads `task.approved` and
+ * `task.completed`). The task links `from` the call approval, which is how
+ * Govern finds the call an answer is about. The call's arguments never
+ * leave the gateway, so there is nothing more to show.
+ */
+export function callApproval(e: InboundEnvelope): ActionItem | null {
+  if (e.type !== GOVERN_CALL_APPROVAL_REQUESTED) return null;
+  const subject = parseUrn(e.subject);
+  if (!subject || subject.app !== "govern" || subject.kind !== "call_approval") {
+    return null;
+  }
+  const object =
+    e.data.object && typeof e.data.object === "object"
+      ? (e.data.object as Record<string, unknown>)
+      : null;
+  if (!object || object.is !== "work") return null;
+  const title = typeof object.title === "string" ? clip(object.title) : "";
+  if (!title) return null;
+  const dueMs = typeof object.due === "string" ? Date.parse(object.due) : NaN;
+  const raw = e.data.approvalsRequired;
+  const approvalsRequired =
+    typeof raw === "number" && Number.isInteger(raw)
+      ? Math.min(Math.max(raw, 1), MAX_APPROVALS)
+      : 1;
+  return {
+    sourceUrn: e.subject!,
+    title,
+    ...(Number.isFinite(dueMs) ? { due: dueMs } : {}),
+    links: [{ rel: "from", urn: e.subject!, is: "work", title }],
+    description: `Held until ${approvalsRequired === 1 ? "someone approves" : `${approvalsRequired} people approve`} it. Details: ${ADMETOS_LINK_BASE}${e.subject}`,
+    approvalsRequired,
   };
 }
 

@@ -16,6 +16,8 @@ import type { ActionItem } from "./_admetosInbound";
 // happen, and guessing a project from a meeting title would be worse.
 
 export const PODIUM_ACTOR: Actor = { type: "system", id: "podium", name: "Podium" };
+/** A tool call Govern holds for approval (Admetos ADR 0026). */
+export const GOVERN_ACTOR: Actor = { type: "system", id: "govern", name: "Govern" };
 
 const INBOX = "Inbox";
 
@@ -91,7 +93,9 @@ async function workspaceOfTask(
  * One action item, one task per workspace. A second delivery (a new event id
  * for the same item, which per-event dedupe cannot catch) finds the first
  * task by its source URN and does nothing. Another workspace holding a task
- * from the same URN is not this workspace's task.
+ * from the same URN is not this workspace's task. A held tool call arrives
+ * the same way, with `approvalsRequired`: its task waits on approval and
+ * names Govern as its author.
  */
 export async function createTaskFromActionItem(
   ctx: MutationCtx,
@@ -110,6 +114,7 @@ export async function createTaskFromActionItem(
     }
   }
   const listId = await findOrCreateInboxList(ctx, workspaceId);
+  const held = item.approvalsRequired !== undefined;
   const taskId = await createTaskCore(
     ctx,
     {
@@ -118,8 +123,12 @@ export async function createTaskFromActionItem(
       description: item.description,
       dueDate: item.due,
       source: { urn: item.sourceUrn, links: item.links },
+      ...(held ? { requiresApproval: true } : {}),
     },
-    PODIUM_ACTOR,
+    held ? GOVERN_ACTOR : PODIUM_ACTOR,
   );
+  if (held && item.approvalsRequired! > 1) {
+    await ctx.db.patch(taskId, { approvalsRequired: item.approvalsRequired });
+  }
   return { taskId, created: true };
 }

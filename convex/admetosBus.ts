@@ -28,7 +28,11 @@ const tokens = new BusTokenCache();
  * with what is left (see BusFacts).
  */
 async function factsFor(ctx: QueryCtx, event: Doc<"events">): Promise<BusFacts> {
-  if (event.type === "task.created" || event.type === "task.completed") {
+  if (
+    event.type === "task.created" ||
+    event.type === "task.completed" ||
+    event.type === "task.approved"
+  ) {
     const id = ctx.db.normalizeId("tasks", event.entityId);
     const task = id ? await ctx.db.get(id) : null;
     if (!task) return {};

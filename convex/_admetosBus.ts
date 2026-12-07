@@ -41,6 +41,9 @@ export const AGENT_TOKEN_HEADER = "admetos-agent-token";
 export const ADMETOS_EVENT_TYPES: Readonly<Record<string, string>> = {
   "task.created": `com.admetos.${ADMETOS_APP_ID}.task.created`,
   "task.completed": `com.admetos.${ADMETOS_APP_ID}.task.completed`,
+  // A person approved a gated task. Govern reads it as a vote on a held tool
+  // call when the task came from one (Admetos ADR 0026).
+  "task.approved": `com.admetos.${ADMETOS_APP_ID}.task.approved`,
   "comment.created": `com.admetos.${ADMETOS_APP_ID}.comment.created`,
   "question.decided": `com.admetos.${ADMETOS_APP_ID}.question.decided`,
 };
@@ -222,7 +225,8 @@ export function busObject(
 ): { subject: string; object: ObjectCard; links: Link[] } | null {
   switch (row.type) {
     case "task.created":
-    case "task.completed": {
+    case "task.completed":
+    case "task.approved": {
       const links: Link[] = [];
       if (facts.task?.projectId) {
         links.push({ rel: "part_of", ...operateRef("project", facts.task.projectId) });
@@ -310,6 +314,7 @@ export function busData(
   switch (row.type) {
     case "task.created":
     case "task.completed":
+    case "task.approved":
       return {
         taskId: row.entityId,
         ...(row.entityTitle ? { title: row.entityTitle.slice(0, 500) } : {}),

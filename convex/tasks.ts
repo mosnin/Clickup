@@ -672,6 +672,7 @@ export async function updateTaskCore(
     oldStatus?.category === "complete" || oldStatus?.category === "closed";
 
   let willBeComplete = wasComplete;
+  let willBeDone = false;
   let newStatusName: string | undefined;
   if (args.statusId !== undefined && args.statusId !== task.statusId) {
     const newStatus = await ctx.db.get(args.statusId);
@@ -681,6 +682,7 @@ export async function updateTaskCore(
     newStatusName = newStatus.name;
     willBeComplete =
       newStatus.category === "complete" || newStatus.category === "closed";
+    willBeDone = newStatus.category === "complete";
     if (!wasComplete && willBeComplete) {
       await requireDecisionImpactsResolved(ctx, task._id);
       const blockers = await openBlockers(ctx, task);
@@ -699,6 +701,14 @@ export async function updateTaskCore(
             actor.type === "agent"
               ? "This task requires human approval before completion. Call request_approval with a note on what to review — it lands in the humans' inbox and emails them; the task.approved event (or get_task) tells you when to complete."
               : "This task requires human approval before it can be completed.",
+          );
+        }
+        // One person finishing it cannot stand in for the several it needs.
+        // Closing it is still allowed: that is a refusal, not an approval.
+        const needed = task.approvalsRequired ?? 1;
+        if (willBeDone && needed > 1) {
+          throw new ConvexError(
+            `This task needs ${needed} people to approve it before it can be completed.`,
           );
         }
       }
@@ -733,6 +743,7 @@ export async function updateTaskCore(
     if (wasComplete && !willBeComplete && task.requiresApproval) {
       patch.approvedAt = undefined;
       patch.approvedByClerkId = undefined;
+      patch.approverIds = undefined;
     }
   }
   if (args.priority !== undefined) {
@@ -834,13 +845,15 @@ export async function updateTaskCore(
     if (args.requiresApproval === false) {
       patch.approvedByClerkId = undefined;
       patch.approvedAt = undefined;
+      patch.approverIds = undefined;
     }
     changedFields.push("requiresApproval");
   }
-  // A human completing a gated task counts as approving it.
+  // A human completing a gated task counts as approving it. Closing it does
+  // not: a task closed without being done was turned down.
   if (
     !wasComplete &&
-    willBeComplete &&
+    willBeDone &&
     task.requiresApproval &&
     task.approvedAt === undefined &&
     actor.type === "user"
@@ -1465,6 +1478,23 @@ export const approve = mutation({
     const { task, identity } = await requireTaskAccess(ctx, taskId);
     if (!task.requiresApproval) throw new ConvexError("Task has no approval gate");
     const actor = await userActor(ctx, identity.subject);
+    const needed = task.approvalsRequired ?? 1;
+    if (needed > 1) {
+      // Several people must agree: each approval is recorded and published
+      // once, and the gate opens only when enough different people have.
+      const approvers = task.approverIds ?? [];
+      if (approvers.includes(identity.subject)) return;
+      const next = [...approvers, identity.subject];
+      await ctx.db.patch(taskId, {
+        approverIds: next,
+        ...(next.length >= needed
+          ? { approvedByClerkId: identity.subject, approvedAt: Date.now() }
+          : {}),
+      });
+      const updated = (await ctx.db.get(taskId))!;
+      await emitTaskEvent(ctx, updated, "task.approved", actor);
+      return;
+    }
     await ctx.db.patch(taskId, {
       approvedByClerkId: identity.subject,
       approvedAt: Date.now(),

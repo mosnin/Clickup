@@ -7,6 +7,7 @@ import {
   MAX_BODY_BYTES,
   accountsAction,
   actionItem,
+  callApproval,
   WEBHOOK_SIGNATURE_HEADER,
   type AccountsAction,
   admetosConsumerConfig,
@@ -119,6 +120,7 @@ export const apply = internalMutation({
         title: v.string(),
         due: v.optional(v.number()),
         description: v.string(),
+        approvalsRequired: v.optional(v.number()),
         links: v.array(
           v.object({
             rel: v.string(),
@@ -613,7 +615,7 @@ export const receive = httpAction(async (ctx, request) => {
     type: envelope.type,
     action: agentAction(envelope),
     accounts: accountsAction(envelope) ?? undefined,
-    actionItem: actionItem(envelope) ?? undefined,
+    actionItem: actionItem(envelope) ?? callApproval(envelope) ?? undefined,
   });
   return reply(204);
 });

@@ -1,13 +1,14 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema";
-import { internal } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import {
   CONSUMED_EVENT_TYPES,
   GOVERN_AGENT_DELETED,
   GOVERN_AGENT_STATUS_CHANGED,
   PODIUM_ACTION_ITEM_CREATED,
+  GOVERN_CALL_APPROVAL_REQUESTED,
   ACCOUNTS_AGENT_REVOKED,
   ACCOUNTS_INSTALLATION_REMOVED,
   ACCOUNTS_MEMBER_REMOVED,
@@ -617,6 +618,137 @@ describe("Podium action items", () => {
     expect(task.sourceLinks).toEqual([
       { rel: "from", urn: ITEM_URN, is: "work", title: "Send Acme the revised deck" },
     ]);
+  });
+});
+
+describe("Govern tool calls held for approval (Admetos ADR 0026)", () => {
+  const HANDLE = "apr_00000000000000000000000001";
+  const CALL_URN = `urn:admetos:govern:call_approval:${HANDLE}`;
+  const ADA = "usr_ada000001";
+  const BOB = "usr_bob000001";
+
+  function heldCall(over: { approvalsRequired?: unknown; subject?: string; object?: unknown } = {}) {
+    const e = envelope(GOVERN_CALL_APPROVAL_REQUESTED, {
+      handle: HANDLE,
+      app: "warehouse",
+      tool: "drop_table",
+      effect: "destructive",
+      argumentsHash: `sha256:${"a".repeat(64)}`,
+      requester: { kind: "agent", id: "agt_builder01" },
+      approvalsRequired: "approvalsRequired" in over ? over.approvalsRequired : 2,
+      expiresAt: "2026-12-08T10:00:00.000Z",
+      object: over.object ?? {
+        is: "work",
+        title: "Approve drop_table in warehouse",
+        state: "open",
+        due: "2026-12-08T10:00:00.000Z",
+      },
+    });
+    return { ...e, subject: over.subject ?? CALL_URN };
+  }
+
+  async function heldTask() {
+    return await t.run(async (ctx) =>
+      (await ctx.db.query("tasks").collect()).find((x) => x.sourceUrn === CALL_URN) ?? null,
+    );
+  }
+
+  async function seedPeople(ws: Id<"workspaces">) {
+    await t.run(async (ctx) => {
+      for (const id of [ADA, BOB]) {
+        await ctx.db.insert("users", { clerkId: id, email: `${id}@example.com`, name: id });
+        await ctx.db.insert("memberships", { workspaceId: ws, userClerkId: id, role: "member", joinedAt: Date.now() });
+      }
+    });
+  }
+
+  it("becomes an Inbox task that waits on two people, and each approval goes out as a vote", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    await seedPeople(ws);
+    expect((await deliver(heldCall())).status).toBe(204);
+    // Redelivered under another id: still one task.
+    expect((await deliver({ ...heldCall(), id: "01JTESTREPUBLISHED000000000" })).status).toBe(204);
+
+    const task = (await heldTask())!;
+    expect(task).toMatchObject({
+      title: "Approve drop_table in warehouse",
+      requiresApproval: true,
+      approvalsRequired: 2,
+      createdByClerkId: "govern",
+      dueDate: Date.UTC(2026, 11, 8, 10),
+      sourceLinks: [{ rel: "from", urn: CALL_URN, is: "work", title: "Approve drop_table in warehouse" }],
+    });
+    expect(task.description).toContain(`https://accounts.admetos.org/l/${CALL_URN}`);
+    expect(task.description).not.toContain("sha256");
+    expect(await t.run(async (ctx) => (await ctx.db.query("tasks").collect()).length)).toBe(1);
+
+    const ada = t.withIdentity({ subject: ADA });
+    const bob = t.withIdentity({ subject: BOB });
+    const done = await t.run(async (ctx) =>
+      (await ctx.db.query("listStatuses").collect()).find(
+        (st) => st.listId === task.listId && st.category === "complete",
+      )!._id,
+    );
+
+    await ada.mutation(api.tasks.approve, { taskId: task._id });
+    await ada.mutation(api.tasks.approve, { taskId: task._id });
+    expect((await heldTask())!.approvedAt).toBeUndefined();
+    // One person finishing it cannot stand in for two.
+    await expect(ada.mutation(api.tasks.update, { taskId: task._id, statusId: done })).rejects.toThrow(/2 people/);
+    await bob.mutation(api.tasks.approve, { taskId: task._id });
+    expect((await heldTask())!).toMatchObject({ approverIds: [ADA, BOB], approvedByClerkId: BOB });
+
+    // One task.approved per person, each as Govern reads it: a person, and
+    // exactly one link from the held call.
+    const approved = await events("task.approved");
+    expect(approved.map((e) => e.actorId)).toEqual([ADA, BOB]);
+    for (const row of approved) {
+      const found = await t.query(internal.admetosBus._event, { eventId: row._id });
+      const out = await buildEnvelope(found!.event, ORG, found!.facts);
+      expect(out).toMatchObject({
+        type: "com.admetos.operate.task.approved",
+        subject: `urn:admetos:operate:task:${task._id}`,
+        data: { actor: { type: "user", id: row.actorId }, object: { is: "work", state: "open" } },
+      });
+      expect((out!.data!.links as Array<{ rel: string; urn: string }>).filter((l) => l.urn === CALL_URN)).toEqual([
+        { rel: "from", urn: CALL_URN, is: "work", title: "Approve drop_table in warehouse" },
+      ]);
+    }
+  });
+
+  it("closing it is a refusal, not an approval", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    await seedPeople(ws);
+    await deliver(heldCall({ approvalsRequired: 1 }));
+    const task = (await heldTask())!;
+    expect(task.approvalsRequired).toBeUndefined();
+    const closed = await t.run(async (ctx) =>
+      (await ctx.db.query("listStatuses").collect()).find(
+        (st) => st.listId === task.listId && st.category === "closed",
+      )!._id,
+    );
+    await t.withIdentity({ subject: ADA }).mutation(api.tasks.update, { taskId: task._id, statusId: closed });
+    expect((await heldTask())!.approvedAt).toBeUndefined();
+    const [completed] = await events("task.completed");
+    const found = await t.query(internal.admetosBus._event, { eventId: completed._id });
+    const out = await buildEnvelope(found!.event, ORG, found!.facts);
+    expect(out?.data?.object).toMatchObject({ state: "canceled" });
+  });
+
+  it("ignores anything that is not a held call from Govern", async () => {
+    await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    for (const e of [
+      heldCall({ subject: "urn:admetos:govern:approval:apr_1" }),
+      heldCall({ subject: "urn:admetos:podium:call_approval:apr_1" }),
+      heldCall({ object: { is: "document", title: "Approve" } }),
+      heldCall({ object: { is: "work", title: " " } }),
+    ]) {
+      expect((await deliver(e)).status).toBe(204);
+    }
+    expect(await t.run(async (ctx) => ctx.db.query("tasks").collect())).toEqual([]);
   });
 });
 
