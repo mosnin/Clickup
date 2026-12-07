@@ -522,6 +522,54 @@ describe("publishing", () => {
     expect(JSON.parse(String(bus.init.body))).toEqual({ events: [env] });
   });
 
+  it("carries one trace across the token mint and the publish, and logs it", async () => {
+    const env = (await buildEnvelope(row(), ORG))!;
+    const m = mockFetch(happy);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await publishToBus(env, CFG, {
+        fetch: m.fetch,
+        now: () => 0,
+        cache: new BusTokenCache(),
+        traceId: "4bf92f3577b34da6a3ce929d0e0e4736",
+      });
+      const parents = m.calls.map(
+        (call) => (call.init.headers as Record<string, string>).traceparent,
+      );
+      expect(parents).toHaveLength(2);
+      for (const parent of parents) {
+        expect(parent).toMatch(/^00-4bf92f3577b34da6a3ce929d0e0e4736-[0-9a-f]{16}-01$/);
+      }
+      // A fresh span per call, the same trace.
+      expect(parents[0]).not.toBe(parents[1]);
+      const lines = log.mock.calls.map((args) => String(args[0]));
+      expect(lines).toContain(
+        "admetos: POST /oauth2/token trace=4bf92f3577b34da6a3ce929d0e0e4736 -> 200",
+      );
+      expect(lines).toContain(
+        "admetos: POST /v1/events trace=4bf92f3577b34da6a3ce929d0e0e4736 -> 200",
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("mints a trace id when the caller has none", async () => {
+    const env = (await buildEnvelope(row(), ORG))!;
+    const m = mockFetch(happy);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await publishToBus(env, CFG, { fetch: m.fetch, now: () => 0, cache: new BusTokenCache() });
+    } finally {
+      log.mockRestore();
+    }
+    const [a, b] = m.calls.map(
+      (call) => (call.init.headers as Record<string, string>).traceparent.split("-")[1],
+    );
+    expect(a).toMatch(/^[0-9a-f]{32}$/);
+    expect(b).toBe(a);
+  });
+
   it("reuses the token until 30 seconds before it expires", async () => {
     const env = (await buildEnvelope(row(), ORG))!;
     const m = mockFetch(happy);

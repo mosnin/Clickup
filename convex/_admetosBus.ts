@@ -424,17 +424,55 @@ export type PublishDeps = {
   fetch: typeof fetch;
   now: () => number;
   cache: BusTokenCache;
+  /** W3C trace id shared by every call one attempt makes; minted if absent. */
+  traceId?: string;
 };
 
-async function timedFetch(
+function randomHex(bytes: number): string {
+  const buf = new Uint8Array(bytes);
+  crypto.getRandomValues(buf);
+  return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** A fresh W3C trace id (32 hex). */
+export function newTraceId(): string {
+  return randomHex(16);
+}
+
+/**
+ * A W3C `traceparent` for one outbound call in a trace: version 00, a fresh
+ * span id per call, sampled. Admetos logs it beside its own request id, so a
+ * dropped event here can be found on the other side of the wire.
+ */
+export function traceparent(traceId: string): string {
+  return `00-${traceId}-${randomHex(8)}-01`;
+}
+
+/**
+ * Every outbound call to Admetos goes through here: a deadline, a
+ * `traceparent`, and one log line naming the call, its trace and its answer.
+ */
+export async function admetosFetch(
   doFetch: typeof fetch,
   url: string,
   init: RequestInit,
+  traceId: string,
 ): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const method = init.method ?? "GET";
+  const path = new URL(url).pathname;
   try {
-    return await doFetch(url, { ...init, signal: controller.signal });
+    const res = await doFetch(url, {
+      ...init,
+      headers: { ...(init.headers as Record<string, string>), traceparent: traceparent(traceId) },
+      signal: controller.signal,
+    });
+    console.log(`admetos: ${method} ${path} trace=${traceId} -> ${res.status}`);
+    return res;
+  } catch (err) {
+    console.log(`admetos: ${method} ${path} trace=${traceId} -> failed`);
+    throw err;
   } finally {
     clearTimeout(timer);
   }
@@ -483,6 +521,7 @@ export async function machineToken(
   }
   const cached = deps.cache.get(key, now);
   if (cached) return { ok: true, token: cached };
+  const traceId = deps.traceId ?? newTraceId();
 
   const body = new URLSearchParams({
     grant_type: "client_credentials",
@@ -492,7 +531,7 @@ export async function machineToken(
   });
   let res: Response;
   try {
-    res = await timedFetch(deps.fetch, `${cfg.issuer}/oauth2/token`, {
+    res = await admetosFetch(deps.fetch, `${cfg.issuer}/oauth2/token`, {
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
@@ -500,7 +539,7 @@ export async function machineToken(
         authorization: basicAuth(cfg.clientId, cfg.clientSecret),
       },
       body: body.toString(),
-    });
+    }, traceId);
   } catch (err) {
     return {
       ok: false,
@@ -542,19 +581,20 @@ export async function publishToBus(
   cfg: AdmetosBusConfig,
   deps: PublishDeps,
 ): Promise<PublishOutcome> {
-  const tok = await machineToken(cfg, envelope.orgid, deps);
+  const traced = { ...deps, traceId: deps.traceId ?? newTraceId() };
+  const tok = await machineToken(cfg, envelope.orgid, traced);
   if (!tok.ok) return tok.outcome;
 
   let res: Response;
   try {
-    res = await timedFetch(deps.fetch, `${cfg.eventsUrl}/v1/events`, {
+    res = await admetosFetch(deps.fetch, `${cfg.eventsUrl}/v1/events`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${tok.token}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({ events: [envelope] }),
-    });
+    }, traced.traceId);
   } catch (err) {
     return {
       kind: "retry",

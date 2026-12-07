@@ -9,6 +9,7 @@ import {
   BusTokenCache,
   admetosBusConfig,
   buildEnvelope,
+  newTraceId,
   publishToBus,
 } from "./_admetosBus";
 
@@ -79,10 +80,12 @@ export const publish = internalAction({
     const envelope = await buildEnvelope(found.event, orgId, found.facts);
     if (!envelope) return;
 
+    const traceId = newTraceId();
     const outcome = await publishToBus(envelope, cfg, {
       fetch,
       now: Date.now,
       cache: tokens,
+      traceId,
     });
     if (outcome.kind === "published") return;
     if (outcome.kind === "retry" && attempt < BUS_RETRY_DELAYS_MS.length) {
@@ -94,7 +97,7 @@ export const publish = internalAction({
       return;
     }
     console.warn(
-      `admetos bus: dropped ${envelope.type} ${envelope.id} for ${orgId}: ${outcome.reason}`,
+      `admetos bus: dropped ${envelope.type} ${envelope.id} for ${orgId} trace=${traceId}: ${outcome.reason}`,
     );
   },
 });

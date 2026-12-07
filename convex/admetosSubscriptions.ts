@@ -1,7 +1,12 @@
 import { v } from "convex/values";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { BusTokenCache, machineToken } from "./_admetosBus";
+import {
+  BusTokenCache,
+  admetosFetch,
+  machineToken,
+  newTraceId,
+} from "./_admetosBus";
 import {
   CONSUMED_EVENT_TYPES,
   admetosConsumerConfig,
@@ -33,7 +38,6 @@ import {
 // is created.
 
 const tokens = new BusTokenCache();
-const TIMEOUT_MS = 10_000;
 
 /** Where the bus delivers: ADMETOS_EVENTS_WEBHOOK_URL, else this deployment. */
 export function webhookEndpoint(
@@ -98,12 +102,13 @@ async function call(
   token: string,
   method: "GET" | "POST" | "DELETE",
   path: string,
+  traceId: string,
   body?: unknown,
 ): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    return await fetch(`${cfg.eventsUrl}${path}`, {
+  return await admetosFetch(
+    fetch,
+    `${cfg.eventsUrl}${path}`,
+    {
       method,
       headers: {
         authorization: `Bearer ${token}`,
@@ -111,11 +116,9 @@ async function call(
         ...(body ? { "content-type": "application/json" } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timer);
-  }
+    },
+    traceId,
+  );
 }
 
 export type EnsureResult =
@@ -130,10 +133,12 @@ export const ensure = internalAction({
     const endpoint = webhookEndpoint();
     if (!endpoint) return { ok: false, reason: "no webhook endpoint" };
 
+    // One trace for the whole reconciliation: token, list, deletes, creates.
+    const traceId = newTraceId();
     const tok = await machineToken(
       cfg,
       orgId,
-      { fetch, now: Date.now, cache: tokens },
+      { fetch, now: Date.now, cache: tokens, traceId },
       "events:subscribe",
     );
     if (!tok.ok) {
@@ -144,7 +149,7 @@ export const ensure = internalAction({
       };
     }
 
-    const listed = await call(cfg, tok.token, "GET", "/v1/subscriptions");
+    const listed = await call(cfg, tok.token, "GET", "/v1/subscriptions", traceId);
     if (!listed.ok) return { ok: false, reason: `list: HTTP ${listed.status}` };
     const remote = (
       ((await listed.json()) as { subscriptions?: Remote[] }).subscriptions ?? []
@@ -166,7 +171,7 @@ export const ensure = internalAction({
         }
         // A subscription whose secret Operate does not hold delivers events
         // it can only refuse; a duplicate delivers everything twice.
-        const del = await call(cfg, tok.token, "DELETE", `/v1/subscriptions/${encodeURIComponent(sub.id)}`);
+        const del = await call(cfg, tok.token, "DELETE", `/v1/subscriptions/${encodeURIComponent(sub.id)}`, traceId);
         if (del.ok || del.status === 404) {
           removed.push(sub.id);
           await ctx.runMutation(internal.admetosSubscriptions._forget, {
@@ -177,7 +182,7 @@ export const ensure = internalAction({
       }
       if (have) continue;
 
-      const res = await call(cfg, tok.token, "POST", "/v1/subscriptions", {
+      const res = await call(cfg, tok.token, "POST", "/v1/subscriptions", traceId, {
         filter,
         endpoint,
       });

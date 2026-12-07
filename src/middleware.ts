@@ -36,6 +36,9 @@ const isSelfAuthenticated = createRouteMatcher([
   "/mcp",
   "/mcp/(.*)",
   "/api/x402",
+  // The Admetos bus's signed webhook deliveries (proxied to Convex by
+  // next.config.mjs); the Convex route checks the signature.
+  "/admetos/events",
 ]);
 const isPublicDiscovery = createRouteMatcher(["/.well-known/(.*)"]);
 
