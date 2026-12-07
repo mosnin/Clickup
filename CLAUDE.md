@@ -188,6 +188,7 @@ npm run dev              # start Next.js dev server (separate terminal)
 npm run build            # production build (next build --webpack): typecheck, no lint
 npm run lint             # eslint src (Next 16 removed `next lint`)
 npm run typecheck        # tsc --noEmit (Next.js tree only; convex/ checked by Convex CLI)
+npm run lint:arch        # the mechanical rules in this file, checked (lint/architecture.mjs); runs first in npm test
 npm test                 # vitest unit tests (tests/)
 ```
 
