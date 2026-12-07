@@ -1,5 +1,12 @@
 import { api } from "@convex/_generated/api";
-import { oauthConvexClient } from "@/lib/oauth-server";
+import {
+  oauthConvexClient,
+  oauthCorsHeaders,
+  oauthFields,
+  oauthOptions,
+  oauthPostOnly,
+  operateRequestCredential,
+} from "@/lib/oauth-server";
 
 // RFC 7009 §2.2: the answer is 200 with an empty body whether or not the
 // token existed, and the same for a token that was already dead. An
@@ -11,13 +18,12 @@ import { oauthConvexClient } from "@/lib/oauth-server";
 // stuck retrying a disconnect it cannot complete. Whatever went wrong is our
 // problem to see in logs, not the client's to handle.
 export async function POST(request: Request) {
-  let token = "";
-  try {
-    const form = await request.formData();
-    token = String(form.get("token") ?? "");
-  } catch {
-    token = "";
-  }
+  const field = await oauthFields(request);
+  const token = operateRequestCredential(request, [
+    field("token"),
+    field("access_token"),
+    field("api_key"),
+  ]);
   if (token) {
     try {
       await oauthConvexClient().mutation(api.oauth.revokeToken, { token });
@@ -27,6 +33,14 @@ export async function POST(request: Request) {
   }
   return new Response(null, {
     status: 200,
-    headers: { "Cache-Control": "no-store" },
+    headers: { "Cache-Control": "no-store", ...oauthCorsHeaders(request) },
   });
+}
+
+export function GET(request: Request) {
+  return oauthPostOnly(request);
+}
+
+export function OPTIONS(request: Request) {
+  return oauthOptions(request);
 }
