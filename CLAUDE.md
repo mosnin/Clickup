@@ -12,7 +12,7 @@ Guidance for Claude Code (and other AI assistants) working in this repository.
 | ------------ | ----------------------------------------------------------- |
 | Framework    | Next.js 16 (App Router, `src/` dir, TypeScript, webpack build) |
 | Styling      | Tailwind v4 (CSS-based config in `src/app/globals.css`)     |
-| Auth         | Clerk (`@clerk/nextjs`) by default, or Admetos OIDC when `NEXT_PUBLIC_AUTH_PROVIDER=admetos` — middleware-protected routes |
+| Auth         | Clerk (`@clerk/nextjs`) by default, or Admetos OIDC when `NEXT_PUBLIC_AUTH_PROVIDER=admetos` — proxy-protected routes (`src/proxy.ts`) |
 | Backend      | Convex (`convex/` dir) — schema, queries, mutations, HTTP   |
 | Auth bridge  | `ConvexProviderWithClerk`, or `ConvexProviderWithAuth` + `useAdmetosAuth` (Admetos) |
 | Email        | Resend (`src/lib/resend.ts`) — no flows wired yet           |
@@ -87,7 +87,7 @@ Guidance for Claude Code (and other AI assistants) working in this repository.
 │   ├── icon.svg / icon-maskable.svg
 │   └── sw.js                     # minimal service worker (no caching strategy)
 ├── src/
-│   ├── middleware.ts             # Clerk middleware; protects /dashboard, /onboarding
+│   ├── proxy.ts                  # Next 16 proxy (was middleware.ts): Clerk or Admetos session gate for /dashboard, /onboarding, /invite, /chat
 │   ├── app/
 │   │   ├── api/[transport]/route.ts  # hosted MCP server (Streamable HTTP) at /api/mcp, bearer = agent API key
 │   │   ├── layout.tsx            # root layout, metadata, viewport, SW registration
@@ -335,7 +335,7 @@ that has been designed for a page, and it will have to be rebuilt.
 
 - **TypeScript everywhere.** No `any` unless you can explain why in a comment.
 - **Server vs. client components.** Default to server. Add `"use client"` only when you need state, effects, browser APIs, or Clerk hooks (`useUser`, etc.).
-- **Routing.** Marketing routes live in `(marketing)`, auth routes in `(auth)`, app routes under `/dashboard`. Add new auth-guarded routes either inside `/dashboard` or extend `isProtectedRoute` in `src/middleware.ts`.
+- **Routing.** Marketing routes live in `(marketing)`, auth routes in `(auth)`, app routes under `/dashboard`. Add new auth-guarded routes either inside `/dashboard` or extend `isProtectedRoute` in `src/proxy.ts`.
 - **Styling.** Tailwind utilities only. Use `cn()` from `@/lib/utils` for conditional classes. Theme tokens live in `globals.css` under `@theme` — extend there, not via inline arbitrary values.
 - **Brand system (Phase 24 — the dark window on the lime backdrop).** Supersedes Phase 23 within days, because Phase 23 changed colours inside an unchanged structure and the founder's references are a STRUCTURE. Six rules.
 

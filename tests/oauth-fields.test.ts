@@ -1349,7 +1349,7 @@ describe("OAuth POST routes share oauthFields", () => {
     expect(token).toContain("oauthPostOnly");
     expect(read("src/app/oauth/register/route.ts")).toContain("oauthPostOnly");
     expect(revoke).toContain("oauthPostOnly");
-    const middleware = read("src/middleware.ts");
+    const middleware = read("src/proxy.ts");
     expect(middleware).toContain("stripOAuthTrailingSlash");
     expect(middleware).toContain("NextResponse.rewrite");
     expect(middleware).toContain("isMachineOAuthPath");

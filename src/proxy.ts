@@ -87,7 +87,7 @@ async function admetos(req: NextRequest) {
   return NextResponse.redirect(signIn);
 }
 
-export default async function middleware(req: NextRequest, event: never) {
+export default async function proxy(req: NextRequest, event: never) {
   const stripped = stripOAuthTrailingSlash(req.nextUrl.pathname);
   const path = stripped ?? req.nextUrl.pathname;
   // OPTIONS on authorize/link must not reach Clerk (a sign-in redirect

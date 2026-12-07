@@ -11,7 +11,7 @@
  * Never `/dashboard/` — a rewrite that skipped Clerk would skip
  * `auth.protect()`.
  *
- * Lives in its own module so Edge middleware does not import
+ * Lives in its own module so the proxy does not import
  * `oauth-server.ts` (`node:crypto` / Convex).
  */
 export function isMachineOAuthPath(pathname: string) {
@@ -69,7 +69,7 @@ export const OAUTH_CORS_EXPOSE_HEADERS =
 
 /**
  * Public OAuth/MCP discovery is readable cross-origin. Lives here so
- * Edge middleware can answer OPTIONS without importing `oauth-server`
+ * The proxy can answer OPTIONS without importing `oauth-server`
  * (`node:crypto` / Convex).
  */
 export function mergeAllowHeaders(requested: string | null | undefined) {
@@ -201,7 +201,7 @@ function asJsonRecord(body: unknown): Record<string, unknown> | null {
 
 /**
  * RFC 6749 allows POST to authorize. We only have a GET page, so
- * middleware 303s here (not 308 — that would drop the body) onto
+ * proxy 303s here (not 308 — that would drop the body) onto
  * `/oauth/authorize?...`.
  */
 export async function readAuthorizeParams(request: Request) {

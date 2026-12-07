@@ -1,8 +1,8 @@
 // The Admetos session lives entirely in an encrypted, httpOnly cookie. There
 // is no server-side session table: the cookie IS the session, and the only
 // server-side state is the back-channel deny-list keyed by `sid`
-// (convex/users.ts). Edge-safe on purpose — the middleware opens it — and
-// built on WebCrypto alone (AES-256-GCM), so the middleware bundle carries no
+// (convex/users.ts). Edge-safe on purpose — the proxy (src/proxy.ts) opens it — and
+// built on WebCrypto alone (AES-256-GCM), so the proxy bundle carries no
 // JOSE library.
 
 export const SESSION_COOKIE = "admetos_session";
