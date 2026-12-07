@@ -293,10 +293,13 @@ export default function FaultyTerminal({
   const frozenTimeRef = useRef(0);
   const rafRef = useRef(0);
   const loadAnimationStartRef = useRef(0);
-  const timeOffsetRef = useRef(Math.random() * 100);
+  const [timeOffset] = useState(() => Math.random() * 100);
+  const timeOffsetRef = useRef(timeOffset);
   const visibleRef = useRef(true);
   const pauseRef = useRef(pause);
-  pauseRef.current = pause;
+  useEffect(() => {
+    pauseRef.current = pause;
+  }, [pause]);
 
   const [reducedMotion, setReducedMotion] = useState(false);
   useEffect(() => {

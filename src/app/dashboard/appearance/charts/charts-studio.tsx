@@ -57,77 +57,95 @@ const KIND_LABELS: [ChartKind, string][] = [
   ["sparkline", "Sparkline"],
 ];
 
+type ComponentStyleApi = ReturnType<typeof useComponentStyle>;
+
+/** What a row of options needs from the studio around it. */
+type StudioRowContext = Pick<
+  ComponentStyleApi,
+  "style" | "sources" | "clear"
+> & {
+  set: (patch: Parameters<ComponentStyleApi["commit"]>[0]) => void;
+};
+
+/** A row of options, each drawn with the setting applied. */
+function Row<T extends string>({
+  studio,
+  label,
+  hint,
+  keyName,
+  options,
+  render,
+  columns = 4,
+}: {
+  studio: StudioRowContext;
+  label: string;
+  hint?: string;
+  keyName: StyleKey;
+  options: readonly T[];
+  render: (value: T) => React.ReactNode;
+  columns?: number;
+}) {
+  const { style, sources, clear, set } = studio;
+  const owned = sources[keyName] !== "default";
+  return (
+    <section>
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-medium">{label}</h2>
+          {hint && (
+            <p className="mt-0.5 max-w-prose text-xs text-muted-foreground">
+              {hint}
+            </p>
+          )}
+        </div>
+        {owned && (
+          <button
+            type="button"
+            onClick={() => clear([keyName], "personal")}
+            className="flex-shrink-0 text-tiny text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground"
+          >
+            Reset
+          </button>
+        )}
+      </div>
+      <div
+        className={cn(
+          "mt-3 grid gap-2",
+          columns === 6
+            ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
+            : columns === 5
+              ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+              : "grid-cols-2 sm:grid-cols-4",
+        )}
+      >
+        {options.map((value) => (
+          <GalleryTile
+            key={value}
+            selected={(style[keyName] as unknown as T) === value}
+            label={titleCase(value)}
+            onPick={() => set({ [keyName]: value })}
+          >
+            {render(value)}
+          </GalleryTile>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function ChartsStudio() {
   const { style, sources, commit, preview, clear, reset, dirty, revert } =
     useComponentStyle();
 
-  const set = (patch: Parameters<typeof commit>[0]) => commit(patch, "personal");
-
-  /** A row of options, each drawn with the setting applied. */
-  function Row<T extends string>({
-    label,
-    hint,
-    keyName,
-    options,
-    render,
-    columns = 4,
-  }: {
-    label: string;
-    hint?: string;
-    keyName: StyleKey;
-    options: readonly T[];
-    render: (value: T) => React.ReactNode;
-    columns?: number;
-  }) {
-    const owned = sources[keyName] !== "default";
-    return (
-      <section>
-        <div className="flex items-baseline justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-sm font-medium">{label}</h2>
-            {hint && (
-              <p className="mt-0.5 max-w-prose text-xs text-muted-foreground">
-                {hint}
-              </p>
-            )}
-          </div>
-          {owned && (
-            <button
-              type="button"
-              onClick={() => clear([keyName], "personal")}
-              className="flex-shrink-0 text-tiny text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground"
-            >
-              Reset
-            </button>
-          )}
-        </div>
-        <div
-          className={cn(
-            "mt-3 grid gap-2",
-            columns === 6
-              ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
-              : columns === 5
-                ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
-                : "grid-cols-2 sm:grid-cols-4",
-          )}
-        >
-          {options.map((value) => (
-            <GalleryTile
-              key={value}
-              selected={(style[keyName] as unknown as T) === value}
-              label={titleCase(value)}
-              onPick={() => set({ [keyName]: value })}
-            >
-              {render(value)}
-            </GalleryTile>
-          ))}
-        </div>
-      </section>
-    );
-  }
+  const set = (patch: Parameters<typeof commit>[0]) =>
+    commit(patch, "personal");
+  const studio = { style, sources, clear, set };
 
   /** A miniature chart with one axis of the style overridden. */
-  const mini = (patch: Parameters<typeof styleFrom>[0], kind: ChartKind = "column") => (
+  const mini = (
+    patch: Parameters<typeof styleFrom>[0],
+    kind: ChartKind = "column",
+  ) => (
     <Chart
       kind={kind}
       series={specimenFor(kind)}
@@ -226,6 +244,7 @@ export function ChartsStudio() {
         </section>
 
         <Row<ChartFill>
+          studio={studio}
           label="Fill"
           hint="How a bar, an area or a wedge is filled in."
           keyName="chartFill"
@@ -234,6 +253,7 @@ export function ChartsStudio() {
         />
 
         <Row<Curve>
+          studio={studio}
           label="Curve"
           hint="Smooth passes exactly through every reading; step is the honest shape for a value that jumps."
           keyName="curve"
@@ -243,6 +263,7 @@ export function ChartsStudio() {
         />
 
         <Row<BarShape>
+          studio={studio}
           label="Bar shape"
           keyName="barShape"
           options={STYLE_ENUMS.barShape}
@@ -250,6 +271,7 @@ export function ChartsStudio() {
         />
 
         <Row<BarWidth>
+          studio={studio}
           label="Bar width"
           keyName="barWidth"
           options={STYLE_ENUMS.barWidth}
@@ -257,6 +279,7 @@ export function ChartsStudio() {
         />
 
         <Row<StackMode>
+          studio={studio}
           label="Multiple series"
           hint="Stacked shows the total, grouped compares the parts, percent compares the mix."
           keyName="stackMode"
@@ -265,6 +288,7 @@ export function ChartsStudio() {
         />
 
         <Row<Axes>
+          studio={studio}
           label="Axes"
           keyName="axes"
           options={STYLE_ENUMS.axes}
@@ -272,6 +296,7 @@ export function ChartsStudio() {
         />
 
         <Row<Grid>
+          studio={studio}
           label="Grid"
           keyName="grid"
           options={STYLE_ENUMS.grid}
@@ -279,6 +304,7 @@ export function ChartsStudio() {
         />
 
         <Row<DataLabels>
+          studio={studio}
           label="Numbers on the marks"
           keyName="dataLabels"
           options={STYLE_ENUMS.dataLabels}
@@ -287,6 +313,7 @@ export function ChartsStudio() {
         />
 
         <Row<Markers>
+          studio={studio}
           label="Points on a line"
           keyName="markers"
           options={STYLE_ENUMS.markers}
@@ -295,6 +322,7 @@ export function ChartsStudio() {
         />
 
         <Row<Legend>
+          studio={studio}
           label="Legend"
           keyName="legend"
           options={STYLE_ENUMS.legend}
@@ -347,7 +375,5 @@ export function ChartsStudio() {
 }
 
 function titleCase(value: string): string {
-  return value
-    .replace(/_/g, " ")
-    .replace(/^./, (c) => c.toUpperCase());
+  return value.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 }

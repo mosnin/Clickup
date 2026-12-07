@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { fromDateInputValue, toDateInputValue, formatDate } from "@/lib/dates";
 import { timeAgo } from "@/lib/time";
 import { errorMessage } from "@/lib/errors";
+import { useNow } from "@/lib/use-now";
 
 // The Overview surface: what makes a list a real PROJECT. Description +
 // notes on the left, at-a-glance metadata on the right. Health, owner and
@@ -157,8 +158,8 @@ function ProgressCard({
   tasks: Doc<"tasks">[];
   statuses: Doc<"listStatuses">[];
 }) {
+  const now = useNow(60_000);
   const stats = useMemo(() => {
-    const now = Date.now();
     const doneIds = new Set(
       statuses
         .filter((s) => s.category === "complete" || s.category === "closed")
@@ -179,7 +180,7 @@ function ProgressCard({
       }
     }
     return { total: tasks.length, done, inProgress, overdue };
-  }, [tasks, statuses]);
+  }, [tasks, statuses, now]);
 
   const byStatus = useMemo(() => {
     const counts = new Map<Id<"listStatuses">, number>();
@@ -412,6 +413,7 @@ function MilestoneRowCard({
   const update = useMutation(api.milestones.update);
   const { toast } = useToast();
   const [renaming, setRenaming] = useState(false);
+  const now = useNow(60_000);
 
   const done = milestone.status === "complete";
   const pct =
@@ -419,7 +421,7 @@ function MilestoneRowCard({
   const overdue =
     !done &&
     milestone.targetDate !== undefined &&
-    milestone.targetDate < Date.now();
+    milestone.targetDate < now;
 
   async function save(patch: MilestonePatch, failure: string) {
     try {

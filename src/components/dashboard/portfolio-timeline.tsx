@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { AnimatedBar, AnimatedNumber, Stagger, StaggerItem } from "@/components/motion";
+import { useNow } from "@/lib/use-now";
 
 // Workspace Portfolio: every project (list) the caller can see, laid out
 // as a bar on one shared date axis. Read-only — planning happens on the
@@ -223,6 +224,7 @@ function SummaryStrip({
 }
 
 function ProjectRow({ row, layout }: { row: PortfolioRow; layout: Layout }) {
+  const now = useNow(60_000);
   const chip = row.health ? HEALTH_CHIP[row.health] : null;
   const bar = row.health ? HEALTH_BAR[row.health] : DEFAULT_BAR;
   const pct = row.total > 0 ? Math.round((row.done / row.total) * 100) : 0;
@@ -230,7 +232,7 @@ function ProjectRow({ row, layout }: { row: PortfolioRow; layout: Layout }) {
   const width = Math.max(layout.dayOffset(row.end) - left, 10);
   const isOpen = row.done < row.total;
   const isOverdue =
-    row.targetDate !== undefined && row.targetDate < Date.now() && isOpen;
+    row.targetDate !== undefined && row.targetDate < now && isOpen;
 
   return (
     <div

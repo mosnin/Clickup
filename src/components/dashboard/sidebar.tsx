@@ -285,14 +285,15 @@ function SidebarContentBody() {
   const ctx = useCurrentContext(tree);
   // Whose default applies. A personal space answers for itself; inside a
   // workspace, the workspace's curated nav is the layer under yours.
+  const currentClerkId = tree?.currentClerkId;
   const navScope = useMemo(
     () =>
       ctx.kind === "workspace"
         ? { parentType: "workspace" as const, parentId: ctx.workspace._id as string }
-        : tree?.currentClerkId
-          ? { parentType: "user" as const, parentId: tree.currentClerkId }
+        : currentClerkId
+          ? { parentType: "user" as const, parentId: currentClerkId }
           : undefined,
-    [ctx, tree?.currentClerkId],
+    [ctx, currentClerkId],
   );
   const { items: navItems } = useNav(navScope);
 

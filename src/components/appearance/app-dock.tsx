@@ -11,6 +11,7 @@ import { EASE, SPRING } from "@/components/motion";
 import { createAnimatable, scaled, type AnimatableObject } from "@/lib/anime";
 import { hoveredIndex, normalizeLayout } from "@/lib/screen-layout";
 import { cn } from "@/lib/utils";
+import { useNow } from "@/lib/use-now";
 
 // The dock.
 //
@@ -399,6 +400,7 @@ function InboxPanel({ onClose }: { onClose: () => void }) {
 
 function AgentsPanel({ onClose }: { onClose: () => void }) {
   const agents = useQuery(api.agents.listForCurrentUser, {});
+  const now = useNow(15_000);
   const all = agents
     ? [...agents.personal, ...agents.workspaces.flatMap((w) => w.agents)]
     : [];
@@ -417,7 +419,7 @@ function AgentsPanel({ onClose }: { onClose: () => void }) {
                 aria-hidden
                 className={cn(
                   "h-1.5 w-1.5 flex-shrink-0 rounded-full",
-                  a.lastSeenAt && Date.now() - a.lastSeenAt < 120_000
+                  a.lastSeenAt && now - a.lastSeenAt < 120_000
                     ? "bg-foreground"
                     : "bg-muted-foreground/40",
                 )}

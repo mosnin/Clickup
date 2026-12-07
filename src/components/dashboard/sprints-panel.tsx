@@ -26,6 +26,7 @@ import {
   StaggerItem,
 } from "@/components/motion";
 import { errorMessage } from "@/lib/errors";
+import { useNow } from "@/lib/use-now";
 
 // Sprints tab on the workspace page: create timeboxes, watch progress,
 // and drill into the per-task rollup. Tasks join a sprint from the task
@@ -171,13 +172,13 @@ function ActiveSprintHero({
   };
 }) {
   const summary = useQuery(api.sprints.summary, { sprintId: sprint._id });
+  const now = useNow(60_000);
   const totals = summary?.totals;
   const total = totals?.total ?? sprint.taskCount;
   const done = totals?.done ?? sprint.doneCount;
   const inProgress = totals?.inProgress ?? 0;
   const open = totals?.open ?? Math.max(0, total - done);
 
-  const now = Date.now();
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
   const span = Math.max(1, sprint.endDate - sprint.startDate);
   const elapsedPct = Math.min(
@@ -777,6 +778,7 @@ function BurndownCard({
   status: "planned" | "active" | "complete";
 }) {
   const burndown = useQuery(api.sprints.burndown, { sprintId });
+  const now = useNow(60_000);
 
   if (burndown === undefined) {
     return <Card className="h-28 animate-pulse bg-muted/30" />;
@@ -802,8 +804,8 @@ function BurndownCard({
     !!idealAtSame &&
     totalTasks > 0 &&
     (lastKnown.remaining! - idealAtSame.remaining) / totalTasks > 0.2;
-  const ended = status === "complete" || Date.now() > endDate;
-  const daysLeft = Math.max(0, Math.ceil((endDate - Date.now()) / ONE_DAY_MS));
+  const ended = status === "complete" || now > endDate;
+  const daysLeft = Math.max(0, Math.ceil((endDate - now) / ONE_DAY_MS));
 
   return (
     <Card className="gap-0 p-4">

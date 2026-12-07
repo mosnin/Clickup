@@ -22,6 +22,7 @@ import { PANEL_PRESETS } from "@/lib/panel-intent";
 import { normalizePanel } from "@/lib/panel";
 import type { PlanNode } from "@/lib/plan";
 import { cn } from "@/lib/utils";
+import { useNow } from "@/lib/use-now";
 
 // What did you expect to happen?
 //
@@ -58,6 +59,7 @@ export function ExpectationControl({
   decision: PlanNode & { expectation?: unknown; outcome?: unknown };
 }) {
   const attach = useMutation(api.calibration.attach);
+  const now = useNow(60_000);
   const detach = useMutation(api.calibration.detach);
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
@@ -75,7 +77,7 @@ export function ExpectationControl({
   if (stored) {
     const verdict = outcome
       ? { ...outcome, verdict: outcome.verdict }
-      : evaluate(stored, null, Date.now());
+      : evaluate(stored, null, now);
     return (
       <div className="mt-3 rounded-lg bg-page p-2.5 ring-1 ring-border">
         <span className="text-micro font-medium uppercase tracking-wider text-muted-foreground">

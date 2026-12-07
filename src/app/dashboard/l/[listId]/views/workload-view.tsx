@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { cn } from "@/lib/utils";
 import { identityFill } from "@/lib/identity-color";
+import { useNow } from "@/lib/use-now";
 
 const UNASSIGNED_ID = "__unassigned__";
 const MAX_CHIPS = 5;
@@ -68,6 +69,7 @@ export function WorkloadView({
     router.replace(qs ? `?${qs}` : "?", { scroll: false });
   }
 
+  const now = useNow(60_000);
   const doneStatusIds = useMemo(
     () =>
       new Set(
@@ -103,7 +105,6 @@ export function WorkloadView({
       unestimatedCount: 0,
     };
 
-    const now = Date.now();
     for (const t of tasks) {
       const done = doneStatusIds.has(t.statusId);
       const overdue = !done && t.dueDate !== undefined && t.dueDate < now;
@@ -157,7 +158,7 @@ export function WorkloadView({
       (a, b) => b.openTasks.length - a.openTasks.length,
     );
     return { rows, unassigned };
-  }, [people, tasks, doneStatusIds]);
+  }, [people, tasks, doneStatusIds, now]);
 
   const maxPoints = useMemo(
     () =>

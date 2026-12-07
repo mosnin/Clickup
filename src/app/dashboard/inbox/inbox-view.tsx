@@ -41,6 +41,7 @@ import {
 import { errorMessage } from "@/lib/errors";
 import { safeNotificationBody } from "@/lib/notification-copy";
 import { NotificationSettings } from "@/components/dashboard/notification-settings";
+import { useNow } from "@/lib/use-now";
 
 // The one inbox. Everything that needs the user's attention lives here, in
 // order of urgency: approvals to grant, mentions to answer, updates to skim.
@@ -263,7 +264,7 @@ function YourTurnQueue({
   const decide = useMutation(api.pendingEffects.decide);
   const clearHold = useMutation(api.tasks.clearThrashHold);
   const { toast } = useToast();
-  const now = Date.now();
+  const now = useNow(60_000);
   const { stale } = summarize(rows, now);
 
   // Work an agent has finished and handed back. Bulk matters here and nowhere

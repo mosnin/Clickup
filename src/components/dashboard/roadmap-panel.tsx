@@ -40,6 +40,7 @@ import {
   StaggerItem,
 } from "@/components/motion";
 import { errorMessage } from "@/lib/errors";
+import { useNow } from "@/lib/use-now";
 
 // Roadmap tab on the workspace page: workspace lists slotted
 // into the ordered phases of one or more roadmaps ("Now / Next / Later",
@@ -1182,6 +1183,7 @@ function PhaseColumn({
 }) {
   const reorder = useMutation(api.roadmaps.reorderPhase);
   const assign = useMutation(api.roadmaps.assignProject);
+  const now = useNow(60_000);
   const updatePhase = useMutation(api.roadmaps.updatePhase);
   const { toast } = useToast();
   const [renaming, setRenaming] = useState(false);
@@ -1253,7 +1255,7 @@ function PhaseColumn({
   const pct = total > 0 ? (done / total) * 100 : 0;
   const overdue =
     phase.targetDate !== undefined &&
-    phase.targetDate < Date.now() &&
+    phase.targetDate < now &&
     done < total;
 
   const moveOptions = [

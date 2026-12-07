@@ -126,7 +126,7 @@ export function VirtualList({
       pending.current = false;
       setMeasureTick((n) => n + 1);
     });
-  }, []);
+  }, [setMeasureTick]);
 
   useEffect(() => {
     if (typeof ResizeObserver === "undefined") return;
@@ -176,7 +176,7 @@ export function VirtualList({
     setViewport(el.clientHeight);
     pinned.current =
       el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_THRESHOLD_PX;
-  }, []);
+  }, [setScrollTop, setViewport]);
 
   useLayoutEffect(() => {
     readGeometry();
@@ -349,7 +349,7 @@ export function VirtualList({
     } else {
       nearTopFired.current = false;
     }
-  }, [onNearTop]);
+  }, [onNearTop, setScrollTop]);
 
   const visible: ReactNode[] = [];
   for (let i = start; i < end; i += 1) {

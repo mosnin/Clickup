@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { describeTask, workHref, type TaskCard } from "@/lib/buzz/bridge";
 import type { ResolvedRef } from "./bridge-data";
 import { formatDate } from "@/lib/dates";
+import { useNow } from "@/lib/use-now";
 
 /**
  * A date, in the reader's own calendar.
@@ -54,7 +55,7 @@ export function TaskChip({
   label: string;
   card: TaskCard | undefined;
 }) {
-  const now = Date.now();
+  const now = useNow(60_000);
   const line = useMemo(
     () => (card ? describeTask(card, now, formatDateShort) : ""),
     [card, now],

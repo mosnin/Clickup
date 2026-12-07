@@ -47,13 +47,12 @@ export function usePanelMemory(
   const remember = useMutation(api.appearance.rememberPanel);
   // When this reading appeared on screen — the clock the dwell is measured
   // against. A ref rather than state: it must not cause a render, and it has
-  // to reset whenever the value changes underneath.
-  const shownAt = useRef(Date.now());
-  const lastValue = useRef<number | null>(null);
-  if (lastValue.current !== value) {
-    lastValue.current = value;
+  // to reset whenever the value changes underneath. Declared before the effect
+  // that reads it, so it is stamped first.
+  const shownAt = useRef(0);
+  useEffect(() => {
     shownAt.current = Date.now();
-  }
+  }, [value]);
 
   const memory = useMemo<Memory | null>(() => {
     if (!remote || !panelId) return null;

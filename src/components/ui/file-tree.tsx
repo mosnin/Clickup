@@ -228,7 +228,11 @@ function FolderContent({ children }: { children: React.ReactNode }) {
 
 function FileTreeFile({ node }: { node: FileTreeElement }) {
   const { highlightColor, showIcons } = useFileTree();
-  const Icon = resolveFileIcon(node.name, node.icon);
+  // A lookup, not a component made here: every answer is a module-level icon
+  // or the caller's own, so its identity holds across renders.
+  const icon = React.createElement(resolveFileIcon(node.name, node.icon), {
+    className: "size-4",
+  });
   const highlightTarget = useHighlightTarget();
 
   return (
@@ -246,7 +250,7 @@ function FileTreeFile({ node }: { node: FileTreeElement }) {
       >
         {showIcons && (
           <span className="inline-flex shrink-0">
-            <Icon className="size-4" />
+            {icon}
           </span>
         )}
         <span className="text-sm">{node.name}</span>

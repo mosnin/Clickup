@@ -9,10 +9,12 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/toast";
 import { formatDuration, formatDurationCoarse } from "@/lib/duration";
 import { cn } from "@/lib/utils";
+import { useNow } from "@/lib/use-now";
 
 export function TimeTracker({ taskId }: { taskId: Id<"tasks"> }) {
   const entries = useQuery(api.timeEntries.listForTask, { taskId });
   const running = useQuery(api.timeEntries.runningForCurrent, {});
+  const now = useNow(60_000);
   const start = useMutation(api.timeEntries.start);
   const stop = useMutation(api.timeEntries.stop);
 
@@ -24,7 +26,7 @@ export function TimeTracker({ taskId }: { taskId: Id<"tasks"> }) {
     running && running.taskId === taskId ? running : null;
   const total = entries.reduce((sum, e) => {
     if (e.endedAt && e.durationMs) return sum + e.durationMs;
-    if (!e.endedAt) return sum + (Date.now() - e.startedAt);
+    if (!e.endedAt) return sum + (now - e.startedAt);
     return sum;
   }, 0);
 
@@ -100,10 +102,11 @@ function EntryRow({ entry }: { entry: Doc<"timeEntries"> }) {
   const { toast } = useToast();
   const [description, setDescription] = useState(entry.description ?? "");
   const [deleting, setDeleting] = useState(false);
+  const now = useNow(60_000);
   if (deleting) return null;
   const ms = entry.endedAt
     ? entry.durationMs ?? entry.endedAt - entry.startedAt
-    : Date.now() - entry.startedAt;
+    : now - entry.startedAt;
 
   return (
     <li
@@ -166,7 +169,7 @@ function EntryRow({ entry }: { entry: Doc<"timeEntries"> }) {
 }
 
 function useElapsed(startedAt: number): number {
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);

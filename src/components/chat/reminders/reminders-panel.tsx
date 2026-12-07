@@ -29,6 +29,7 @@ import {
   type ReminderLike,
 } from "./model";
 import { RemindMeLater } from "./remind-me-later";
+import { useNow } from "@/lib/use-now";
 
 type ScopeArgs = { scopeType: string; scopeId: string };
 
@@ -52,11 +53,11 @@ const settleRef = makeFunctionReference<
 export function RemindersSection({ scope }: { scope: ChatScope | null }) {
   const [composing, setComposing] = useState(false);
   const reminders = useQuery(listRef, scope ? { ...scope } : "skip");
+  const now = useNow(30_000);
 
   // Absent is loading; empty is a real answer and gets a real (quiet) state.
   if (reminders === undefined || reminders === null) return null;
 
-  const now = Date.now();
   const due = countDue(reminders, now);
   const groups = groupReminders(reminders, now);
 

@@ -783,12 +783,12 @@ function Waterfall({
   const plotH = height - pad.top - pad.bottom;
   const points = series[0].points;
 
+  const steps: { point: (typeof points)[number]; from: number; to: number }[] = [];
   let running = 0;
-  const steps = points.map((p) => {
-    const from = running;
+  for (const p of points) {
+    steps.push({ point: p, from: running, to: running + p.value });
     running += p.value;
-    return { point: p, from, to: running };
-  });
+  }
 
   const bounds = steps.flatMap((s) => [s.from, s.to]);
   const axis = niceAxis(Math.min(0, ...bounds), Math.max(0, ...bounds));

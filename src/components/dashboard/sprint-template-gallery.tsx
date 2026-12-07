@@ -17,6 +17,7 @@ import {
   SPRING,
   motion,
 } from "@/components/motion";
+import { useNow } from "@/lib/use-now";
 
 // Sprint template gallery: the "start from a shape" surface for the
 // Sprints tab. The catalog lives in convex/sprintTemplates.ts and is
@@ -502,6 +503,7 @@ function ConfirmStep({
 }) {
   const applyTemplate = useMutation(api.sprints.applyTemplate);
   const tree = useQuery(api.sidebar.tree, {});
+  const now = useNow(60_000);
   const { toast } = useToast();
   const [name, setName] = useState(template.name);
   const [start, setStart] = useState(() => toDateInputValue(Date.now()));
@@ -532,7 +534,7 @@ function ConfirmStep({
     }
   }, [listOptions, listId]);
 
-  const startMs = fromDateInputValue(start) ?? Date.now();
+  const startMs = fromDateInputValue(start) ?? now;
   const endMs = startMs + template.lengthDays * ONE_DAY_MS;
   const fmt = (ts: number) =>
     formatDate(ts, {

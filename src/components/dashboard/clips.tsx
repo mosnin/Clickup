@@ -116,6 +116,9 @@ function Recorder({ taskId }: { taskId: Id<"tasks"> }) {
       });
 
       recorder.start();
+      // start() is the Record button's click handler and never runs during
+      // render; the compiler cannot see that through the awaits above.
+      // eslint-disable-next-line react-hooks/purity
       startedAtRef.current = Date.now();
       setState({ kind: "recording", startedAt: startedAtRef.current });
     } catch (err) {
@@ -202,8 +205,8 @@ function Recorder({ taskId }: { taskId: Id<"tasks"> }) {
 }
 
 function RecordingPanel({ onStop }: { onStop: () => void }) {
-  const [now, setNow] = useState(Date.now());
-  const startedAt = useRef(now);
+  const [startedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(startedAt);
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
@@ -215,7 +218,7 @@ function RecordingPanel({ onStop }: { onStop: () => void }) {
           aria-hidden
           className="inline-block h-2 w-2 animate-pulse rounded-full bg-red-500"
         />
-        Recording, {formatDuration(now - startedAt.current)}
+        Recording, {formatDuration(now - startedAt)}
       </span>
       <Button
         type="button"

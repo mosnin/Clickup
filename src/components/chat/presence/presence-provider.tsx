@@ -54,6 +54,7 @@ import {
   type RosterEntry,
   type RosterSeed,
 } from "./refs";
+import { useNow } from "@/lib/use-now";
 
 /** How often in-app activity may move the "last seen a human" mark. */
 const ACTIVITY_THROTTLE_MS = 1_000;
@@ -96,7 +97,8 @@ export function useMyPresence(scope: ChatScope | null, pubkey: string | null): M
 
   const [preference, setPreferenceState] = useState<PresencePreference>("auto");
   const [status, setStatus] = useState<PresenceStatus>("online");
-  const lastActivityAt = useRef(Date.now());
+  const [mountedAt] = useState(() => Date.now());
+  const lastActivityAt = useRef(mountedAt);
 
   // The override is read after mount: localStorage does not exist on the
   // server, and reading it during the first render makes the markup disagree
@@ -300,10 +302,12 @@ export function useCommunityRoster(
     scope ? { ...scopeArgs(scope), ...(seedArg.length ? { seed: seedArg } : {}) } : "skip",
   );
 
+  // A status lapses with no write, so the clock is an input: without it a
+  // subscription held open across the expiry keeps showing it.
+  const now = useNow(30_000);
   return useMemo(() => {
     const entries = new Map<string, RosterEntry>();
     for (const row of rows ?? []) entries.set(row.actorId, row);
-    const now = Date.now();
     return {
       entries,
       loading: rows === undefined,
@@ -319,5 +323,5 @@ export function useCommunityRoster(
         return { text: row.statusText ?? "", emoji: row.statusEmoji ?? "" };
       },
     };
-  }, [rows]);
+  }, [rows, now]);
 }

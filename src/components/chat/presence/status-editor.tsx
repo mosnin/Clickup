@@ -31,6 +31,7 @@ import {
 } from "@/lib/buzz/presence";
 import { StatusEmoji } from "./presence-dot";
 import { clearStatusRef, myStatusRef, scopeArgs, setStatusRef } from "./refs";
+import { useNow } from "@/lib/use-now";
 
 export function StatusEditor({
   scope,
@@ -64,18 +65,21 @@ export function StatusEditor({
     setSeeded(true);
   }, [current, seeded]);
 
-  const draft = normalizeStatusDraft({ text, emoji, minutes }, Date.now());
+  // Whether Save is enabled; the expiry that is saved is computed on click.
+  const now = useNow(60_000);
+  const draft = normalizeStatusDraft({ text, emoji, minutes }, now);
   const hasStored = Boolean(current?.text || current?.emoji);
 
   async function commit() {
-    if (!scope || !draft || busy) return;
+    const saving = normalizeStatusDraft({ text, emoji, minutes }, Date.now());
+    if (!scope || !saving || busy) return;
     setBusy(true);
     try {
       await save({
         ...scopeArgs(scope),
-        text: draft.text,
-        emoji: draft.emoji,
-        ...(draft.expiresAt !== null ? { expiresAt: draft.expiresAt } : {}),
+        text: saving.text,
+        emoji: saving.emoji,
+        ...(saving.expiresAt !== null ? { expiresAt: saving.expiresAt } : {}),
       });
       toast("Status updated");
       onDone?.();

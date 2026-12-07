@@ -19,7 +19,7 @@ export function RunningTimerChip() {
     running ? { taskId: running.taskId } : "skip",
   );
 
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!running) return;
     const id = setInterval(() => setNow(Date.now()), 1000);

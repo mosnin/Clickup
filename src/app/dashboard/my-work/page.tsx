@@ -19,6 +19,7 @@ import {
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { useToast } from "@/components/toast";
 import { formatDate } from "@/lib/dates";
+import { useNow } from "@/lib/use-now";
 
 // "My Work": every open task assigned to me across my personal space and
 // every workspace I belong to, grouped by urgency — Overdue, Today, This week,
@@ -56,6 +57,7 @@ const BUCKET_META: { key: Bucket; label: string; hint: string }[] = [
 
 export default function MyWorkPage() {
   const rows = useQuery(api.myWork.listForCurrent, {});
+  const now = useNow(60_000);
 
   const grouped = useMemo(() => {
     const out: Record<Bucket, Row[]> = {
@@ -66,7 +68,6 @@ export default function MyWorkPage() {
       none: [],
     };
     if (!rows) return out;
-    const now = Date.now();
     const todayStart = startOfDay(now);
     const tomorrowStart = todayStart + 24 * 60 * 60 * 1000;
     const weekEnd = todayStart + 7 * 24 * 60 * 60 * 1000;
@@ -78,7 +79,7 @@ export default function MyWorkPage() {
       else out.later.push(r);
     }
     return out;
-  }, [rows]);
+  }, [rows, now]);
 
   const total = rows?.length ?? 0;
 

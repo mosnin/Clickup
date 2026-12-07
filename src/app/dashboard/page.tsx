@@ -253,10 +253,10 @@ export default function DashboardHome() {
   // Home stands in no space, so a panel here belongs to the reader themselves.
   // The same scope `useBuilderScope` falls back to, so a card built from the
   // studio anywhere with no active space lands where these do.
+  const userId = user?.id;
   const scope = useMemo(
-    () =>
-      user?.id ? { scopeType: "user" as const, scopeId: user.id } : null,
-    [user?.id],
+    () => (userId ? { scopeType: "user" as const, scopeId: userId } : null),
+    [userId],
   );
   const panelRows = useQuery(
     api.uiComponents.listForScope,

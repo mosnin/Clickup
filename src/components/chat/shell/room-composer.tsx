@@ -131,13 +131,12 @@ export function RoomComposer({
       : "skip",
   );
 
+  const pubkey = identity?.pubkey;
+  const fullName = user?.fullName;
   const author: ComposerAuthor | null = useMemo(() => {
-    if (!identity?.pubkey) return null;
-    return {
-      pubkey: identity.pubkey,
-      name: user?.fullName ?? "You",
-    };
-  }, [identity?.pubkey, user?.fullName]);
+    if (!pubkey) return null;
+    return { pubkey, name: fullName ?? "You" };
+  }, [pubkey, fullName]);
 
   const mentionables: ComposerMentionable[] = useMemo(
     () =>

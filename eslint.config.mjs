@@ -7,18 +7,20 @@ const config = [
   ...nextVitals,
   ...nextTypescript,
   {
-    // eslint-config-next 16 brings react-hooks 7, whose React Compiler rules
-    // flag 269 existing sites. The app does not run the compiler, and these
-    // rules were not part of the bar under Next 15; adopting them is its own
-    // change, made file by file with the behaviour checked, not a side effect
-    // of a security upgrade.
+    // react-hooks 7's React Compiler rules. The app does not run the
+    // compiler, but what these rules catch (impure renders, components made
+    // during render, refs read while rendering, state set straight from an
+    // effect) are bugs or wasted renders without it too. The rules that are
+    // clean are errors. The three still being worked through are warnings so
+    // new code sees them: 71 set-state-in-effect, 70 refs and 1 immutability
+    // sites remain (npx eslint src). Lower the counts as files are touched.
     rules: {
-      "react-hooks/refs": "off",
-      "react-hooks/set-state-in-effect": "off",
-      "react-hooks/purity": "off",
-      "react-hooks/static-components": "off",
-      "react-hooks/preserve-manual-memoization": "off",
-      "react-hooks/immutability": "off",
+      "react-hooks/purity": "error",
+      "react-hooks/static-components": "error",
+      "react-hooks/preserve-manual-memoization": "error",
+      "react-hooks/immutability": "warn",
+      "react-hooks/refs": "warn",
+      "react-hooks/set-state-in-effect": "warn",
     },
   },
   {
@@ -35,6 +37,15 @@ const config = [
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/no-unused-vars": "off",
       "react-hooks/exhaustive-deps": "off",
+      // Same reason: the compiler rules would have us rewrite upstream
+      // animation code (refs read in render, state synced in effects) that
+      // the next sync would put back.
+      "react-hooks/purity": "off",
+      "react-hooks/refs": "off",
+      "react-hooks/set-state-in-effect": "off",
+      "react-hooks/immutability": "off",
+      "react-hooks/static-components": "off",
+      "react-hooks/preserve-manual-memoization": "off",
     },
   },
 ];
