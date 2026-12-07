@@ -281,6 +281,10 @@ describe("Admetos agent tokens on /api/mcp", () => {
     await seedWorkspace();
     for (const token of [
       await mint({ aud: "urn:admetos:app:pipes" }),
+      // The MCP gateway's own audience (Admetos ADR 0012): the gateway
+      // exchanges it for Operate's before calling here; it never verifies here.
+      await mint({ aud: "urn:admetos:mcp" }),
+      await mint({ aud: [ADMETOS_APP_AUDIENCE, "urn:admetos:mcp"] }),
       await mint({ aud: [ADMETOS_APP_AUDIENCE, "urn:admetos:app:pipes"] }),
       await mint({ iss: "https://evil.test" }),
       await mint({ key: foreignKey }),
@@ -429,5 +433,15 @@ describe("Admetos agent tokens on /api/mcp", () => {
     for (const s of manifest.auth.agents.scopes) {
       expect(manifest.auth.scopes).toContain(s);
     }
+  });
+
+  it("declares the hosted MCP endpoint for the Admetos gateway", () => {
+    // ADR 0012: the gateway federates the tools at mcp.url, on the same
+    // origin as every other URL in the manifest.
+    const url = new URL(manifest.mcp.url);
+    expect(url.protocol).toBe("https:");
+    expect(url.pathname).toBe("/api/mcp");
+    expect(url.origin).toBe(new URL(manifest.homepage).origin);
+    expect(url.origin).toBe(new URL(manifest.auth.redirectUris[0]).origin);
   });
 });
