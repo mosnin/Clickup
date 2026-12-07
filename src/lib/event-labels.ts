@@ -38,6 +38,10 @@ export const EVENT_LABEL: Record<string, string> = {
   "agent.stopped": "was stopped by a teammate",
   "agent.resumed": "was cleared to work again",
   "agent.paused": "was paused",
+  // A person's footing in the workspace changed in Admetos and Operate
+  // followed (convex/admetosInbound.ts): the record of who lost access.
+  "member.removed": "removed from the workspace",
+  "member.role_changed": "changed the role of",
   "fleet.budget_exhausted": "spent this space's daily budget",
   // The grant and the key are two facts, so they read as two lines: a human
   // said yes at one moment, a credential came into existence at another.

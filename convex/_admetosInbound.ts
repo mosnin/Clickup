@@ -348,7 +348,7 @@ type Role = (typeof ROLES)[number];
 
 /** What one Accounts event asks of the workspace mirroring its org. */
 export type AccountsAction =
-  | { kind: "member_removed"; userId: string }
+  | { kind: "member_removed"; userId: string; reason: "removed" | "left" }
   | { kind: "member_role_changed"; userId: string; role: Role }
   | { kind: "organization_deleted" }
   | { kind: "installation_removed" }
@@ -365,7 +365,13 @@ export function accountsAction(e: InboundEnvelope): AccountsAction | null {
   const userId = typeof e.data.userId === "string" ? e.data.userId : "";
   switch (e.type) {
     case ACCOUNTS_MEMBER_REMOVED:
-      return ADMETOS_USER_ID.test(userId) ? { kind: "member_removed", userId } : null;
+      return ADMETOS_USER_ID.test(userId)
+        ? {
+            kind: "member_removed",
+            userId,
+            reason: e.data.reason === "left" ? "left" : "removed",
+          }
+        : null;
     case ACCOUNTS_MEMBER_ROLE_CHANGED: {
       const role = (ROLES as readonly unknown[]).includes(e.data.role)
         ? (e.data.role as Role)

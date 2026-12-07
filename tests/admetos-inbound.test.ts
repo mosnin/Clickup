@@ -702,6 +702,49 @@ describe("Accounts lifecycle events", () => {
     expect(tokens.filter((r) => r.userClerkId === ADA).map((r) => r.workspaceId)).toEqual([other]);
   });
 
+  it("records the removal, ignores a replay, refuses a bad signature and stays in its org", async () => {
+    const ws = await seedWorkspace(ORG);
+    const other = await seedWorkspace(OTHER_ORG);
+    await seedMember(ws, ADA, "admin");
+    await seedMember(other, ADA);
+    await seedSubscription(ORG);
+    await seedSubscription(OTHER_ORG, "whsec_other", "sub_other01");
+    await t.run(async (ctx) =>
+      ctx.db.insert("users", { clerkId: ADA, email: "ada@example.com", name: "Ada" }),
+    );
+    const removed = accounts(ACCOUNTS_MEMBER_REMOVED, {
+      memberId: "mem_1",
+      userId: ADA,
+      role: "admin",
+      reason: "left",
+    });
+
+    expect((await deliver(removed, { secret: "whsec_wrong" })).status).toBe(401);
+    expect(await memberships(ws)).toHaveLength(1);
+
+    expect((await deliver(removed)).status).toBe(204);
+    expect(await memberships(ws)).toHaveLength(0);
+    const audit = await events("member.removed");
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      scopeId: ws,
+      actorType: "system",
+      actorId: "admetos",
+      entityId: ADA,
+      entityTitle: "Ada",
+      payload: { source: "admetos", role: "admin", reason: "left" },
+    });
+
+    // The bus redelivers the same event: nothing more happens.
+    await seedMember(ws, ADA);
+    expect((await deliver(removed)).status).toBe(204);
+    expect(await memberships(ws)).toHaveLength(1);
+    expect(await events("member.removed")).toHaveLength(1);
+
+    // The other org's workspace never moved.
+    expect((await memberships(other)).map((m) => m.userClerkId)).toEqual([ADA]);
+  });
+
   it("removing the owner gives up the ownership Operate derived", async () => {
     const ws = await seedWorkspace(ORG);
     await seedMember(ws, "usr_owner001", "owner");
@@ -741,6 +784,9 @@ describe("Accounts lifecycle events", () => {
     );
     const rows = await memberships(ws);
     expect(rows.map((m) => [m.userClerkId, m.role])).toEqual([[ADA, "admin"]]);
+    expect(await events("member.role_changed")).toMatchObject([
+      { entityId: ADA, payload: { role: "admin", previousRole: "member" } },
+    ]);
   });
 
   it("ignores a payload whose org disagrees with the envelope", async () => {

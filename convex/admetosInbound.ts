@@ -89,7 +89,11 @@ export const apply = internalMutation({
     ),
     accounts: v.optional(
       v.union(
-        v.object({ kind: v.literal("member_removed"), userId: v.string() }),
+        v.object({
+          kind: v.literal("member_removed"),
+          userId: v.string(),
+          reason: v.union(v.literal("removed"), v.literal("left")),
+        }),
         v.object({
           kind: v.literal("member_role_changed"),
           userId: v.string(),
@@ -265,11 +269,32 @@ async function applyAccounts(
         q.eq("userClerkId", action.userId).eq("workspaceId", workspaceId),
       )
       .first();
+    const person = await ctx.db
+      .query("users")
+      .withIndex("by_clerk_id", (q) => q.eq("clerkId", action.userId))
+      .first();
+    const audit = (type: string, payload: Record<string, unknown>) =>
+      emitEvent(ctx, {
+        scopeType: "workspace",
+        scopeId: workspaceId,
+        type,
+        actor: ADMETOS_ACTOR,
+        entityType: "member",
+        entityId: action.userId,
+        entityTitle: person?.name ?? action.userId,
+        payload: { source: "admetos", ...payload },
+      });
     if (action.kind === "member_removed") {
       if (membership) await ctx.db.delete(membership._id);
       await revokePersonTokens(ctx, workspaceId, action.userId);
       if (workspace.ownerClerkId === action.userId) {
         await ctx.db.patch(workspaceId, { ownerClerkId: unowned });
+      }
+      if (membership) {
+        await audit("member.removed", {
+          role: membership.role,
+          reason: action.reason,
+        });
       }
       return 0;
     }
@@ -278,6 +303,10 @@ async function applyAccounts(
     if (!membership) return 0;
     if (membership.role !== action.role) {
       await ctx.db.patch(membership._id, { role: action.role });
+      await audit("member.role_changed", {
+        role: action.role,
+        previousRole: membership.role,
+      });
     }
     if (action.role === "owner" && workspace.ownerClerkId === unowned) {
       await ctx.db.patch(workspaceId, { ownerClerkId: action.userId });
