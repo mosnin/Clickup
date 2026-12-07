@@ -16,7 +16,7 @@
 //     under-report when they cannot tell whether the person they are reporting
 //     will find out.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Dialog } from "radix-ui";
 import { X } from "lucide-react";
 import { useMutation } from "convex/react";
@@ -53,13 +53,15 @@ export function ReportMessageDialog({
   // Reset on open, not on close: a dialog cleared on close still shows the old
   // selection for the frame before it unmounts, and Radix keeps the tree
   // mounted through the exit animation.
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) {
       setReportType(null);
       setNote("");
       setBusy(false);
     }
-  }, [open]);
+  }
 
   async function submit() {
     if (!reportType || busy) return;

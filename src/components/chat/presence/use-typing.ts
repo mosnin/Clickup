@@ -26,7 +26,14 @@
 // tested there. This file is the plumbing: a subscription, a throttle clock in
 // a ref, and a prune interval that only runs while somebody is typing.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useInsertionEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useAction } from "convex/react";
 import { useAblyStream, type AblyStatus, type ChannelSignal } from "@/lib/use-ably-channel";
 import type { ChatScope } from "@/lib/buzz/channel-types";
@@ -82,7 +89,9 @@ export function useRoomTyping(input: {
   // and reopened whenever a parent re-renders, and closing over state here
   // would give that back.
   const context = useRef({ selfPubkey, channelId });
-  context.current = { selfPubkey, channelId };
+  useInsertionEffect(() => {
+    context.current = { selfPubkey, channelId };
+  });
 
   const onSignal = useCallback((signal: ChannelSignal) => {
     if (signal.name !== "typing") return;
@@ -134,8 +143,12 @@ export function useRoomTyping(input: {
   // A room change wipes everything, including the throttle clock — walking
   // into a room and typing must announce immediately rather than wait out a
   // window opened somewhere else.
-  useEffect(() => {
+  const [stateRoom, setStateRoom] = useState(channelId);
+  if (channelId !== stateRoom) {
+    setStateRoom(channelId);
     setState(EMPTY_TYPING_STATE);
+  }
+  useEffect(() => {
     clock.current = IDLE_TYPING_CLOCK;
   }, [channelId]);
 

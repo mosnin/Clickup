@@ -50,11 +50,10 @@ export function useAudioDevices(
 ): AudioDevice[] {
   const [devices, setDevices] = useState<AudioDevice[]>([]);
 
+  if (!enabled && devices.length > 0) setDevices([]);
+
   useEffect(() => {
-    if (!enabled) {
-      setDevices([]);
-      return;
-    }
+    if (!enabled) return;
     const media = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
     if (!media?.enumerateDevices) return;
     let cancelled = false;

@@ -72,11 +72,11 @@ export function Popover({
     setPos({ top, left });
   }, [anchorRef, align]);
 
+  // Closed means unplaced, so the next open is measured hidden.
+  if (!open && pos !== null) setPos(null);
+
   useLayoutEffect(() => {
-    if (!open) {
-      setPos(null);
-      return;
-    }
+    if (!open) return;
     place();
     // The transcript scrolls under the menu; `capture` so a scroll on any
     // ancestor repositions it rather than leaving it floating over nothing.

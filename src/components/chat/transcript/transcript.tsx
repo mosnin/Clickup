@@ -229,21 +229,24 @@ export function ChannelTranscript({
   // --- jump-to-message ----------------------------------------------------
   const search = useSearchParams();
   const deepLinkId = search?.get(MESSAGE_PARAM) ?? null;
-  const consumedDeepLink = useRef<string | null>(null);
+  const [consumedDeepLink, setConsumedDeepLink] = useState<string | null>(null);
 
   const jumpTo = useCallback((messageId: string) => {
     setJump((previous) => ({ id: messageId, token: (previous?.token ?? 0) + 1 }));
   }, []);
 
-  useEffect(() => {
-    if (!deepLinkId || consumedDeepLink.current === deepLinkId) return;
-    // Only once the row is actually in the projection: firing against a list
-    // the DOM has not committed scrolls to a row that is not there and fails
-    // silently, which reads as a broken link.
-    if (!keyForMessageId(rows, deepLinkId)) return;
-    consumedDeepLink.current = deepLinkId;
+  // Only once the row is actually in the projection: the scroll below runs
+  // after the commit that draws it, and firing against a list that does not
+  // hold the row scrolls to nothing and fails silently, which reads as a
+  // broken link.
+  if (
+    deepLinkId &&
+    consumedDeepLink !== deepLinkId &&
+    keyForMessageId(rows, deepLinkId)
+  ) {
+    setConsumedDeepLink(deepLinkId);
     jumpTo(deepLinkId);
-  }, [deepLinkId, rows, jumpTo]);
+  }
 
   useEffect(() => {
     if (!jump) return;

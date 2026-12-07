@@ -91,7 +91,7 @@ export function TaskChip({
  * you this" must look the same whatever the thing is, or the difference becomes
  * a signal about what the thing was.
  */
-export function RefChip({ ref: resolved }: { ref: ResolvedRef }) {
+export function RefChip({ resolved }: { resolved: ResolvedRef }) {
   if (!resolved.found || !resolved.href) {
     return <UnresolvedRef label={resolved.label} />;
   }

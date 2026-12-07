@@ -25,6 +25,7 @@ import {
   clampAuxWidth,
   SIDEBAR_DEFAULT_PX,
 } from "./layout";
+import { useClientValue } from "@/lib/use-client-value";
 
 export function ContentSurface({
   children,
@@ -59,6 +60,18 @@ export function ContentSurface({
  * already walks you home, and a pane you have dragged to 700px to read a
  * thread is one you want back at 380 in one gesture.
  */
+function readAuxWidth(): number {
+  try {
+    const stored = Number(localStorage.getItem(AUX_WIDTH_KEY));
+    if (Number.isFinite(stored) && stored > 0) {
+      return clampAuxWidth(stored, window.innerWidth);
+    }
+  } catch {
+    /* private mode */
+  }
+  return AUX_DEFAULT_PX;
+}
+
 export function AuxPane({
   title,
   onClose,
@@ -69,20 +82,13 @@ export function AuxPane({
   children: ReactNode;
 }) {
   const { auxIsOverlay } = useChatShell();
-  const [width, setWidth] = useState(AUX_DEFAULT_PX);
+  // Read on the client only, like every stored preference; a width set
+  // since wins over the stored one.
+  const storedWidth = useClientValue(readAuxWidth, AUX_DEFAULT_PX);
+  const [chosenWidth, setWidth] = useState<number | null>(null);
+  const width = chosenWidth ?? storedWidth;
   const [resizing, setResizing] = useState(false);
   const start = useRef({ x: 0, width: 0 });
-
-  useEffect(() => {
-    try {
-      const stored = Number(localStorage.getItem(AUX_WIDTH_KEY));
-      if (Number.isFinite(stored) && stored > 0) {
-        setWidth(clampAuxWidth(stored, window.innerWidth));
-      }
-    } catch {
-      /* private mode */
-    }
-  }, []);
 
   function commit(px: number) {
     const next = clampAuxWidth(px, window.innerWidth);

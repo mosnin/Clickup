@@ -92,10 +92,12 @@ export function VirtualList({
 }) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const measured = useRef(new Map<string, number>());
-  // A counter, not the map itself: the map is mutated in place by the observer
-  // (it has to be — the callback fires outside React's knowledge), so the
-  // *fact that it changed* is what the layout memo can depend on.
-  const [measureTick, setMeasureTick] = useState(0);
+  // The map is mutated in place by the observer (it has to be: the callback
+  // fires outside React's knowledge); render reads the copy each flush
+  // publishes, never the live map.
+  const [heightsByKey, setHeightsByKey] = useState<ReadonlyMap<string, number>>(
+    () => new Map(),
+  );
   const [scrollTop, setScrollTop] = useState(0);
   const [viewport, setViewport] = useState(0);
 
@@ -103,13 +105,12 @@ export function VirtualList({
   // measurement lands; a prefix-sum array makes the window lookup a binary
   // search rather than a walk.
   const layout = useMemo(() => {
-    void measureTick;
-    const heights = keys.map((key, i) => measured.current.get(key) ?? estimate(i));
+    const heights = keys.map((key, i) => heightsByKey.get(key) ?? estimate(i));
     const offsets = new Array<number>(keys.length + 1);
     offsets[0] = 0;
     for (let i = 0; i < heights.length; i += 1) offsets[i + 1] = offsets[i] + heights[i];
     return { heights, offsets, total: offsets[keys.length] };
-  }, [keys, estimate, measureTick]);
+  }, [keys, estimate, heightsByKey]);
 
   // ---------------------------------------------------------------------
   // Measurement
@@ -124,9 +125,9 @@ export function VirtualList({
     // update per row, and each one recomputes the prefix sums.
     queueMicrotask(() => {
       pending.current = false;
-      setMeasureTick((n) => n + 1);
+      setHeightsByKey(new Map(measured.current));
     });
-  }, [setMeasureTick]);
+  }, [setHeightsByKey]);
 
   useEffect(() => {
     if (typeof ResizeObserver === "undefined") return;

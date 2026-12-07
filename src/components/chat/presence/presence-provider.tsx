@@ -55,6 +55,7 @@ import {
   type RosterSeed,
 } from "./refs";
 import { useNow } from "@/lib/use-now";
+import { useClientValue } from "@/lib/use-client-value";
 
 /** How often in-app activity may move the "last seen a human" mark. */
 const ACTIVITY_THROTTLE_MS = 1_000;
@@ -91,30 +92,44 @@ export type MyPresence = {
  * visible up to a minute late and coming back up to a minute late in the other
  * direction — which is precisely the lag that makes people distrust a dot.
  */
+function readStoredPreference(pubkey: string | null): PresencePreference {
+  if (!pubkey) return "auto";
+  try {
+    return parsePresencePreference(
+      localStorage.getItem(presencePreferenceKey(pubkey)),
+    );
+  } catch {
+    /* private mode: an override is nice to have, not load-bearing */
+    return "auto";
+  }
+}
+
 export function useMyPresence(scope: ChatScope | null, pubkey: string | null): MyPresence {
   const heartbeat = useMutation(heartbeatRef);
   const goOffline = useMutation(leaveRef);
 
-  const [preference, setPreferenceState] = useState<PresencePreference>("auto");
   const [status, setStatus] = useState<PresenceStatus>("online");
   const [mountedAt] = useState(() => Date.now());
   const lastActivityAt = useRef(mountedAt);
 
-  // The override is read after mount: localStorage does not exist on the
-  // server, and reading it during the first render makes the markup disagree
-  // with what was sent.
-  useEffect(() => {
-    if (!pubkey) return;
-    try {
-      setPreferenceState(parsePresencePreference(localStorage.getItem(presencePreferenceKey(pubkey))));
-    } catch {
-      /* private mode — an override is nice to have, not load-bearing */
-    }
-  }, [pubkey]);
+  // The override is read on the client only: localStorage does not exist on
+  // the server, and reading it during hydration makes the markup disagree
+  // with what was sent. A choice made in this tab wins, so it holds even
+  // where storage is unavailable.
+  const storedPreference = useClientValue(
+    () => readStoredPreference(pubkey),
+    "auto",
+  );
+  const [chosen, setChosen] = useState<{
+    pubkey: string | null;
+    value: PresencePreference;
+  } | null>(null);
+  const preference =
+    chosen && chosen.pubkey === pubkey ? chosen.value : storedPreference;
 
   const setPreference = useCallback(
     (next: PresencePreference) => {
-      setPreferenceState(next);
+      setChosen({ pubkey, value: next });
       if (!pubkey) return;
       try {
         localStorage.setItem(presencePreferenceKey(pubkey), next);

@@ -185,9 +185,9 @@ export function useMessageFeed(
   // alone also covers a community switch, where the same channel name in two
   // communities is two different rooms.
   const key = scope ? `${scope.scopeType}:${scope.scopeId}:${channelId}` : "none";
-  const lastKey = useRef(key);
-  if (lastKey.current !== key) {
-    lastKey.current = key;
+  const [lastKey, setLastKey] = useState(key);
+  if (lastKey !== key) {
+    setLastKey(key);
     // Render-phase reset: an effect would paint one frame of the previous
     // room's transcript under the new room's header, which reads as the wrong
     // messages rather than as a load.
@@ -321,9 +321,9 @@ export function useThreadFeed(
   const [window, setWindow] = useState<MessageWindow | undefined>();
   const [error, setError] = useState<string | null>(null);
   const key = `${channelId}:${rootId ?? "none"}`;
-  const lastKey = useRef(key);
-  if (lastKey.current !== key) {
-    lastKey.current = key;
+  const [lastKey, setLastKey] = useState(key);
+  if (lastKey !== key) {
+    setLastKey(key);
     setWindow(undefined);
     setError(null);
   }

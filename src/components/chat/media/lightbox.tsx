@@ -38,6 +38,7 @@ import {
   zoomAfterWheel,
   type Box,
 } from "./lightbox-geometry";
+import { useIsClient, useMediaQuery } from "@/lib/use-client-value";
 
 export type LightboxRequest = {
   /** The element the reader clicked; the animation starts from its box. */
@@ -54,8 +55,8 @@ export function ImageLightbox({
   request: LightboxRequest | null;
   onClose: () => void;
 }) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  // The portal needs `document`, which only the client has.
+  const mounted = useIsClient();
 
   const reduced = usePrefersReducedMotion();
   const [index, setIndex] = useState(0);
@@ -83,17 +84,25 @@ export function ImageLightbox({
     return found;
   }, [request]);
 
+  // A new request starts at the image that was clicked, unzoomed, collapsed
+  // onto its thumbnail.
+  const [openedFor, setOpenedFor] = useState<LightboxRequest | null>(null);
+  if (request !== openedFor) {
+    setOpenedFor(request);
+    if (request) {
+      const start = gallery.findIndex((entry) => entry.element === request.trigger);
+      setIndex(start >= 0 ? start : 0);
+      setZoom(1);
+      setEntered(false);
+    }
+  }
   useEffect(() => {
     if (!request) return;
-    const start = gallery.findIndex((entry) => entry.element === request.trigger);
-    setIndex(start >= 0 ? start : 0);
-    setZoom(1);
-    setEntered(false);
     // Two frames: one for the inverted transform to paint, one to release it.
     // A single frame lands in the same paint and the animation never runs.
     const raf = requestAnimationFrame(() => requestAnimationFrame(() => setEntered(true)));
     return () => cancelAnimationFrame(raf);
-  }, [request, gallery]);
+  }, [request]);
 
   const close = useCallback(() => {
     setEntered(false);
@@ -233,14 +242,5 @@ function boxOf(element: HTMLElement): Box {
  * motion down while they are looking at the thing that moves.
  */
 export function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReduced(query.matches);
-    const onChange = () => setReduced(query.matches);
-    query.addEventListener?.("change", onChange);
-    return () => query.removeEventListener?.("change", onChange);
-  }, []);
-  return reduced;
+  return useMediaQuery("(prefers-reduced-motion: reduce)");
 }

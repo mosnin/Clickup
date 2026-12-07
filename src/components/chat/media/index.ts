@@ -1,4 +1,4 @@
-export { AttachmentTray, dropZoneHandlers, pastedFiles } from "./attachment-tray";
+export { AttachmentTray, useDropZone, pastedFiles } from "./attachment-tray";
 export { FileCard } from "./file-card";
 export { ImageLightbox, usePrefersReducedMotion, type LightboxRequest } from "./lightbox";
 export {

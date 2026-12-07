@@ -30,7 +30,6 @@ import {
   useEffect,
   useMemo,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { usePathname } from "next/navigation";
@@ -60,6 +59,7 @@ import {
   activeChannelId,
 } from "./layout";
 import { cn } from "@/lib/utils";
+import { useClientValue, useMediaQuery } from "@/lib/use-client-value";
 
 export type ChatCommunity = ChatScope & { name: string };
 
@@ -101,35 +101,6 @@ export function useChatShell(): ShellState {
   return value;
 }
 
-/**
- * A media query as React state.
- *
- * `useSyncExternalStore` rather than an effect because the answer is read
- * during render and a wrong first answer is a visible flash. The server
- * snapshot says "wide": the layout itself is CSS, so the only thing this
- * value gates is drawer behaviour, and a drawer that is not open yet renders
- * identically either way.
- */
-function useMediaQuery(query: string): boolean {
-  const subscribe = useCallback(
-    (notify: () => void) => {
-      if (typeof window === "undefined" || !window.matchMedia) return () => {};
-      const mql = window.matchMedia(query);
-      mql.addEventListener("change", notify);
-      return () => mql.removeEventListener("change", notify);
-    },
-    [query],
-  );
-  return useSyncExternalStore(
-    subscribe,
-    () =>
-      typeof window !== "undefined" && window.matchMedia
-        ? window.matchMedia(query).matches
-        : true,
-    () => true,
-  );
-}
-
 function readStored(key: string): string | null {
   try {
     return localStorage.getItem(key);
@@ -151,28 +122,36 @@ export function ChatShell({ children }: { children: ReactNode }) {
   const channelId = activeChannelId(pathname);
 
   const communities = useQuery(api.chat.scopesForCurrentUser, {});
-  const [scopeKey, setScopeKey] = useState<string | null>(null);
-  const [sidebarOpen, setSidebarOpenState] = useState(true);
-  const [sidebarWidth, setSidebarWidthState] = useState(SIDEBAR_DEFAULT_PX);
+  // Preferences are read on the client only: localStorage is not available
+  // on the server, and reading it during hydration makes the markup disagree
+  // with what was sent. A choice made since wins over what was stored.
+  const storedScopeKey = useClientValue(() => readStored(SCOPE_KEY), null);
+  const storedSidebarOpen = useClientValue(
+    () => readStored(SIDEBAR_OPEN_KEY) !== "closed",
+    true,
+  );
+  const storedSidebarWidth = useClientValue(() => {
+    const width = Number(readStored(SIDEBAR_WIDTH_KEY));
+    return Number.isFinite(width) && width > 0
+      ? clampSidebarWidth(width)
+      : SIDEBAR_DEFAULT_PX;
+  }, SIDEBAR_DEFAULT_PX);
+  const [chosenScopeKey, setScopeKey] = useState<string | null>(null);
+  const [chosenSidebarOpen, setSidebarOpenState] = useState<boolean | null>(null);
+  const [chosenSidebarWidth, setSidebarWidthState] = useState<number | null>(null);
+  const scopeKey = chosenScopeKey ?? storedScopeKey;
+  const sidebarOpen = chosenSidebarOpen ?? storedSidebarOpen;
+  const sidebarWidth = chosenSidebarWidth ?? storedSidebarWidth;
   const [navOpen, setNavOpen] = useState(false);
 
-  const isWide = useMediaQuery(`(min-width: ${DRAWER_BREAKPOINT_PX}px)`);
+  // The server assumes "wide": the layout itself is CSS, so the only thing
+  // these gate is drawer behaviour, and a drawer that is not open yet renders
+  // identically either way.
+  const isWide = useMediaQuery(`(min-width: ${DRAWER_BREAKPOINT_PX}px)`, true);
   const auxIsOverlay = !useMediaQuery(
     `(min-width: ${AUX_OVERLAY_BREAKPOINT_PX}px)`,
+    true,
   );
-
-  // Preferences are read after mount, not during render: localStorage is not
-  // available on the server, and reading it during the first client render
-  // makes the markup disagree with what was sent.
-  useEffect(() => {
-    const width = Number(readStored(SIDEBAR_WIDTH_KEY));
-    if (Number.isFinite(width) && width > 0) {
-      setSidebarWidthState(clampSidebarWidth(width));
-    }
-    setSidebarOpenState(readStored(SIDEBAR_OPEN_KEY) !== "closed");
-    const stored = readStored(SCOPE_KEY);
-    if (stored) setScopeKey(stored);
-  }, []);
 
   const list: ChatCommunity[] = useMemo(() => communities ?? [], [communities]);
   const active =
@@ -215,9 +194,11 @@ export function ChatShell({ children }: { children: ReactNode }) {
   // Picking a room closes the drawer. On a phone the drawer covers the room
   // you just chose, so leaving it open means every navigation needs two
   // gestures — and the second one is "dismiss the thing that answered you".
-  useEffect(() => {
+  const [navPath, setNavPath] = useState(pathname);
+  if (pathname !== navPath) {
+    setNavPath(pathname);
     setNavOpen(false);
-  }, [pathname]);
+  }
 
   // Escape closes the drawer, and only the drawer: anything else that is open
   // over it (a menu, an auxiliary pane) registers its own handler and stops

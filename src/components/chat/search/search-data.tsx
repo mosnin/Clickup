@@ -90,11 +90,9 @@ export const searchMessages = makeFunctionReference<
  */
 function useDebounced(value: string, delayMs: number, bypass: boolean): string {
   const [settled, setSettled] = useState(bypass ? "" : value);
+  if (bypass && settled !== "") setSettled("");
   useEffect(() => {
-    if (bypass) {
-      setSettled("");
-      return;
-    }
+    if (bypass) return;
     const timer = setTimeout(() => setSettled(value), delayMs);
     return () => clearTimeout(timer);
   }, [value, delayMs, bypass]);
@@ -167,9 +165,9 @@ export function useSearch(
   const key = request
     ? JSON.stringify({ scope, request, limit: options.limit })
     : "none";
-  const lastKey = useRef(key);
-  if (lastKey.current !== key) {
-    lastKey.current = key;
+  const [lastKey, setLastKey] = useState(key);
+  if (lastKey !== key) {
+    setLastKey(key);
     setResponse(undefined);
     setError(null);
   }

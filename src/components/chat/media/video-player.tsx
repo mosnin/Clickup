@@ -29,6 +29,7 @@ import { createPortal } from "react-dom";
 import type { MediaDescriptor } from "@/lib/buzz/media";
 import { formatTimecode, parseTimecodedComment } from "@/lib/buzz/media";
 import { VideoReviewPanel, type VideoReviewContext } from "./video-review";
+import { useIsClient } from "@/lib/use-client-value";
 
 export type ChatVideoProps = {
   media: MediaDescriptor;
@@ -115,8 +116,8 @@ function VideoReviewOverlay({
   const [currentTime, setCurrentTime] = useState(startAt);
   const [duration, setDuration] = useState(media.durationSecs ?? 0);
   const [playing, setPlaying] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  // The portal needs `document`, which only the client has.
+  const mounted = useIsClient();
 
   const seek = useCallback((seconds: number) => {
     const video = videoRef.current;

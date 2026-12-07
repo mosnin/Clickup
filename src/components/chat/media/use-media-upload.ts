@@ -17,7 +17,7 @@
 // is refused costs the upload, and that refusal is duplicated on the server
 // where it is the actual rule.
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useInsertionEffect, useRef, useState } from "react";
 import {
   LIMITS,
   checkAttachment,
@@ -91,9 +91,11 @@ export function useMediaUpload(opts: {
   // having failed.
   const cancelled = useRef(new Set<string>());
   const urlRef = useRef(opts.requestUploadUrl);
-  urlRef.current = opts.requestUploadUrl;
   const refusedRef = useRef(opts.onRefused);
-  refusedRef.current = opts.onRefused;
+  useInsertionEffect(() => {
+    urlRef.current = opts.requestUploadUrl;
+    refusedRef.current = opts.onRefused;
+  });
 
   const patch = useCallback((slotId: string, change: Partial<AttachmentSlot>) => {
     setSlots((current) =>

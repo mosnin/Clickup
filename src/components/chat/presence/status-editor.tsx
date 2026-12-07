@@ -18,7 +18,7 @@
 // returning something, which means whitespace alone never gets published and
 // the button and the mutation cannot disagree about what "empty" is.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { useToast } from "@/components/toast";
 import { cn } from "@/lib/utils";
@@ -58,12 +58,11 @@ export function StatusEditor({
   // subscription would overwrite what somebody is typing the moment their own
   // save landed — the dialog would fight them at the exact moment it appears
   // to be working.
-  useEffect(() => {
-    if (seeded || current === undefined) return;
+  if (!seeded && current !== undefined) {
     setText(current?.text ?? "");
     setEmoji(current?.emoji ?? "");
     setSeeded(true);
-  }, [current, seeded]);
+  }
 
   // Whether Save is enabled; the expiry that is saved is computed on click.
   const now = useNow(60_000);

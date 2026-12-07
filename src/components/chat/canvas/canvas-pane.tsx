@@ -39,7 +39,7 @@
 //   3. **Their version is one click away.** Restoring is an ordinary save of
 //      the old content, so it is itself undoable.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { makeFunctionReference } from "convex/server";
 import { Button } from "@/components/ui/button";
@@ -111,19 +111,17 @@ export function CanvasPane({
   const [saving, setSaving] = useState(false);
   const [clobber, setClobber] = useState<Clobber | null>(null);
   /** The revision this edit started from. What `basedOn` sends. */
-  const baseRef = useRef<string | null>(null);
+  const [baseEventId, setBaseEventId] = useState<string | null>(null);
 
   const content = head?.content ?? null;
   const canEdit = head?.canEdit ?? false;
 
   // Somebody else changed it while this pane was in read mode: adopt it
   // silently. There is nothing to lose and nothing to decide.
-  useEffect(() => {
-    if (!editing) setDraft(content ?? "");
-  }, [content, editing]);
+  if (!editing && draft !== (content ?? "")) setDraft(content ?? "");
 
   const startEditing = useCallback(() => {
-    baseRef.current = head?.eventId ?? null;
+    setBaseEventId(head?.eventId ?? null);
     setDraft(content ?? "");
     setClobber(null);
     setEditing(true);
@@ -142,7 +140,7 @@ export function CanvasPane({
         ...scope,
         channelId,
         content: draft,
-        ...(baseRef.current ? { basedOn: baseRef.current } : {}),
+        ...(baseEventId ? { basedOn: baseEventId } : {}),
       });
       setEditing(false);
       if (!result) return;
@@ -169,7 +167,7 @@ export function CanvasPane({
     } finally {
       setSaving(false);
     }
-  }, [channelId, draft, scope, toast, write]);
+  }, [baseEventId, channelId, draft, scope, toast, write]);
 
   if (head === undefined) {
     return <div className="chat-quiet py-6 text-sm">Loading…</div>;
@@ -189,10 +187,10 @@ export function CanvasPane({
       {editing ? (
         <MovedUnderYou
           headEventId={head?.eventId ?? null}
-          baseEventId={baseRef.current}
+          baseEventId={baseEventId}
           authorName={head?.author?.name ?? "Someone"}
           onTakeTheirs={() => {
-            baseRef.current = head?.eventId ?? null;
+            setBaseEventId(head?.eventId ?? null);
             setDraft(content ?? "");
           }}
         />
