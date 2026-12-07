@@ -1193,17 +1193,17 @@ function PhaseColumn({
   // membership changes under us).
   const [override, setOverride] = useState<string[] | null>(null);
   const serverKey = projects.map((p) => p.projectId as string).join(",");
-  useEffect(() => {
-    setOverride((cur) => {
-      if (!cur) return cur;
+  const [seenKey, setSeenKey] = useState(serverKey);
+  if (serverKey !== seenKey) {
+    setSeenKey(serverKey);
+    if (override) {
       const serverIds = serverKey ? serverKey.split(",") : [];
       const sameSet =
-        cur.length === serverIds.length &&
-        cur.every((id) => serverIds.includes(id));
-      if (!sameSet || cur.join(",") === serverKey) return null;
-      return cur;
-    });
-  }, [serverKey]);
+        override.length === serverIds.length &&
+        override.every((id) => serverIds.includes(id));
+      if (!sameSet || override.join(",") === serverKey) setOverride(null);
+    }
+  }
 
   const ordered = useMemo(() => {
     if (!override) return projects;

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import {
@@ -371,18 +371,17 @@ function ListSection({
   // the override, drop it — otherwise a later reorder by someone else would
   // stay masked behind our stale local order forever.
   const serverKey = serverIds?.join(",") ?? null;
-  useEffect(() => {
-    if (serverKey === null) return;
-    setOverride((cur) => {
-      if (!cur) return cur;
+  const [seenKey, setSeenKey] = useState(serverKey);
+  if (serverKey !== seenKey) {
+    setSeenKey(serverKey);
+    if (serverKey !== null && override) {
       const ids = serverKey === "" ? [] : serverKey.split(",");
-      const curIds = cur.map((id) => id as string);
+      const curIds = override.map((id) => id as string);
       const sameSet =
         curIds.length === ids.length && ids.every((id) => curIds.includes(id));
-      if (!sameSet || curIds.join(",") === serverKey) return null;
-      return cur;
-    });
-  }, [serverKey]);
+      if (!sameSet || curIds.join(",") === serverKey) setOverride(null);
+    }
+  }
 
   // The override only holds while it's a permutation of the server's id
   // set; a list created/deleted elsewhere invalidates it automatically.

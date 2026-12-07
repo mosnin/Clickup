@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { Check, Sparkles, SquareCheck } from "lucide-react";
 import { api } from "@convex/_generated/api";
@@ -41,6 +41,7 @@ import { TaskDecisions } from "@/components/dashboard/task-decisions";
 import { TaskContextPanel } from "@/components/dashboard/task-context-panel";
 import { RevisionsPanel } from "@/components/dashboard/revisions-panel";
 import { AttachedPages } from "@/components/dashboard/attached-pages";
+import { useDraft } from "@/lib/use-draft";
 
 type TaskPriority = NonNullable<Doc<"tasks">["priority"]>;
 type TaskRecurrence = NonNullable<Doc<"tasks">["recurrence"]>;
@@ -144,13 +145,13 @@ function TaskEditor({
   const taskAutofill = useAction(api.ai.taskAutofill);
   const { toast } = useToast();
 
-  const [title, setTitle] = useState(task.title);
-  const [description, setDescription] = useState(task.description ?? "");
+  const [title, setTitle] = useDraft(task.title);
+  const [description, setDescription] = useDraft(task.description ?? "");
   const [aiPending, setAiPending] = useState(false);
-  const [estimateDraft, setEstimateDraft] = useState(
+  const [estimateDraft, setEstimateDraft] = useDraft(
     task.estimatePoints !== undefined ? String(task.estimatePoints) : "",
   );
-  const [capabilitiesDraft, setCapabilitiesDraft] = useState(
+  const [capabilitiesDraft, setCapabilitiesDraft] = useDraft(
     (task.requiredCapabilities ?? []).join(", "),
   );
 
@@ -159,20 +160,6 @@ function TaskEditor({
     task.parentTaskId ? { taskId: task.parentTaskId } : "skip",
   );
 
-  useEffect(() => setTitle(task.title), [task.title]);
-  useEffect(() => setDescription(task.description ?? ""), [task.description]);
-  useEffect(
-    () =>
-      setEstimateDraft(
-        task.estimatePoints !== undefined ? String(task.estimatePoints) : "",
-      ),
-    [task.estimatePoints],
-  );
-  useEffect(
-    () =>
-      setCapabilitiesDraft((task.requiredCapabilities ?? []).join(", ")),
-    [task.requiredCapabilities],
-  );
 
   async function saveEstimate(value: number | null) {
     const current = task.estimatePoints ?? null;

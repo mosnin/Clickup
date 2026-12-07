@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/toast";
 import { useMutation, useQuery } from "convex/react";
@@ -54,6 +54,7 @@ import {
   type FieldOption,
   type FieldType,
 } from "@/lib/custom-fields";
+import { useDraft } from "@/lib/use-draft";
 
 type StatusCategory = Doc<"listStatuses">["category"];
 
@@ -165,9 +166,7 @@ function IdentityCard({
 }) {
   const rename = useMutation(api.lists.rename);
   const { toast } = useToast();
-  const [name, setName] = useState(list.name);
-
-  useEffect(() => setName(list.name), [list.name]);
+  const [name, setName] = useDraft(list.name);
 
   async function commit() {
     const trimmed = name.trim();

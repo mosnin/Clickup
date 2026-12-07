@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useInsertionEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useMutation, useQuery } from "convex/react";
 import { ChevronRight, FileText, Pin, Plus, Trash2, X } from "lucide-react";
 import { api } from "@convex/_generated/api";
@@ -63,7 +69,12 @@ export function PageEditor({ pageId }: { pageId: string }) {
   // the server refuses if the page has moved on since — the alternative is
   // silently overwriting someone else's paragraph.
   const [conflict, setConflict] = useState<string | null>(null);
-  const baseUpdatedAt = useRef<number | null>(null);
+  const [baseUpdatedAt, setBaseUpdatedAt] = useState<number | null>(null);
+  // The debounced save reads the version when it fires, not when it queued.
+  const baseRef = useRef(baseUpdatedAt);
+  useInsertionEffect(() => {
+    baseRef.current = baseUpdatedAt;
+  });
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const titles = useQuery(
@@ -77,6 +88,26 @@ export function PageEditor({ pageId }: { pageId: string }) {
   // Convex subscription, so it is pushed rather than polled and a closed tab
   // empties its seat on the way out.
   usePresence("page", id, dirty);
+
+  // Adopt the server's version number for a page we haven't edited yet, and
+  // notice when it moves under us. Adjusted during render so a taken-over
+  // draft is never painted over the version that replaced it.
+  if (data) {
+    const serverAt = data.page.updatedAt;
+    if (baseUpdatedAt === null) {
+      setBaseUpdatedAt(serverAt);
+    } else if (serverAt !== baseUpdatedAt) {
+      if (!dirty) {
+        // Nothing local to lose, so take theirs.
+        setBaseUpdatedAt(serverAt);
+        setDraft(null);
+        setConflict(null);
+      } else {
+        const message = `${data.page.updatedByName ?? "Someone else"} edited this page while you were writing`;
+        if (conflict !== message) setConflict(message);
+      }
+    }
+  }
 
   const markdown = draft ?? data?.page.markdown ?? "";
   const mentionables = useQuery(
@@ -103,10 +134,10 @@ export function PageEditor({ pageId }: { pageId: string }) {
         ...next,
         // undefined on the very first save of a freshly loaded page, which
         // the server reads as "don't check" — by then we always have one.
-        expectedUpdatedAt: baseUpdatedAt.current ?? undefined,
+        expectedUpdatedAt: baseRef.current ?? undefined,
       })
         .then((res) => {
-          if (res?.updatedAt) baseUpdatedAt.current = res.updatedAt;
+          if (res?.updatedAt) setBaseUpdatedAt(res.updatedAt);
           setDirty(false);
           setConflict(null);
         })
@@ -120,32 +151,11 @@ export function PageEditor({ pageId }: { pageId: string }) {
     }, SAVE_DEBOUNCE_MS);
   }
 
-  // Adopt the server's version number for a page we haven't edited yet, and
-  // notice when it moves under us.
-  useEffect(() => {
-    if (!data) return;
-    if (baseUpdatedAt.current === null) {
-      baseUpdatedAt.current = data.page.updatedAt;
-      return;
-    }
-    if (data.page.updatedAt === baseUpdatedAt.current) return;
-    if (!dirty) {
-      // Nothing local to lose — take theirs.
-      baseUpdatedAt.current = data.page.updatedAt;
-      setDraft(null);
-      setConflict(null);
-    } else {
-      setConflict(
-        `${data.page.updatedByName ?? "Someone else"} edited this page while you were writing`,
-      );
-    }
-  }, [data, dirty]);
-
   /** Discard the local draft and take the stored version. */
   function takeTheirs() {
     if (!data) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    baseUpdatedAt.current = data.page.updatedAt;
+    setBaseUpdatedAt(data.page.updatedAt);
     setDraft(null);
     setTitle(null);
     setDirty(false);
@@ -155,7 +165,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
   /** Force the local draft over the stored version. */
   function keepMine() {
     if (!data) return;
-    baseUpdatedAt.current = data.page.updatedAt;
+    setBaseUpdatedAt(data.page.updatedAt);
     setConflict(null);
     queueSave({ markdown, title: title ?? data.page.title });
   }

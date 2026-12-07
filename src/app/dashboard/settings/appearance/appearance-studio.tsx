@@ -115,9 +115,7 @@ export function AppearanceStudio() {
 
   // Leaving the space (or losing the right to theme it) must not strand the
   // editor on a scope it can no longer write.
-  useEffect(() => {
-    if (!availableScopes.includes(scope)) setScope("personal");
-  }, [availableScopes, scope]);
+  if (!availableScopes.includes(scope)) setScope("personal");
 
   // The one place a flourish is warranted: the preset cards cascade in, so the
   // page that is about motion demonstrates the motion setting on arrival.

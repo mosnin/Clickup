@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
@@ -21,6 +21,7 @@ import { fromDateInputValue, toDateInputValue, formatDate } from "@/lib/dates";
 import { timeAgo } from "@/lib/time";
 import { errorMessage } from "@/lib/errors";
 import { useNow } from "@/lib/use-now";
+import { useDraft } from "@/lib/use-draft";
 
 // The Overview surface: what makes a list a real PROJECT. Description +
 // notes on the left, at-a-glance metadata on the right. Health, owner and
@@ -63,14 +64,8 @@ function AboutCard({
 }) {
   const updateMeta = useMutation(api.lists.updateMeta);
   const { toast } = useToast();
-  const [description, setDescription] = useState(list.description ?? "");
-  const [notes, setNotes] = useState(list.notes ?? "");
-
-  useEffect(
-    () => setDescription(list.description ?? ""),
-    [list.description],
-  );
-  useEffect(() => setNotes(list.notes ?? ""), [list.notes]);
+  const [description, setDescription] = useDraft(list.description ?? "");
+  const [notes, setNotes] = useDraft(list.notes ?? "");
 
   async function save(patch: { description: string } | { notes: string }) {
     try {

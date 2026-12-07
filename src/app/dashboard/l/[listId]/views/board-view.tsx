@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { TaskBadges } from "@/components/dashboard/task-badges";
 import { ChecklistChip } from "@/components/dashboard/checklist";
@@ -57,6 +57,7 @@ import {
   type ViewSettings,
 } from "@/lib/view-settings";
 import { formatDate } from "@/lib/dates";
+import { useDraft } from "@/lib/use-draft";
 
 // Swimlanes: group the same status columns into horizontal bands. "none" is
 // the original single-row board — its layout and DnD wiring stay byte-for-
@@ -115,10 +116,9 @@ export function BoardView({
 }) {
   // Optimistic local copy so drag-drop feels instant. Server is the source
   // of truth and reconciles back via the live query whenever it returns.
-  const [orderedTasks, setOrderedTasks] = useState<Doc<"tasks">[]>(tasks);
+  const [orderedTasks, setOrderedTasks] = useDraft<Doc<"tasks">[]>(tasks);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<Id<"tasks"> | null>(null);
-  useEffect(() => setOrderedTasks(tasks), [tasks]);
 
   const reorder = useMutation(api.tasks.reorder);
 
@@ -712,13 +712,9 @@ function ColumnMenu({ status }: { status: Doc<"listStatuses"> }) {
   const update = useMutation(api.listStatuses.update);
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
-  const [value, setValue] = useState(
-    status.wipLimit ? String(status.wipLimit) : "",
-  );
-
-  useEffect(() => {
-    if (open) setValue(status.wipLimit ? String(status.wipLimit) : "");
-  }, [open, status.wipLimit]);
+  const limit = status.wipLimit ? String(status.wipLimit) : "";
+  // Follows the stored limit, and starts from it again on every open.
+  const [value, setValue] = useDraft(limit);
 
   async function save(next: number | null) {
     try {
@@ -735,7 +731,13 @@ function ColumnMenu({ status }: { status: Doc<"listStatuses"> }) {
   }
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setValue(limit);
+        setOpen(next);
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <button
           type="button"

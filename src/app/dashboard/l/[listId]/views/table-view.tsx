@@ -40,6 +40,7 @@ import {
   isBuiltinFieldKey,
   type ViewSettings,
 } from "@/lib/view-settings";
+import { useDraft } from "@/lib/use-draft";
 
 // Dense spreadsheet-style TABLE view — the power-user surface. Every cell is
 // directly editable in place; the header row sorts client-side. This mirrors
@@ -636,10 +637,9 @@ function TitleCell({
   const searchParams = useSearchParams();
   const update = useMutation(api.tasks.update);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(task.title);
+  const [draft, setDraft] = useDraft(task.title);
   const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => setDraft(task.title), [task.title]);
   useEffect(
     () => () => {
       if (clickTimer.current) clearTimeout(clickTimer.current);
@@ -729,16 +729,8 @@ function TitleCell({
 function PointsCell({ task }: { task: Doc<"tasks"> }) {
   const update = useMutation(api.tasks.update);
   const { toast } = useToast();
-  const [draft, setDraft] = useState(
+  const [draft, setDraft] = useDraft(
     task.estimatePoints !== undefined ? String(task.estimatePoints) : "",
-  );
-
-  useEffect(
-    () =>
-      setDraft(
-        task.estimatePoints !== undefined ? String(task.estimatePoints) : "",
-      ),
-    [task.estimatePoints],
   );
 
   async function commit() {
