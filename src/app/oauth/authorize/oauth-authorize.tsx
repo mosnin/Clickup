@@ -178,7 +178,10 @@ export function OAuthAuthorize({
       {destination && (
         <p className="mt-3 text-sm leading-6 text-muted-foreground">
           After you connect, you&apos;ll return to{" "}
-          <span className="font-medium text-foreground">{destination}</span>.
+          <span className="font-medium text-foreground wrap-anywhere">
+            {destination}
+          </span>
+          .
         </p>
       )}
       {request.agents.length > 0 ? (
