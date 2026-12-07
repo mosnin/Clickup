@@ -1,4 +1,14 @@
 import type { Doc } from "./_generated/dataModel";
+import {
+  operateRef,
+  operateUrn,
+  readLinks,
+  workState,
+  clip,
+  MAX_LINKS,
+  type Link,
+  type ObjectCard,
+} from "./_admetosObjects";
 
 // Publishing to the Admetos event bus. Pure: no Convex context, every network
 // call goes through an injected fetch, so the whole path runs offline in a
@@ -27,6 +37,7 @@ export const ADMETOS_EVENT_TYPES: Readonly<Record<string, string>> = {
   "task.created": `com.admetos.${ADMETOS_APP_ID}.task.created`,
   "task.completed": `com.admetos.${ADMETOS_APP_ID}.task.completed`,
   "comment.created": `com.admetos.${ADMETOS_APP_ID}.comment.created`,
+  "question.decided": `com.admetos.${ADMETOS_APP_ID}.question.decided`,
 };
 
 export type AdmetosBusConfig = {
@@ -141,17 +152,155 @@ function str(v: unknown): string | undefined {
 }
 
 /**
+ * What the action read about the record when it published, beyond the event
+ * row itself (convex/admetosBus.ts `_event`). Every field is optional: the
+ * record may have been deleted between the change and the publish, and the
+ * envelope must still go out, just with less on its card.
+ */
+export type BusFacts = {
+  task?: {
+    category?: "open" | "in_progress" | "complete" | "closed";
+    dueDate?: number;
+    /** The project the task's list sits in, when it sits in one. */
+    projectId?: string;
+    /** First assignee, when that assignee is an agent. People are never named. */
+    agentAssigneeId?: string;
+    /** Where the task came from in another app (inbound action items). */
+    sourceLinks?: unknown;
+  };
+  /** For a comment on a task: that task's title, the one title allowed out. */
+  parentTaskTitle?: string;
+};
+
+const MESSAGE_PARENTS = {
+  task: "task",
+  page: "page",
+  channel: "channel",
+} as const;
+
+/**
+ * A link from another app, as Operate republishes it: the urn and kind
+ * always, the title only when it names a piece of work (the payload rule is
+ * ids plus a task title, and that holds for titles Operate repeats too).
+ */
+function republished(link: Link): Link {
+  const { title, ...rest } = link;
+  return rest.is === "work" && title ? { ...rest, title } : rest;
+}
+
+function taskCard(row: BusEventRow, facts: BusFacts): ObjectCard {
+  const t = facts.task;
+  const category =
+    t?.category ?? (row.type === "task.completed" ? "complete" : undefined);
+  let state = workState(category);
+  // The event says it was completed; a task reopened since still was.
+  if (row.type === "task.completed" && state !== "done" && state !== "canceled") {
+    state = "done";
+  }
+  return {
+    is: "work",
+    title: clip(row.entityTitle || "Untitled task"),
+    state,
+    ...(t?.dueDate !== undefined && Number.isFinite(t.dueDate)
+      ? { due: new Date(t.dueDate).toISOString() }
+      : {}),
+    ...(t?.agentAssigneeId
+      ? { assignee: operateRef("agent", t.agentAssigneeId) }
+      : {}),
+  };
+}
+
+/** The envelope subject, card and links for one event. Null: not publishable. */
+export function busObject(
+  row: BusEventRow,
+  facts: BusFacts = {},
+): { subject: string; object: ObjectCard; links: Link[] } | null {
+  switch (row.type) {
+    case "task.created":
+    case "task.completed": {
+      const links: Link[] = [];
+      if (facts.task?.projectId) {
+        links.push({ rel: "part_of", ...operateRef("project", facts.task.projectId) });
+      }
+      for (const l of readLinks(facts.task?.sourceLinks)) links.push(republished(l));
+      return {
+        subject: operateUrn("task", row.entityId),
+        object: taskCard(row, facts),
+        links: links.slice(0, MAX_LINKS),
+      };
+    }
+    case "comment.created": {
+      const p =
+        row.payload && typeof row.payload === "object"
+          ? (row.payload as Record<string, unknown>)
+          : {};
+      const parentType = str(p.parentType);
+      const parentId = str(p.parentId);
+      const links: Link[] = [];
+      if (parentType && parentId && parentType in MESSAGE_PARENTS) {
+        const kind = MESSAGE_PARENTS[parentType as keyof typeof MESSAGE_PARENTS];
+        links.push({
+          rel: "part_of",
+          ...operateRef(kind, parentId, kind === "task" ? facts.parentTaskTitle : undefined),
+        });
+      }
+      return {
+        subject: operateUrn("comment", row.entityId),
+        // A comment's words never leave: the card says what it is, not what it says.
+        object: {
+          is: "message",
+          title: "Comment",
+          ...(row.actorType === "agent"
+            ? { author: operateRef("agent", row.actorId) }
+            : {}),
+          at: new Date(row.createdAt).toISOString(),
+        },
+        links,
+      };
+    }
+    case "question.decided": {
+      const p =
+        row.payload && typeof row.payload === "object"
+          ? (row.payload as Record<string, unknown>)
+          : {};
+      const decisionId = str(p.decisionId);
+      const questionId = str(p.questionId);
+      if (!decisionId || !questionId) return null;
+      return {
+        subject: operateUrn("decision", decisionId),
+        // The decision's text is the team's deliberation: it stays in Operate.
+        object: { is: "document", title: "Decision" },
+        links: [
+          { rel: "about", ...operateRef("question", questionId) },
+          { rel: "part_of", ...operateRef("project", row.entityId) },
+        ],
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
  * What goes out, and nothing more: ids, plus a task's title. Never comment
  * bodies or snippets, names, emails, descriptions or custom field values.
  * The Operate actor (person or agent) is an id and a kind; consumers that
- * want more ask Operate, which checks access.
+ * want more ask Operate, which checks access. The shared-model card and
+ * links (busObject) follow the same rule.
  */
-export function busData(row: BusEventRow): Record<string, unknown> | null {
+export function busData(
+  row: BusEventRow,
+  facts: BusFacts = {},
+): Record<string, unknown> | null {
+  const shared = busObject(row, facts);
+  if (!shared) return null;
   const actor = { type: row.actorType, id: row.actorId };
   const base = {
     workspaceId: row.scopeId,
     ...(row.listId ? { listId: row.listId } : {}),
     actor,
+    object: shared.object,
+    ...(shared.links.length ? { links: shared.links } : {}),
   };
   switch (row.type) {
     case "task.created":
@@ -175,6 +324,15 @@ export function busData(row: BusEventRow): Record<string, unknown> | null {
         ...base,
       };
     }
+    case "question.decided": {
+      const p = row.payload as Record<string, unknown>;
+      return {
+        decisionId: str(p.decisionId),
+        questionId: str(p.questionId),
+        projectId: row.entityId,
+        ...base,
+      };
+    }
     default:
       return null;
   }
@@ -184,18 +342,20 @@ export function busData(row: BusEventRow): Record<string, unknown> | null {
 export async function buildEnvelope(
   row: BusEventRow,
   orgId: string,
+  facts: BusFacts = {},
 ): Promise<AdmetosEnvelope | null> {
   const type = ADMETOS_EVENT_TYPES[row.type];
   if (!type || row.scopeType !== "workspace") return null;
-  const data = busData(row);
-  if (!data) return null;
+  const shared = busObject(row, facts);
+  const data = busData(row, facts);
+  if (!shared || !data) return null;
   return {
     specversion: "1.0",
     id: await busEventId(row.createdAt, row._id),
     source: `adm://${ADMETOS_APP_ID}`,
     type,
     time: new Date(row.createdAt).toISOString(),
-    subject: row.entityId,
+    subject: shared.subject,
     datacontenttype: "application/json",
     data,
     orgid: orgId,

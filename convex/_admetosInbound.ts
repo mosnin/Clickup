@@ -1,4 +1,5 @@
 import { admetosBusConfig, type AdmetosBusConfig } from "./_admetosBus";
+import { clip, parseUrn, readLinks, type Link } from "./_admetosObjects";
 
 // Consuming the Admetos event bus. Pure: WebCrypto and injected values only,
 // so every rule here runs offline in a test. convex/admetosInbound.ts is the
@@ -7,7 +8,8 @@ import { admetosBusConfig, type AdmetosBusConfig } from "./_admetosBus";
 //
 // Operate consumes two Govern events, so that an agent Govern suspends or
 // deletes stops working here at once instead of when its five-minute agent
-// token runs out.
+// token runs out, and Podium's action items, so that what a call decided
+// someone should do lands in Operate as a task.
 //
 // Inert unless the bus is configured (ADMETOS_EVENTS_URL, ADMETOS_ISSUER,
 // ADMETOS_CLIENT_ID, ADMETOS_CLIENT_SECRET) AND ADMETOS_WEBHOOK_SECRET_KEY
@@ -25,10 +27,13 @@ export const MAX_BODY_BYTES = 128 * 1024;
 export const GOVERN_AGENT_STATUS_CHANGED = "com.admetos.govern.agent.status_changed";
 export const GOVERN_AGENT_DELETED = "com.admetos.govern.agent.deleted";
 
+export const PODIUM_ACTION_ITEM_CREATED = "com.admetos.podium.action_item.created";
+
 /** What Operate subscribes to, one subscription per type. */
 export const CONSUMED_EVENT_TYPES = [
   GOVERN_AGENT_STATUS_CHANGED,
   GOVERN_AGENT_DELETED,
+  PODIUM_ACTION_ITEM_CREATED,
 ] as const;
 
 /** Govern's agent id, the same id Admetos agent tokens carry as `agent.id`. */
@@ -252,4 +257,67 @@ export function agentAction(e: InboundEnvelope): AgentAction | null {
  */
 export function governStatusStopsAgent(status: string): boolean {
   return status !== "active";
+}
+
+// ── Podium action items ─────────────────────────────────────────────────
+
+/** Where any Admetos record opens, whichever app owns it. */
+export const ADMETOS_LINK_BASE = "https://accounts.admetos.org/l/";
+
+/** One Podium action item, as Operate will make it a task. */
+export type ActionItem = {
+  /** `urn:admetos:podium:action_item:<id>`: the dedupe key. */
+  sourceUrn: string;
+  title: string;
+  /** Epoch ms, when Podium gave a due time. */
+  due?: number;
+  /** What the task republishes: from the action item, from the call. */
+  links: Link[];
+  /** The task's description: where it came from, as a link back. */
+  description: string;
+};
+
+/**
+ * Podium names the action item in `subject` and sends its card in
+ * `data.object` (`is: "work"`), with the call it came from in `data.links`
+ * (`rel: "from"`, `is: "meeting"`). Anything that is not that shape is
+ * acknowledged and ignored: a task made from a guess is worse than none.
+ */
+export function actionItem(e: InboundEnvelope): ActionItem | null {
+  if (e.type !== PODIUM_ACTION_ITEM_CREATED) return null;
+  const subject = parseUrn(e.subject);
+  if (!subject || subject.app !== "podium" || subject.kind !== "action_item") {
+    return null;
+  }
+  const object =
+    e.data.object && typeof e.data.object === "object"
+      ? (e.data.object as Record<string, unknown>)
+      : null;
+  if (!object || object.is !== "work") return null;
+  const title = typeof object.title === "string" ? clip(object.title) : "";
+  if (!title) return null;
+  const dueMs = typeof object.due === "string" ? Date.parse(object.due) : NaN;
+
+  const call = readLinks(e.data.links).find(
+    (l) =>
+      l.rel === "from" &&
+      (l.is === "meeting" || parseUrn(l.urn)?.kind === "call"),
+  );
+  const links: Link[] = [
+    { rel: "from", urn: e.subject!, is: "work", title },
+    ...(call ? [{ rel: "from" as const, urn: call.urn, is: "meeting" as const, ...(call.title ? { title: call.title } : {}) }] : []),
+  ];
+  const back = `${ADMETOS_LINK_BASE}${call?.urn ?? e.subject}`;
+  const description = call?.title
+    ? `From the Podium call "${call.title}": ${back}`
+    : call
+      ? `From a Podium call: ${back}`
+      : `From Podium: ${back}`;
+  return {
+    sourceUrn: e.subject!,
+    title,
+    ...(Number.isFinite(dueMs) ? { due: dueMs } : {}),
+    links,
+    description,
+  };
 }

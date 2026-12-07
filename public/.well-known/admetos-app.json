@@ -34,6 +34,7 @@
       { "type": "com.admetos.operate.task.completed", "description": "A task was completed." },
       { "type": "com.admetos.operate.task.deleted", "description": "A task was deleted." },
       { "type": "com.admetos.operate.comment.created", "description": "A comment was posted." },
+      { "type": "com.admetos.operate.question.decided", "description": "A question in a project plan was decided." },
       { "type": "com.admetos.operate.sprint.created", "description": "A sprint was planned." },
       { "type": "com.admetos.operate.sprint.started", "description": "A sprint started." },
       { "type": "com.admetos.operate.sprint.completed", "description": "A sprint was completed." }
@@ -41,5 +42,16 @@
     "subscribes": []
   },
   "mcp": { "url": "https://operate.to/api/mcp" },
+  "objects": [
+    { "kind": "task", "is": "work", "url": "https://operate.to/dashboard/o/task/{id}", "description": "A task in a list." },
+    { "kind": "project", "is": "work", "url": "https://operate.to/dashboard/p/{id}", "description": "A project and the lists inside it." },
+    { "kind": "page", "is": "document", "url": "https://operate.to/dashboard/pages/{id}", "description": "A page." },
+    { "kind": "channel", "is": "thread", "url": "https://operate.to/dashboard/o/channel/{id}", "description": "A topic channel." },
+    { "kind": "comment", "is": "message", "url": "https://operate.to/dashboard/o/comment/{id}", "description": "A comment on a task, page or channel." },
+    { "kind": "agent", "is": "agent", "url": "https://operate.to/dashboard/agents/{id}", "description": "An agent in a workspace." },
+    { "kind": "run", "is": "run", "url": "https://operate.to/dashboard/o/run/{id}", "description": "One run of an agent." },
+    { "kind": "question", "is": "thread", "url": "https://operate.to/dashboard/o/question/{id}", "description": "An open question in a project plan, with its options and evidence." },
+    { "kind": "decision", "is": "document", "url": "https://operate.to/dashboard/o/decision/{id}", "description": "The decision that settled a plan question." }
+  ],
   "categories": ["productivity"]
 }

@@ -220,7 +220,11 @@ export async function decideCore(
     entityType: "project",
     entityId: question.projectId,
     entityTitle: question.body.slice(0, 120),
-    payload: { decision: args.body.slice(0, 200) },
+    payload: {
+      decision: args.body.slice(0, 200),
+      decisionId: nodeId,
+      questionId: args.questionId,
+    },
   });
 
   return { nodeId, accepted };
@@ -468,6 +472,7 @@ export const acceptDecision = mutation({
       entityType: "project",
       entityId: decision.projectId,
       entityTitle: decision.body.slice(0, 120),
+      payload: { decisionId, questionId: decision.parentId },
     });
   },
 });

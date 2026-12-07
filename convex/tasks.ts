@@ -391,6 +391,11 @@ export type CreateTaskArgs = {
   requiresApproval?: boolean;
   estimatePoints?: number;
   milestone?: boolean;
+  /** The record in another Admetos app this task was made from. */
+  source?: {
+    urn: string;
+    links: { rel: string; urn: string; is?: string; title?: string }[];
+  };
 };
 
 export async function createTaskCore(
@@ -504,6 +509,8 @@ export async function createTaskCore(
     requiresApproval: args.requiresApproval || undefined,
     estimatePoints: args.estimatePoints,
     milestone: args.milestone || undefined,
+    sourceUrn: args.source?.urn,
+    sourceLinks: args.source?.links,
     createdByClerkId: actor.id,
     position: siblings.length,
     createdAt: Date.now(),

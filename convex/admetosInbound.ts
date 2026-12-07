@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
   MAX_BODY_BYTES,
+  actionItem,
   WEBHOOK_SIGNATURE_HEADER,
   admetosConsumerConfig,
   agentAction,
@@ -18,10 +19,11 @@ import {
   revokeAdmetosAgentTokens,
 } from "./_admetosAgentBlock";
 import { emitEvent } from "./events";
+import { createTaskFromActionItem } from "./_admetosIntake";
 import type { Actor } from "./_agentAuth";
 
 // POST /admetos/events: the Admetos event bus delivering Govern's agent
-// events (rules in _admetosInbound.ts). Signature first, then one mutation
+// events and Podium's action items (rules in _admetosInbound.ts). Signature first, then one mutation
 // that dedupes on the event id and applies it in the same transaction, so a
 // redelivery is a no-op and the bus gets its 2xx without waiting on anything
 // else.
@@ -32,6 +34,10 @@ import type { Actor } from "./_agentAuth";
 // it: Operate may have paused it for its own reasons, so a person here
 // resumes it. Deletion pauses it, blocks the Govern id so a token cannot
 // provision it again, and deletes its registered token rows.
+//
+// A Podium action item becomes a task in the Inbox list of the workspace
+// mirroring the event's org (convex/_admetosIntake.ts), at most once per
+// workspace however often it is delivered.
 
 const ADMETOS_ACTOR: Actor = { type: "system", id: "admetos", name: "Admetos" };
 
@@ -62,8 +68,24 @@ export const apply = internalMutation({
         status: v.optional(v.string()),
       }),
     ),
+    actionItem: v.optional(
+      v.object({
+        sourceUrn: v.string(),
+        title: v.string(),
+        due: v.optional(v.number()),
+        description: v.string(),
+        links: v.array(
+          v.object({
+            rel: v.string(),
+            urn: v.string(),
+            is: v.optional(v.string()),
+            title: v.optional(v.string()),
+          }),
+        ),
+      }),
+    ),
   },
-  handler: async (ctx, { orgId, eventId, type, action }) => {
+  handler: async (ctx, { orgId, eventId, type, action, actionItem: item }) => {
     const seen = await ctx.db
       .query("admetosInboundEvents")
       .withIndex("by_org_event", (q) =>
@@ -77,13 +99,19 @@ export const apply = internalMutation({
       type,
       receivedAt: Date.now(),
     });
-    if (!action) return { outcome: "ignored" as const, paused: 0 };
+    if (!action && !item) return { outcome: "ignored" as const, paused: 0 };
 
     const workspace = await ctx.db
       .query("workspaces")
       .withIndex("by_admetos_org", (q) => q.eq("admetosOrgId", orgId))
       .first();
     if (!workspace) return { outcome: "ignored" as const, paused: 0 };
+
+    if (item) {
+      await createTaskFromActionItem(ctx, workspace._id, item);
+      return { outcome: "applied" as const, paused: 0 };
+    }
+    if (!action) return { outcome: "ignored" as const, paused: 0 };
 
     const stops =
       action.kind === "deleted" ||
@@ -188,6 +216,7 @@ export const receive = httpAction(async (ctx, request) => {
     eventId: envelope.id,
     type: envelope.type,
     action: agentAction(envelope),
+    actionItem: actionItem(envelope) ?? undefined,
   });
   return reply(204);
 });

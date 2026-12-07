@@ -13,7 +13,10 @@ import {
   publishToBus,
   type BusEventRow,
 } from "../convex/_admetosBus";
+import { OPERATE_OBJECTS } from "../convex/_admetosObjects";
 import manifest from "../public/.well-known/admetos-app.json";
+import { internal } from "../convex/_generated/api";
+import { seedDefaultStatuses } from "../convex/listStatuses";
 
 // Operate publishes a small set of its events to the Admetos event bus with
 // a per-org machine token. Everything here is offline: fetch is a mock.
@@ -50,6 +53,82 @@ const EventEnvelope = z
     causationid: z.string().max(128).optional(),
   })
   .strict();
+
+// Copied field for field from objects.ts in @admetos/contracts: the URN,
+// the Link and the ObjectCard kinds Operate sends, and EventObjectData.
+const OBJECT_URN_PATTERN =
+  /^urn:admetos:([a-z][a-z0-9-]*[a-z0-9]):([a-z][a-z0-9_]{0,39}):([A-Za-z0-9._~-]{1,128})$/;
+const UniversalKind = z.enum([
+  "person",
+  "agent",
+  "work",
+  "document",
+  "thread",
+  "message",
+  "meeting",
+  "run",
+  "file",
+]);
+const ObjectUrn = z.string().max(256).regex(OBJECT_URN_PATTERN);
+const Ref = z.object({
+  urn: ObjectUrn,
+  is: UniversalKind.optional(),
+  title: z.string().max(200).optional(),
+});
+const Link = Ref.extend({
+  rel: z.enum(["from", "about", "part_of", "blocks", "mentions", "result_of", "same_as"]),
+});
+const isoTime = z.string().datetime({ offset: true });
+const ObjectCard = z.discriminatedUnion("is", [
+  z.object({ is: z.literal("person"), title: z.string().max(200), email: z.string().email().max(254).optional(), org: z.string().max(200).optional() }),
+  z.object({ is: z.literal("agent"), title: z.string().max(200), status: z.enum(["active", "paused", "stopped"]).optional() }),
+  z.object({
+    is: z.literal("work"),
+    title: z.string().max(200),
+    state: z.enum(["open", "active", "done", "canceled"]),
+    due: isoTime.optional(),
+    assignee: Ref.optional(),
+  }),
+  z.object({ is: z.literal("document"), title: z.string().max(200), excerpt: z.string().max(500).optional() }),
+  z.object({ is: z.literal("thread"), title: z.string().max(200) }),
+  z.object({ is: z.literal("message"), title: z.string().max(200), author: Ref.optional(), at: isoTime.optional() }),
+  z.object({ is: z.literal("meeting"), title: z.string().max(200), starts: isoTime.optional(), ends: isoTime.optional() }),
+  z.object({ is: z.literal("run"), title: z.string().max(200), state: z.enum(["queued", "running", "succeeded", "failed", "canceled"]) }),
+  z.object({ is: z.literal("file"), title: z.string().max(200), mediaType: z.string().max(100).optional(), bytes: z.number().int().nonnegative().optional() }),
+]);
+const EventObjectData = z.object({
+  object: ObjectCard.optional(),
+  links: z.array(Link).max(20).optional(),
+});
+const ObjectDeclaration = z.object({
+  kind: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+  is: UniversalKind,
+  url: z
+    .string()
+    .url()
+    .max(300)
+    .refine((u) => u.startsWith("https://") && u.split("{id}").length === 2),
+  description: z.string().max(200).optional(),
+});
+
+/** Every envelope Operate sends, checked against the contract copies. */
+function expectContract(e: unknown) {
+  expect(EventEnvelope.safeParse(e).success).toBe(true);
+  const env = e as { subject?: string; data?: Record<string, unknown> };
+  expect(ObjectUrn.safeParse(env.subject).success).toBe(true);
+  const shared = EventObjectData.safeParse({
+    object: env.data?.object,
+    links: env.data?.links,
+  });
+  expect(shared.error?.issues ?? []).toEqual([]);
+  expect(env.data?.object).toBeDefined();
+}
+
+const DECIDED_PAYLOAD = {
+  decision: "Ship it on Tuesday",
+  decisionId: "pn_decision1",
+  questionId: "pn_question1",
+};
 
 const CFG = {
   eventsUrl: "https://events.test",
@@ -130,10 +209,20 @@ describe("configuration", () => {
 describe("envelope", () => {
   it("matches the contracts envelope exactly", async () => {
     for (const type of Object.keys(ADMETOS_EVENT_TYPES)) {
-      const e = await buildEnvelope(row({ type }), ORG);
+      const e = await buildEnvelope(
+        row({
+          type,
+          ...(type === "question.decided"
+            ? { entityId: "proj_1", payload: DECIDED_PAYLOAD }
+            : type === "comment.created"
+              ? { entityId: "msg_1", payload: { parentType: "task", parentId: "task_1" } }
+              : {}),
+        }),
+        ORG,
+      );
       expect(e).not.toBeNull();
       // strict(): no field the contract does not name.
-      expect(EventEnvelope.safeParse(e).success).toBe(true);
+      expectContract(e);
       expect(e).toMatchObject({
         specversion: "1.0",
         source: "adm://operate",
@@ -163,13 +252,14 @@ describe("envelope", () => {
 
   it("carries ids and a task title, never names or comment text", async () => {
     const task = await buildEnvelope(row(), ORG);
-    expect(task?.subject).toBe("task_1");
+    expect(task?.subject).toBe("urn:admetos:operate:task:task_1");
     expect(task?.data).toEqual({
       taskId: "task_1",
       title: "Ship the bus",
       workspaceId: "ws_1",
       listId: "list_1",
       actor: { type: "user", id: "usr_ada00001" },
+      object: { is: "work", title: "Ship the bus", state: "open" },
     });
     const comment = await buildEnvelope(
       row({
@@ -179,7 +269,9 @@ describe("envelope", () => {
         payload: { parentType: "task", parentId: "task_1", snippet: "secret plan" },
       }),
       ORG,
+      { parentTaskTitle: "Ship the bus" },
     );
+    expect(comment?.subject).toBe("urn:admetos:operate:comment:msg_1");
     expect(comment?.data).toEqual({
       commentId: "msg_1",
       parentType: "task",
@@ -187,6 +279,15 @@ describe("envelope", () => {
       workspaceId: "ws_1",
       listId: "list_1",
       actor: { type: "user", id: "usr_ada00001" },
+      object: { is: "message", title: "Comment", at: "2026-12-07T12:00:00.000Z" },
+      links: [
+        {
+          rel: "part_of",
+          urn: "urn:admetos:operate:task:task_1",
+          is: "work",
+          title: "Ship the bus",
+        },
+      ],
     });
     expect(JSON.stringify(comment)).not.toContain("secret plan");
     expect(JSON.stringify(comment)).not.toContain("private DM");
@@ -198,6 +299,195 @@ describe("envelope", () => {
     expect(await busEventId(1000, "evt_a")).toBe(a);
     expect(await busEventId(1000, "evt_b")).not.toBe(a);
     expect((await busEventId(2000, "evt_a")) > a).toBe(true);
+  });
+});
+
+describe("shared model: subject, card, links", () => {
+  it("maps every status category to a work state", async () => {
+    const cases = [
+      ["open", "open"],
+      ["in_progress", "active"],
+      ["complete", "done"],
+      ["closed", "canceled"],
+    ] as const;
+    for (const [category, state] of cases) {
+      const e = await buildEnvelope(row(), ORG, { task: { category } });
+      expect((e?.data?.object as { state: string }).state).toBe(state);
+    }
+    // A completed event says done even if the task was reopened since.
+    const reopened = await buildEnvelope(row({ type: "task.completed" }), ORG, {
+      task: { category: "open" },
+    });
+    expect((reopened?.data?.object as { state: string }).state).toBe("done");
+  });
+
+  it("carries due, an agent assignee by urn, and the project the task is part of", async () => {
+    const e = await buildEnvelope(row(), ORG, {
+      task: {
+        category: "in_progress",
+        dueDate: Date.UTC(2026, 11, 24),
+        projectId: "proj_1",
+        agentAssigneeId: "agent_1",
+      },
+    });
+    expectContract(e);
+    expect(e?.data?.object).toEqual({
+      is: "work",
+      title: "Ship the bus",
+      state: "active",
+      due: "2026-12-24T00:00:00.000Z",
+      assignee: { urn: "urn:admetos:operate:agent:agent_1", is: "agent" },
+    });
+    expect(e?.data?.links).toEqual([
+      { rel: "part_of", urn: "urn:admetos:operate:project:proj_1", is: "work" },
+    ]);
+  });
+
+  it("republishes where a task came from, without the call's title", async () => {
+    const e = await buildEnvelope(row(), ORG, {
+      task: {
+        category: "open",
+        sourceLinks: [
+          { rel: "from", urn: "urn:admetos:podium:action_item:ai_1", is: "work", title: "Send the deck" },
+          { rel: "from", urn: "urn:admetos:podium:call:call_1", is: "meeting", title: "Board call with Acme" },
+          { rel: "nonsense", urn: "not a urn" },
+        ],
+      },
+    });
+    expectContract(e);
+    expect(e?.data?.links).toEqual([
+      { rel: "from", urn: "urn:admetos:podium:action_item:ai_1", is: "work", title: "Send the deck" },
+      { rel: "from", urn: "urn:admetos:podium:call:call_1", is: "meeting" },
+    ]);
+    expect(JSON.stringify(e)).not.toContain("Board call");
+  });
+
+  it("a decision is about its question and part of its project, with no text", async () => {
+    const e = await buildEnvelope(
+      row({ type: "question.decided", entityId: "proj_1", payload: DECIDED_PAYLOAD }),
+      ORG,
+    );
+    expectContract(e);
+    expect(e?.type).toBe("com.admetos.operate.question.decided");
+    expect(e?.subject).toBe("urn:admetos:operate:decision:pn_decision1");
+    expect(e?.data?.object).toEqual({ is: "document", title: "Decision" });
+    expect(e?.data?.links).toEqual([
+      { rel: "about", urn: "urn:admetos:operate:question:pn_question1", is: "thread" },
+      { rel: "part_of", urn: "urn:admetos:operate:project:proj_1", is: "work" },
+    ]);
+    expect(JSON.stringify(e)).not.toContain("Ship it on Tuesday");
+    // A decision event that does not name its nodes is not sent.
+    expect(
+      await buildEnvelope(row({ type: "question.decided", payload: {} }), ORG),
+    ).toBeNull();
+  });
+
+  it("an agent's comment names the agent by urn; a person's names nobody", async () => {
+    const byAgent = await buildEnvelope(
+      row({
+        type: "comment.created",
+        entityId: "msg_2",
+        actorType: "agent",
+        actorId: "agent_1",
+        payload: { parentType: "channel", parentId: "chan_1" },
+      }),
+      ORG,
+    );
+    expectContract(byAgent);
+    expect(byAgent?.data?.object).toMatchObject({
+      author: { urn: "urn:admetos:operate:agent:agent_1", is: "agent" },
+    });
+    expect(byAgent?.data?.links).toEqual([
+      { rel: "part_of", urn: "urn:admetos:operate:channel:chan_1", is: "thread" },
+    ]);
+  });
+
+  it("declares every noun it names, on its own host, as the contract requires", () => {
+    const objects = (manifest as { objects: unknown[] }).objects;
+    const host = new URL(manifest.homepage).host;
+    const kinds = new Map<string, string>();
+    for (const o of objects) {
+      const d = ObjectDeclaration.parse(o);
+      expect(new URL(d.url.replace("{id}", "x")).host).toBe(host);
+      kinds.set(d.kind, d.is);
+    }
+    expect(Object.fromEntries(kinds)).toEqual(OPERATE_OBJECTS);
+  });
+
+  it("reads the card from the live task when the action publishes", async () => {
+    const t = convexTest(schema, modules);
+    const eventId = await t.run(async (ctx) => {
+      const ws = await ctx.db.insert("workspaces", {
+        name: "Acme",
+        slug: "acme",
+        ownerClerkId: "usr_owner001",
+        createdAt: 0,
+      });
+      const space = await ctx.db.insert("spaces", {
+        name: "HQ",
+        parentType: "workspace",
+        parentId: ws,
+        position: 0,
+        createdAt: 0,
+      });
+      const project = await ctx.db.insert("projects", {
+        name: "Launch",
+        spaceId: space,
+        position: 0,
+        createdAt: 0,
+      });
+      const list = await ctx.db.insert("lists", {
+        name: "Board",
+        parentType: "project",
+        parentId: project,
+        position: 0,
+        createdAt: 0,
+      });
+      const [, doing] = await seedDefaultStatuses(ctx, list);
+      const agent = await ctx.db.insert("agents", {
+        name: "bot",
+        parentType: "workspace",
+        parentId: ws,
+        status: "active",
+        createdByClerkId: "usr_owner001",
+        createdAt: 0,
+      });
+      const task = await ctx.db.insert("tasks", {
+        listId: list,
+        title: "Write the launch post",
+        statusId: doing,
+        dueDate: Date.UTC(2026, 11, 24),
+        assigneeClerkIds: [agent],
+        createdByClerkId: "usr_owner001",
+        position: 0,
+        createdAt: 0,
+      });
+      return await ctx.db.insert("events", {
+        scopeType: "workspace",
+        scopeId: ws,
+        type: "task.created",
+        actorType: "user",
+        actorId: "usr_owner001",
+        actorName: "Owner",
+        entityType: "task",
+        entityId: task,
+        entityTitle: "Write the launch post",
+        listId: list,
+        createdAt: Date.UTC(2026, 11, 7),
+      });
+    });
+    const found = await t.query(internal.admetosBus._event, { eventId });
+    const e = await buildEnvelope(found!.event, ORG, found!.facts);
+    expectContract(e);
+    expect(e?.data?.object).toMatchObject({ state: "active", due: "2026-12-24T00:00:00.000Z" });
+    expect((e?.data?.object as { assignee?: { urn: string } }).assignee?.urn).toMatch(
+      /^urn:admetos:operate:agent:/,
+    );
+    expect((e?.data?.links as { rel: string; urn: string }[])[0]).toMatchObject({
+      rel: "part_of",
+      is: "work",
+    });
+    expect(JSON.stringify(e)).not.toContain("Launch");
   });
 });
 

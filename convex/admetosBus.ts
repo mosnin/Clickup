@@ -1,8 +1,11 @@
 import { v } from "convex/values";
 import { internalAction, internalQuery } from "./_generated/server";
+import type { QueryCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import {
   BUS_RETRY_DELAYS_MS,
+  type BusFacts,
   BusTokenCache,
   admetosBusConfig,
   buildEnvelope,
@@ -17,9 +20,49 @@ import {
 
 const tokens = new BusTokenCache();
 
+/**
+ * What the card and links need beyond the event row, read when the event is
+ * published. The record may be gone by then; the envelope still goes out
+ * with what is left (see BusFacts).
+ */
+async function factsFor(ctx: QueryCtx, event: Doc<"events">): Promise<BusFacts> {
+  if (event.type === "task.created" || event.type === "task.completed") {
+    const id = ctx.db.normalizeId("tasks", event.entityId);
+    const task = id ? await ctx.db.get(id) : null;
+    if (!task) return {};
+    const [status, list] = await Promise.all([
+      ctx.db.get(task.statusId),
+      ctx.db.get(task.listId),
+    ]);
+    const first = task.assigneeClerkIds[0];
+    const agentId = first ? ctx.db.normalizeId("agents", first) : null;
+    return {
+      task: {
+        category: status?.category,
+        dueDate: task.dueDate,
+        projectId: list?.parentType === "project" ? list.parentId : undefined,
+        agentAssigneeId: agentId && (await ctx.db.get(agentId)) ? agentId : undefined,
+        sourceLinks: task.sourceLinks,
+      },
+    };
+  }
+  if (event.type === "comment.created") {
+    const p = (event.payload ?? {}) as { parentType?: string; parentId?: string };
+    if (p.parentType !== "task" || !p.parentId) return {};
+    const id = ctx.db.normalizeId("tasks", p.parentId);
+    const task = id ? await ctx.db.get(id as Id<"tasks">) : null;
+    return task ? { parentTaskTitle: task.title } : {};
+  }
+  return {};
+}
+
 export const _event = internalQuery({
   args: { eventId: v.id("events") },
-  handler: async (ctx, { eventId }) => ctx.db.get(eventId),
+  handler: async (ctx, { eventId }) => {
+    const event = await ctx.db.get(eventId);
+    if (!event) return null;
+    return { event, facts: await factsFor(ctx, event) };
+  },
 });
 
 export const publish = internalAction({
@@ -31,9 +74,9 @@ export const publish = internalAction({
   handler: async (ctx, { eventId, orgId, attempt }) => {
     const cfg = admetosBusConfig();
     if (!cfg) return;
-    const event = await ctx.runQuery(internal.admetosBus._event, { eventId });
-    if (!event) return;
-    const envelope = await buildEnvelope(event, orgId);
+    const found = await ctx.runQuery(internal.admetosBus._event, { eventId });
+    if (!found) return;
+    const envelope = await buildEnvelope(found.event, orgId, found.facts);
     if (!envelope) return;
 
     const outcome = await publishToBus(envelope, cfg, {

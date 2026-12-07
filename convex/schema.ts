@@ -603,7 +603,27 @@ export default defineSchema({
     position: v.number(),
     createdAt: v.number(),
     completedAt: v.optional(v.number()),
+    // ── Made from a record in another Admetos app ──
+    //
+    // The URN of the record this task was made from (a Podium action item:
+    // `urn:admetos:podium:action_item:<id>`). Indexed because it is the
+    // dedupe key: one record becomes at most one task per workspace, however
+    // many times the bus delivers it. `sourceLinks` are the shared-model
+    // links the task republishes on its own events (from the action item,
+    // from the call), so another app can walk back to where it started.
+    sourceUrn: v.optional(v.string()),
+    sourceLinks: v.optional(
+      v.array(
+        v.object({
+          rel: v.string(),
+          urn: v.string(),
+          is: v.optional(v.string()),
+          title: v.optional(v.string()),
+        }),
+      ),
+    ),
   })
+    .index("by_source_urn", ["sourceUrn"])
     // The held-task range. An absent optional field sorts before every number,
     // so `> 0` is exactly the set that has been held — the same trick the
     // claimed-tasks and due-tasks passes use, and the reason neither of them

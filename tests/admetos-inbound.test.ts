@@ -7,6 +7,7 @@ import {
   CONSUMED_EVENT_TYPES,
   GOVERN_AGENT_DELETED,
   GOVERN_AGENT_STATUS_CHANGED,
+  PODIUM_ACTION_ITEM_CREATED,
   admetosConsumerConfig,
   checkSignature,
   openSecret,
@@ -14,6 +15,7 @@ import {
   secretAad,
   signWebhook,
 } from "../convex/_admetosInbound";
+import { buildEnvelope } from "../convex/_admetosBus";
 
 // Operate consuming Govern's agent events from the Admetos event bus,
 // offline: deliveries are signed here exactly as the bus signs them
@@ -358,7 +360,10 @@ describe("subscription registration", () => {
   it("creates one subscription per consumed type, with an events:subscribe machine token", async () => {
     const calls = busStub();
     const r = await t.action(internal.admetosSubscriptions.ensure, { orgId: ORG });
-    expect(r).toMatchObject({ ok: true, created: ["sub_new1", "sub_new2"] });
+    expect(r).toMatchObject({
+      ok: true,
+      created: CONSUMED_EVENT_TYPES.map((_, i) => `sub_new${i + 1}`),
+    });
 
     const token = calls.find((c) => c.url.endsWith("/oauth2/token"))!;
     const form = new URLSearchParams(token.body);
@@ -374,7 +379,7 @@ describe("subscription registration", () => {
     expect(posts[0].auth).toBe("Bearer machine-token");
 
     const rows = await t.run(async (ctx) => ctx.db.query("admetosSubscriptions").collect());
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(CONSUMED_EVENT_TYPES.length);
     for (const row of rows) {
       expect(row.sealedSecret).not.toContain("whsec_");
       expect(await openSecret(KEY, row.sealedSecret, secretAad(ORG, row.subscriptionId))).toBe(
@@ -415,5 +420,194 @@ describe("subscription registration", () => {
     const res = await deliver(suspended(), { secret: "whsec_sub_new1" });
     expect(res.status).toBe(204);
     expect((await agent(a))!.status).toBe("paused");
+  });
+});
+
+describe("Podium action items", () => {
+  const ITEM_URN = "urn:admetos:podium:action_item:ai_0001";
+  const CALL_URN = "urn:admetos:podium:call:call_0001";
+
+  function actionItemEvent(
+    over: { orgid?: string; id?: string; subject?: string; object?: unknown; links?: unknown } = {},
+  ) {
+    const e = envelope(
+      PODIUM_ACTION_ITEM_CREATED,
+      {
+        object: over.object ?? {
+          is: "work",
+          title: "Send Acme the revised deck",
+          state: "open",
+          due: "2026-12-11T17:00:00.000Z",
+          assignee: { urn: "urn:admetos:podium:person:p_ada", is: "person", title: "Ada" },
+        },
+        links: over.links ?? [
+          { rel: "from", urn: CALL_URN, is: "meeting", title: "Weekly with Acme" },
+        ],
+      },
+      over.orgid ?? ORG,
+      over.id,
+    );
+    return { ...e, source: "adm://podium", actorid: "podium", subject: over.subject ?? ITEM_URN };
+  }
+
+  async function tasksIn(workspaceId: Id<"workspaces">) {
+    return await t.run(async (ctx) => {
+      const out = [];
+      for (const task of await ctx.db.query("tasks").collect()) {
+        const list = await ctx.db.get(task.listId);
+        const space = list && list.parentType === "space"
+          ? await ctx.db.get(list.parentId as Id<"spaces">)
+          : null;
+        if (space?.parentId === workspaceId) out.push({ task, list: list!, space: space! });
+      }
+      return out;
+    });
+  }
+
+  it("becomes a task in the workspace's Inbox, made by Podium, linked back to the call", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    const res = await deliver(actionItemEvent());
+    expect(res.status).toBe(204);
+
+    const made = await tasksIn(ws);
+    expect(made).toHaveLength(1);
+    const { task, list, space } = made[0];
+    expect(list.name).toBe("Inbox");
+    expect(space.name).toBe("HQ");
+    expect(task).toMatchObject({
+      title: "Send Acme the revised deck",
+      dueDate: Date.UTC(2026, 11, 11, 17),
+      createdByClerkId: "podium",
+      sourceUrn: ITEM_URN,
+      assigneeClerkIds: [],
+      description: `From the Podium call "Weekly with Acme": https://accounts.admetos.org/l/${CALL_URN}`,
+    });
+    const status = await t.run(async (ctx) => ctx.db.get(task.statusId));
+    expect(status?.category).toBe("open");
+
+    // Operate's own task.created, as the bus would publish it: the task,
+    // from the action item, from the call. The call's title stays home.
+    const created = await events("task.created");
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({ actorType: "system", actorId: "podium" });
+    const found = await t.query(internal.admetosBus._event, { eventId: created[0]._id });
+    const out = await buildEnvelope(found!.event, ORG, found!.facts);
+    expect(out?.subject).toBe(`urn:admetos:operate:task:${task._id}`);
+    expect(out?.data?.object).toEqual({
+      is: "work",
+      title: "Send Acme the revised deck",
+      state: "open",
+      due: "2026-12-11T17:00:00.000Z",
+    });
+    expect(out?.data?.links).toEqual([
+      { rel: "from", urn: ITEM_URN, is: "work", title: "Send Acme the revised deck" },
+      { rel: "from", urn: CALL_URN, is: "meeting" },
+    ]);
+    expect(JSON.stringify(out)).not.toContain("Weekly with Acme");
+    expect(JSON.stringify(out)).not.toContain("Ada");
+  });
+
+  it("files into an existing shared space and Inbox list, never a private one", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    const inbox = await t.run(async (ctx) => {
+      await ctx.db.insert("spaces", {
+        name: "Secret",
+        parentType: "workspace",
+        parentId: ws,
+        position: 0,
+        private: true,
+        createdAt: 0,
+      });
+      const shared = await ctx.db.insert("spaces", {
+        name: "Team",
+        parentType: "workspace",
+        parentId: ws,
+        position: 1,
+        createdAt: 0,
+      });
+      return await ctx.db.insert("lists", {
+        name: "Inbox",
+        parentType: "space",
+        parentId: shared,
+        position: 3,
+        createdAt: 0,
+      });
+    });
+    await t.run(async (ctx) => {
+      const { seedDefaultStatuses } = await import("../convex/listStatuses");
+      await seedDefaultStatuses(ctx, inbox);
+    });
+    await deliver(actionItemEvent());
+    const made = await tasksIn(ws);
+    expect(made).toHaveLength(1);
+    expect(made[0].list._id).toBe(inbox);
+    const spaces = await t.run(async (ctx) => ctx.db.query("spaces").collect());
+    expect(spaces.map((s) => s.name).sort()).toEqual(["Secret", "Team"]);
+  });
+
+  it("one action item is one task, whether the bus redelivers or Podium republishes", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    const e = actionItemEvent();
+    expect((await deliver(e)).status).toBe(204);
+    expect((await deliver(e)).status).toBe(204);
+    // Same item, a new event id: the source urn catches it.
+    expect((await deliver(actionItemEvent())).status).toBe(204);
+    expect(await tasksIn(ws)).toHaveLength(1);
+    const lists = await t.run(async (ctx) => ctx.db.query("lists").collect());
+    expect(lists.filter((l) => l.name === "Inbox")).toHaveLength(1);
+  });
+
+  it("each org's item lands only in that org's workspace", async () => {
+    const ws = await seedWorkspace(ORG);
+    const other = await seedWorkspace(OTHER_ORG);
+    await seedSubscription(ORG);
+    await seedSubscription(OTHER_ORG, "whsec_other", "sub_other01");
+
+    await deliver(actionItemEvent({ orgid: OTHER_ORG }), { secret: "whsec_other" });
+    expect(await tasksIn(ws)).toHaveLength(0);
+    expect(await tasksIn(other)).toHaveLength(1);
+
+    // The same urn in this org is this org's own task, not a duplicate.
+    await deliver(actionItemEvent());
+    expect(await tasksIn(ws)).toHaveLength(1);
+    expect(await tasksIn(other)).toHaveLength(1);
+  });
+
+  it("refuses an unsigned or foreign-signed item and makes nothing", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    expect((await deliver(actionItemEvent(), { secret: "whsec_wrong" })).status).toBe(401);
+    expect((await deliver(actionItemEvent(), { header: null })).status).toBe(401);
+    expect(await tasksIn(ws)).toHaveLength(0);
+  });
+
+  it("acknowledges and ignores what is not an action item it can trust", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    const odd = [
+      actionItemEvent({ subject: "urn:admetos:podium:call:call_0001" }),
+      actionItemEvent({ subject: "urn:admetos:scalar:action_item:x" }),
+      actionItemEvent({ subject: "ai_0001" }),
+      actionItemEvent({ object: { is: "work", title: "  ", state: "open" } }),
+      actionItemEvent({ object: { is: "document", title: "Notes" } }),
+    ];
+    for (const e of odd) expect((await deliver(e)).status).toBe(204);
+    expect(await tasksIn(ws)).toHaveLength(0);
+  });
+
+  it("without a call link, links back to the action item itself", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    await deliver(actionItemEvent({ links: [] }));
+    const [{ task }] = await tasksIn(ws);
+    expect(task.description).toBe(
+      `From Podium: https://accounts.admetos.org/l/${ITEM_URN}`,
+    );
+    expect(task.sourceLinks).toEqual([
+      { rel: "from", urn: ITEM_URN, is: "work", title: "Send Acme the revised deck" },
+    ]);
   });
 });

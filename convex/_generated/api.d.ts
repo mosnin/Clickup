@@ -112,6 +112,7 @@ import type * as notificationPrefs from "../notificationPrefs.js";
 import type * as nav from "../nav.js";
 import type * as notifications from "../notifications.js";
 import type * as oauth from "../oauth.js";
+import type * as objects from "../objects.js";
 import type * as onboarding from "../onboarding.js";
 import type * as opsOverview from "../opsOverview.js";
 import type * as outcomeAssurance from "../outcomeAssurance.js";
@@ -269,6 +270,7 @@ declare const fullApi: ApiFromModules<{
   nav: typeof nav;
   notifications: typeof notifications;
   oauth: typeof oauth;
+  objects: typeof objects;
   onboarding: typeof onboarding;
   opsOverview: typeof opsOverview;
   outcomeAssurance: typeof outcomeAssurance;
