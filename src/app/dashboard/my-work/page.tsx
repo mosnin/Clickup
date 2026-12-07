@@ -18,6 +18,7 @@ import {
 } from "@/components/dashboard/priority";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { useToast } from "@/components/toast";
+import { formatDate } from "@/lib/dates";
 
 // "My Work": every open task assigned to me across my personal space and
 // every workspace I belong to, grouped by urgency — Overdue, Today, This week,
@@ -159,7 +160,7 @@ export default function MyWorkPage() {
 }
 
 function formatDue(ts: number): string {
-  return new Date(ts).toLocaleDateString(undefined, {
+  return formatDate(ts, {
     month: "short",
     day: "numeric",
   });

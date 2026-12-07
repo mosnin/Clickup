@@ -458,7 +458,10 @@ export function LinkAgent({ initialCode }: { initialCode: string }) {
         ))}
       </div>
       {error && (
-        <p className="mt-5 rounded-xl bg-pastel-red px-3 py-2 text-sm text-neutral-900">
+        <p
+          role="alert"
+          className="mt-5 rounded-xl bg-pastel-red px-3 py-2 text-sm text-neutral-900"
+        >
           {error}
         </p>
       )}

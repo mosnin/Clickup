@@ -8,7 +8,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Picker } from "@/components/ui/picker";
 import { cn } from "@/lib/utils";
-import { fromDateInputValue, toDateInputValue } from "@/lib/dates";
+import { fromDateInputValue, toDateInputValue, formatDate } from "@/lib/dates";
 import { useToast } from "@/components/toast";
 import { errorMessage } from "@/lib/errors";
 import {
@@ -535,7 +535,7 @@ function ConfirmStep({
   const startMs = fromDateInputValue(start) ?? Date.now();
   const endMs = startMs + template.lengthDays * ONE_DAY_MS;
   const fmt = (ts: number) =>
-    new Date(ts).toLocaleDateString(undefined, {
+    formatDate(ts, {
       month: "short",
       day: "numeric",
     });

@@ -55,6 +55,7 @@ import {
   StaggerItem,
 } from "@/components/motion";
 import { ActorGlyph } from "@/components/appearance/actor-glyph";
+import { formatDate } from "@/lib/dates";
 
 // Agents HQ ("Mission Control"): manage agent principals + API keys, watch
 // a live activity feed of everything agents and humans are doing, and
@@ -1079,7 +1080,7 @@ function KeysPanel({ agentId }: { agentId: Id<"agents"> }) {
                       : k.expired
                         ? "expired"
                         : k.expiresAt
-                          ? `expires ${new Date(k.expiresAt).toLocaleDateString()}`
+                          ? `expires ${formatDate(k.expiresAt)}`
                           : k.lastUsedAt
                             ? `last used ${timeAgo(k.lastUsedAt)}`
                             : "never used"}

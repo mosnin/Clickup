@@ -17,7 +17,7 @@ import {
 import Counter, { placesFor } from "@/components/counter";
 import { useToast } from "@/components/toast";
 import { cn } from "@/lib/utils";
-import { fromDateInputValue, toDateInputValue } from "@/lib/dates";
+import { fromDateInputValue, toDateInputValue, formatDate } from "@/lib/dates";
 import { timeAgo } from "@/lib/time";
 import { errorMessage } from "@/lib/errors";
 
@@ -552,7 +552,7 @@ function DetailsCard({
   tasks: Doc<"tasks">[];
   statuses: Doc<"listStatuses">[];
 }) {
-  const created = new Date(list.createdAt).toLocaleDateString(undefined, {
+  const created = formatDate(list.createdAt, {
     month: "short",
     day: "numeric",
     year: "numeric",

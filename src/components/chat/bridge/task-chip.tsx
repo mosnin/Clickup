@@ -27,6 +27,7 @@ import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { describeTask, workHref, type TaskCard } from "@/lib/buzz/bridge";
 import type { ResolvedRef } from "./bridge-data";
+import { formatDate } from "@/lib/dates";
 
 /**
  * A date, in the reader's own calendar.
@@ -37,7 +38,7 @@ import type { ResolvedRef } from "./bridge-data";
  * no due date.
  */
 function formatDateShort(ms: number): string {
-  return new Date(ms).toLocaleDateString(undefined, {
+  return formatDate(ms, {
     month: "short",
     day: "numeric",
   });

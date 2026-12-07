@@ -18,6 +18,7 @@ import { NotchCard } from "@/components/dashboard/notch-card";
 import { useToast } from "@/components/toast";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/time";
+import { formatDate } from "@/lib/dates";
 
 // All-projects directory: every list the current user can access, across
 // their personal space and every workspace they belong to, in one
@@ -154,7 +155,7 @@ function groupProjects(
 }
 
 function formatTargetDate(ts: number): string {
-  return new Date(ts).toLocaleDateString(undefined, {
+  return formatDate(ts, {
     month: "short",
     day: "numeric",
   });

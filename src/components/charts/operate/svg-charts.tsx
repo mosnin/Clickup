@@ -31,6 +31,7 @@ import {
 } from "@/lib/component-style";
 import { identityInk } from "@/lib/identity-color";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/dates";
 
 // The charts.
 //
@@ -277,7 +278,7 @@ function categoryLabel(point: { key: string; label: string }): string {
   if (point.label) return point.label;
   const n = Number(point.key);
   if (!Number.isFinite(n)) return point.key;
-  return new Date(n).toLocaleDateString(undefined, {
+  return formatDate(n, {
     month: "short",
     day: "numeric",
   });

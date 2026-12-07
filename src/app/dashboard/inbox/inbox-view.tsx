@@ -409,11 +409,17 @@ function YourTurnQueue({
                               exists precisely because trying again is what
                               got it here. */}
                           <Button size="sm" asChild>
-                            <Link href={row.href}>Look at it</Link>
+                            <Link
+                              href={row.href}
+                              aria-label={`Look at it: ${row.title}`}
+                            >
+                              Look at it
+                            </Link>
                           </Button>
                           <Button
                             size="sm"
                             variant="outline"
+                            aria-label={`Let it retry: ${row.title}`}
                             onClick={async () => {
                               try {
                                 await clearHold({
@@ -436,24 +442,32 @@ function YourTurnQueue({
                           <Button
                             size="sm"
                             variant="outline"
+                            aria-label={`Send back: ${row.title}`}
                             onClick={() => onDecide([row.id], "reject")}
                           >
                             Send back
                           </Button>
                           <Button
                             size="sm"
+                            aria-label={`Approve: ${row.title}`}
                             onClick={() => onDecide([row.id], "approve")}
                           >
                             Approve
                           </Button>
                         </>
                       ) : row.kind === "approval" ? (
-                        <Button size="sm" onClick={() => onApprove(row.id)}>
+                        <Button
+                          size="sm"
+                          aria-label={`Approve: ${row.title}`}
+                          onClick={() => onApprove(row.id)}
+                        >
                           Approve
                         </Button>
                       ) : (
                         <Button size="sm" variant="outline" asChild>
-                          <Link href={row.href}>Open</Link>
+                          <Link href={row.href} aria-label={`Open: ${row.title}`}>
+                            Open
+                          </Link>
                         </Button>
                       )}
                     </div>

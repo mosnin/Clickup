@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/toast";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 import { userSpacesFromTree } from "@/lib/user-spaces";
+import { formatDate } from "@/lib/dates";
 
 // Bring tasks in from a CSV (ClickUp exports or any generic CSV) into a
 // chosen list. Three steps: pick the destination list, upload + map CSV
@@ -553,7 +554,7 @@ export function ImportDialog({
                               <td className="px-3 py-2">{r.priority ?? "—"}</td>
                               <td className="px-3 py-2">
                                 {r.dueDate
-                                  ? new Date(r.dueDate).toLocaleDateString()
+                                  ? formatDate(r.dueDate)
                                   : "—"}
                               </td>
                               <td className="px-3 py-2">{r.statusName ?? "—"}</td>

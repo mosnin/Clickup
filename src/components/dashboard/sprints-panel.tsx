@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Picker } from "@/components/ui/picker";
 import { cn } from "@/lib/utils";
-import { fromDateInputValue, toDateInputValue } from "@/lib/dates";
+import { fromDateInputValue, toDateInputValue, formatDate } from "@/lib/dates";
 import { useToast } from "@/components/toast";
 import { ScrumBoard } from "@/components/dashboard/scrum-board";
 import { SprintPlanning } from "@/components/dashboard/sprint-planning";
@@ -210,12 +210,12 @@ function ActiveSprintHero({
             {sprint.name}
           </p>
           <span className="ml-auto text-xs text-muted-foreground">
-            {new Date(sprint.startDate).toLocaleDateString(undefined, {
+            {formatDate(sprint.startDate, {
               month: "short",
               day: "numeric",
             })}{" "}
             –{" "}
-            {new Date(sprint.endDate).toLocaleDateString(undefined, {
+            {formatDate(sprint.endDate, {
               month: "short",
               day: "numeric",
             })}
@@ -416,7 +416,7 @@ function SprintCard({
     );
   }
   const fmt = (ts: number) =>
-    new Date(ts).toLocaleDateString(undefined, {
+    formatDate(ts, {
       month: "short",
       day: "numeric",
     });

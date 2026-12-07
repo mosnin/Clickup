@@ -56,6 +56,7 @@ import {
   DEFAULT_VIEW_SETTINGS,
   type ViewSettings,
 } from "@/lib/view-settings";
+import { formatDate } from "@/lib/dates";
 
 // Swimlanes: group the same status columns into horizontal bands. "none" is
 // the original single-row board — its layout and DnD wiring stay byte-for-
@@ -997,7 +998,7 @@ function CardMeta({ task }: { task: Doc<"tasks"> }) {
       {task.dueDate && (
         <span className="inline-flex items-center gap-1">
           <CalendarDays className="h-3 w-3" aria-hidden />
-          {new Date(task.dueDate).toLocaleDateString(undefined, {
+          {formatDate(task.dueDate, {
             month: "short",
             day: "numeric",
           })}

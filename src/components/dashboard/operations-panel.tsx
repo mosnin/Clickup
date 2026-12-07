@@ -27,6 +27,7 @@ import {
 } from "@/components/motion";
 import Counter, { placesFor } from "@/components/counter";
 import { errorMessage } from "@/lib/errors";
+import { formatDate } from "@/lib/dates";
 
 // Operations tab on the workspace page: the "is the machine running?"
 // surface for a team operating an agent labor force. Three rhythms in one
@@ -76,7 +77,7 @@ function inTime(ts: number): string {
   if (hr < 24) return `in ${hr}h`;
   const days = Math.floor(hr / 24);
   if (days < 7) return `in ${days}d`;
-  return new Date(ts).toLocaleDateString(undefined, {
+  return formatDate(ts, {
     month: "short",
     day: "numeric",
   });

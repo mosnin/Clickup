@@ -30,7 +30,7 @@ import { Picker } from "@/components/ui/picker";
 import { InlineCreate } from "@/components/dashboard/inline-create";
 import { useToast } from "@/components/toast";
 import { cn } from "@/lib/utils";
-import { fromDateInputValue, toDateInputValue } from "@/lib/dates";
+import { fromDateInputValue, toDateInputValue, formatDate } from "@/lib/dates";
 import {
   AnimatedBar,
   AnimatePresence,
@@ -71,7 +71,7 @@ function fmtTarget(ts: number): string {
   const d = new Date(ts);
   const opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
   if (d.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
-  return d.toLocaleDateString(undefined, opts);
+  return formatDate(d, opts);
 }
 
 function fmtExecutionTime(ts: number): string {

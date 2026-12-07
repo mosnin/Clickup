@@ -66,6 +66,7 @@ import {
   replaceWidget,
   type WidgetRows,
 } from "@/lib/screen-layout";
+import { formatDate as formatCalendarDate } from "@/lib/dates";
 
 // Home: the Square dashboard-5 shell's page composition (Phase H), wired to
 // live Convex data. Two reactive queries drive every tile — homeOverview.get
@@ -222,7 +223,7 @@ function startOfToday(): number {
 }
 
 function formatDate(ts: number): string {
-  return new Date(ts).toLocaleDateString(undefined, {
+  return formatCalendarDate(ts, {
     month: "short",
     day: "numeric",
   });

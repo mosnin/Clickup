@@ -22,3 +22,17 @@ export function fromDateInputValue(value: string): number | undefined {
   if (!y || !m || !d) return undefined;
   return new Date(y, m - 1, d).getTime();
 }
+
+// The app's one locale for dates shown as text. Naming it (rather than
+// passing `undefined`) makes the server and the browser format a date the
+// same way, so a server-rendered date never flips on hydration, and every
+// surface reads in the same voice as the English copy around it.
+export const APP_LOCALE = "en-US";
+
+// A calendar date as text ("Mar 4", "Mar 4, 2025"), always in APP_LOCALE.
+export function formatDate(
+  ts: number | Date,
+  options?: Intl.DateTimeFormatOptions,
+): string {
+  return new Date(ts).toLocaleDateString(APP_LOCALE, options);
+}
