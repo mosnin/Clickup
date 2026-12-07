@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
 import { Folder, Plus, Settings, Star, X } from "lucide-react";
 import { api } from "@convex/_generated/api";
@@ -93,7 +93,7 @@ export function ListPage({
     entityId: id,
   });
   const toggleFavorite = useMutation(api.favorites.toggle);
-  const { user } = useUser();
+  const { user } = useIdentity();
   const { toast } = useToast();
   const searchParams = useSearchParams();
   // View customization (Customize view panel): display toggles, visible

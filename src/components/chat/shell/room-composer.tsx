@@ -20,7 +20,7 @@
 import { useCallback, useMemo } from "react";
 import { useQuery } from "convex/react";
 import { makeFunctionReference } from "convex/server";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import type { ChatChannelSummary, ChatScope } from "@/lib/buzz/channel-types";
 import type { ChatMessage } from "@/lib/buzz/message-types";
 import type { TimelineEvent } from "@/lib/buzz/timeline";
@@ -117,7 +117,7 @@ export function RoomComposer({
   /** Announce that somebody is writing. Throttled by the room's typing hook. */
   onTyping?: () => void;
 }) {
-  const { user } = useUser();
+  const { user } = useIdentity();
   const { toast } = useToast();
   const identity = useQuery(myPubkey, {});
   const members = useQuery(

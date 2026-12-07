@@ -75,6 +75,7 @@
     "d3-shape": "^3.2.0",
     "date-fns": "^4.1.0",
     "gsap": "^3.15.0",
+    "jose": "^6.3.0",
     "lucide-react": "^0.468.0",
     "markdown-it": "14.3.0",
     "mcp-handler": "^1.1.0",

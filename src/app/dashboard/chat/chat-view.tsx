@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { Hash, Plus, Radio } from "lucide-react";
 import { api } from "@convex/_generated/api";
@@ -38,7 +38,7 @@ const TRANSCRIPT_LIMIT = 200;
 export function ChatView() {
   const router = useRouter();
   const params = useSearchParams();
-  const { user } = useUser();
+  const { user } = useIdentity();
   const { toast } = useToast();
 
   const scopes = useQuery(api.chat.scopesForCurrentUser, {});
@@ -113,7 +113,7 @@ export function ChatView() {
           key={activeChannelId}
           channelId={activeChannelId}
           myName={
-            user?.fullName ?? user?.primaryEmailAddress?.emailAddress ?? "You"
+            user?.fullName ?? user?.email ?? "You"
           }
           myId={user?.id ?? ""}
         />

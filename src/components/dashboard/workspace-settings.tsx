@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import {
   Bot,
@@ -51,7 +51,7 @@ export function WorkspaceSettings({
 }: {
   workspaceId: Id<"workspaces">;
 }) {
-  const { user } = useUser();
+  const { user } = useIdentity();
   const members = useQuery(api.workspaces.listMembers, { workspaceId });
   const myRole = members?.find((member) => member.clerkId === user?.id)?.role;
   const canManageIntegrations = myRole === "owner" || myRole === "admin";
@@ -376,7 +376,7 @@ function TableCard({ children }: { children: React.ReactNode }) {
 // pending-invite query throws for plain members (requireManageAccess), so we
 // only subscribe to it when the current user manages the workspace.
 function MembersSection({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
-  const { user } = useUser();
+  const { user } = useIdentity();
   const router = useRouter();
   const members = useQuery(api.workspaces.listMembers, { workspaceId });
   const updateMemberRole = useMutation(api.workspaces.updateMemberRole);

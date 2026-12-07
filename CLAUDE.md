@@ -12,9 +12,9 @@ Guidance for Claude Code (and other AI assistants) working in this repository.
 | ------------ | ----------------------------------------------------------- |
 | Framework    | Next.js 15 (App Router, `src/` dir, TypeScript)             |
 | Styling      | Tailwind v4 (CSS-based config in `src/app/globals.css`)     |
-| Auth         | Clerk (`@clerk/nextjs`) — middleware-protected routes       |
+| Auth         | Clerk (`@clerk/nextjs`) by default, or Admetos OIDC when `NEXT_PUBLIC_AUTH_PROVIDER=admetos` — middleware-protected routes |
 | Backend      | Convex (`convex/` dir) — schema, queries, mutations, HTTP   |
-| Auth bridge  | `convex/react-clerk` (`ConvexProviderWithClerk`)            |
+| Auth bridge  | `ConvexProviderWithClerk`, or `ConvexProviderWithAuth` + `useAdmetosAuth` (Admetos) |
 | Email        | Resend (`src/lib/resend.ts`) — no flows wired yet           |
 | Hosting      | Vercel (Next.js) + Convex's managed deployment              |
 | PWA          | `manifest.webmanifest` + Serwist-generated service worker   |
@@ -431,6 +431,10 @@ that has been designed for a page, and it will have to be rebuilt.
 - **Responsive.** Mobile-first; use `md:`/`lg:` for desktop. Test at 360px, 768px, and 1280px before merging UI changes. Sidebar uses a drawer pattern below `md`.
 - **Apostrophes in JSX.** Escape as `&apos;` — `react/no-unescaped-entities` is enforced by `next lint`.
 - **Convex imports.** From the Next.js tree, use `convex/react` and `convex/react-clerk` (runtime). Typed `api`/`Doc`/`Id` come from `convex/_generated/`, imported via the `@convex/*` path alias (e.g. `import { api } from "@convex/_generated/api"`). The `_generated/` files are checked in as hand-rolled stubs so a fresh checkout typechecks; `npx convex dev` and `npx convex deploy` overwrite them with the real generated content.
+
+## Identity (Clerk or Admetos)
+
+`NEXT_PUBLIC_AUTH_PROVIDER` picks the hosted login at build time: `clerk` (default) or `admetos` (Sign in with Admetos, a standard OIDC issuer; code + PKCE S256). Everything downstream of identity is one path: Convex trusts both issuers in `convex/auth.config.ts`, functions keep using `ctx.auth.getUserIdentity()` and `_authz.ts`, and the subject is stored in the `clerkId` columns whichever issuer minted it. **Components never import Clerk**: client code asks `useIdentity()` / renders `<AccountButton />` from `src/lib/identity.tsx`; server code asks `src/lib/identity-server.ts`. Admetos specifics: the relying party is `src/lib/admetos/` + `src/app/api/auth/admetos/{login,callback,logout,backchannel-logout,token}`; the session is an encrypted httpOnly cookie (no session table) and the token route hands Convex a fresh ID token; back-channel logout deny-lists the `sid` in `admetosRevokedSessions`; an ID token's `org` claim is mirrored as a workspace (`workspaces.admetosOrgId`) with the same role, in `users.ensureCurrent` (`convex/_admetos.ts`). The ecosystem manifest is `public/.well-known/admetos-app.json`. See `tests/admetos-*.test.ts`.
 
 ## Environment variables
 

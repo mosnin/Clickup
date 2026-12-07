@@ -1,0 +1,42 @@
+{
+  "manifestVersion": 1,
+  "id": "operate",
+  "name": "Operate",
+  "description": "Tasks, docs, goals and chat for teams of people and AI agents.",
+  "homepage": "https://operate.to",
+  "publisher": {
+    "name": "Admetos",
+    "url": "https://admetos.com",
+    "firstParty": true
+  },
+  "auth": {
+    "redirectUris": ["https://operate.to/api/auth/admetos/callback"],
+    "postLogoutRedirectUris": ["https://operate.to/"],
+    "backchannelLogoutUri": "https://operate.to/api/auth/admetos/backchannel-logout",
+    "scopes": [
+      "openid",
+      "profile",
+      "email",
+      "offline_access",
+      "org:read",
+      "events:publish",
+      "events:subscribe"
+    ]
+  },
+  "events": {
+    "publishes": [
+      { "type": "com.admetos.operate.task.created", "description": "A task was created." },
+      { "type": "com.admetos.operate.task.assigned", "description": "A task was assigned to a person or agent." },
+      { "type": "com.admetos.operate.task.status_changed", "description": "A task moved to another status." },
+      { "type": "com.admetos.operate.task.completed", "description": "A task was completed." },
+      { "type": "com.admetos.operate.task.deleted", "description": "A task was deleted." },
+      { "type": "com.admetos.operate.comment.created", "description": "A comment was posted." },
+      { "type": "com.admetos.operate.sprint.created", "description": "A sprint was planned." },
+      { "type": "com.admetos.operate.sprint.started", "description": "A sprint started." },
+      { "type": "com.admetos.operate.sprint.completed", "description": "A sprint was completed." }
+    ],
+    "subscribes": []
+  },
+  "mcp": { "url": "https://operate.to/api/mcp" },
+  "categories": ["productivity"]
+}

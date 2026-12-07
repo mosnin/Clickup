@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useMutation } from "convex/react";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/dashboard/panel";
@@ -67,7 +67,7 @@ export function useBuilderScope(): {
   scopeId: string;
 } | null {
   const space = useActiveSpace();
-  const { user } = useUser();
+  const { user } = useIdentity();
   if (space) return { scopeType: space.scopeType, scopeId: space.scopeId };
   if (user?.id) return { scopeType: "user", scopeId: user.id };
   return null;

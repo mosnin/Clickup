@@ -13,7 +13,7 @@
 // count.
 
 import Link from "next/link";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import { FileText, Hash, Lock } from "lucide-react";
 import { timeAgo } from "@/lib/time";
 import { Stagger, StaggerItem } from "@/components/motion";
@@ -28,7 +28,7 @@ import { title, unreadMark } from "./sections";
 export function ChatHomeScreen() {
   const { channels, error } = useChannels();
   const { scope, scopeName } = useChatShell();
-  const { user } = useUser();
+  const { user } = useIdentity();
 
   const waiting = (channels ?? [])
     .filter((c) => c.joined && c.archivedAt === undefined)

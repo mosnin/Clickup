@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatedBadge } from "@/components/beui/animated-badge";
 import { useEffect, useMemo, useState } from "react";
-import { UserButton } from "@clerk/nextjs";
+import { AccountButton } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
 import {
   Bot,
@@ -1398,7 +1398,7 @@ function SidebarFooterBody() {
         <ThemeToggle collapsed={collapsed} />
       </div>
       <div className="flex items-center gap-2 rounded-full px-1 py-0.5 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-1 group-data-[collapsible=icon]:px-0">
-        <UserButton afterSignOutUrl="/" />
+        <AccountButton />
         <span className="flex-1 truncate text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
           Account
         </span>

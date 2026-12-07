@@ -2,8 +2,10 @@
 
 import { ReactNode } from "react";
 import { ClerkProvider, useAuth } from "@clerk/nextjs";
-import { ConvexReactClient } from "convex/react";
+import { ConvexProviderWithAuth, ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
+import { AUTH_PROVIDER } from "@/lib/auth-provider";
+import { AdmetosSessionProvider, useAdmetosAuth } from "@/lib/identity";
 
 const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
 
@@ -11,7 +13,7 @@ const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
 // site still renders before backend creds are wired in.
 const convex = convexUrl ? new ConvexReactClient(convexUrl) : null;
 
-export function Providers({ children }: { children: ReactNode }) {
+function ClerkProviders({ children }: { children: ReactNode }) {
   return (
     <ClerkProvider>
       {convex ? (
@@ -24,3 +26,22 @@ export function Providers({ children }: { children: ReactNode }) {
     </ClerkProvider>
   );
 }
+
+// Admetos: the session is an httpOnly cookie; Convex gets the ID token from
+// the token route and validates it against the issuer's JWKS itself.
+function AdmetosProviders({ children }: { children: ReactNode }) {
+  return (
+    <AdmetosSessionProvider>
+      {convex ? (
+        <ConvexProviderWithAuth client={convex} useAuth={useAdmetosAuth}>
+          {children}
+        </ConvexProviderWithAuth>
+      ) : (
+        children
+      )}
+    </AdmetosSessionProvider>
+  );
+}
+
+export const Providers =
+  AUTH_PROVIDER === "admetos" ? AdmetosProviders : ClerkProviders;

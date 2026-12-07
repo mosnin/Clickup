@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useToast } from "@/components/toast";
 import { errorMessage } from "@/lib/errors";
@@ -122,7 +122,7 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
   //
   // The committed theme needs nothing here: it is a Convex row and already
   // arrives live. This is the in-flight value, which no query can carry.
-  const { user } = useUser();
+  const { user } = useIdentity();
   // Spectators are told who is dragging, so a room changing under them reads as
   // a person doing something rather than as a glitch.
   const viewerName = user?.firstName || user?.fullName || "Someone";

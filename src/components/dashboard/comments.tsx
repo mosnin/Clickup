@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
 import { CheckCircle2, X } from "lucide-react";
 import { api } from "@convex/_generated/api";
@@ -147,7 +147,7 @@ function MessageItem({
   const remove = useMutation(api.messages.remove);
   const resolve = useMutation(api.messages.resolve);
   const { toast } = useToast();
-  const { user } = useUser();
+  const { user } = useIdentity();
 
   const author = memberByClerkId.get(message.authorClerkId);
   const assignee = message.assigneeClerkId
@@ -323,7 +323,7 @@ function ReplyItem({
   const [deleting, setDeleting] = useState(false);
   const remove = useMutation(api.messages.remove);
   const { toast } = useToast();
-  const { user } = useUser();
+  const { user } = useIdentity();
   const author = memberByClerkId.get(reply.authorClerkId);
   const isOwn = reply.authorClerkId === user?.id;
 

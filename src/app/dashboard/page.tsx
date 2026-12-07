@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import useMeasure from "react-use-measure";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
 import {
   ArrowRight,
@@ -246,7 +246,7 @@ export default function DashboardHome() {
   const agents = useQuery(api.agents.listForCurrentUser, {});
   const settings = useQuery(api.userSettings.current, {});
   const setHomeWidgets = useMutation(api.userSettings.setHomeWidgets);
-  const { user } = useUser();
+  const { user } = useIdentity();
   const { toast } = useToast();
 
   // Home stands in no space, so a panel here belongs to the reader themselves.

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import {
   Bot,
   LayoutTemplate,
@@ -80,7 +80,7 @@ export function CommandPalette() {
   const chat = useChatPaletteHits(query, open && createTitle === null);
   const createTask = useMutation(api.tasks.create);
   const createPage = useMutation(api.pages.create);
-  const { user } = useUser();
+  const { user } = useIdentity();
   const currentUserId = user?.id ?? null;
   const createWhiteboard = useMutation(api.whiteboards.create);
   const createList = useMutation(api.lists.create);

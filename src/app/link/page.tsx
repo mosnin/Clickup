@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { auth } from "@clerk/nextjs/server";
+import { getServerUserId } from "@/lib/identity-server";
 import { RequireBackend } from "@/components/require-backend";
 import { EnsureUser } from "@/components/dashboard/ensure-user";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ export default async function LinkPage({
 }) {
   const params = await searchParams;
   const code = typeof params.code === "string" ? params.code : "";
-  const { userId } = await auth();
+  const userId = await getServerUserId();
   if (!userId) {
     // Offer BOTH doors rather than picking one on their behalf.
     //

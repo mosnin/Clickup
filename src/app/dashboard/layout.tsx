@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
+import { getServerUserId } from "@/lib/identity-server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
@@ -24,7 +24,7 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { userId } = await auth();
+  const userId = await getServerUserId();
   if (!userId) redirect("/sign-in");
 
   // Read the vendored sidebar's own persistence cookie so the collapsed/

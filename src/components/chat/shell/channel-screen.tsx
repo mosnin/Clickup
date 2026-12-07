@@ -21,7 +21,7 @@
 // layout at all. Opening a thread closes details and vice versa.
 
 import { useCallback, useReducer, useState } from "react";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import {
   Bot,
   Check,
@@ -127,7 +127,7 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
   const { channels, error } = useChannels();
   const channel = useChannel(channelId);
   const { scope, scopeName, selfPubkey } = useChatShell();
-  const { user } = useUser();
+  const { user } = useIdentity();
   const selfName = user?.fullName ?? user?.username ?? "You";
   const [aux, setAux] = useState<Aux>({ kind: "none" });
   const [forumView, setForumView] = useState<ForumView>("posts");

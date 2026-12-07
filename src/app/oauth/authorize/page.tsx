@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { auth } from "@clerk/nextjs/server";
+import { getServerUserId } from "@/lib/identity-server";
 import { redirect } from "next/navigation";
 import { RequireBackend } from "@/components/require-backend";
 import { validateMcpResource } from "@/lib/oauth-resource";
@@ -20,7 +20,7 @@ export default async function OAuthAuthorizePage({
   for (const [key, value] of Object.entries(params)) {
     if (typeof value === "string") current.set(key, value);
   }
-  const { userId } = await auth();
+  const userId = await getServerUserId();
   if (!userId) {
     redirect(`/sign-in?redirect_url=${encodeURIComponent(`/oauth/authorize?${current}`)}`);
   }

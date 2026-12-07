@@ -2,6 +2,12 @@ import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { hasNamedPersonalSpace } from "./_userSpaces";
+import {
+  isAdmetosIdentity,
+  orgClaim,
+  secretsMatch,
+  syncAdmetosOrg,
+} from "./_admetos";
 
 // Convex indexes are not unique constraints. The Clerk webhook and
 // users.ensureCurrent can both insert a users row (and a Personal space)
@@ -89,6 +95,9 @@ export const ensureCurrent = mutation({
     if (!identity) throw new ConvexError("Not authenticated");
 
     const existing = await userByClerkId(ctx, identity.subject);
+    // Admetos has no user webhook: its signed ID token is the profile, so
+    // this mutation plays the webhook's part and keeps the row current.
+    const admetos = isAdmetosIdentity(identity);
 
     if (!existing) {
       await ctx.db.insert("users", {
@@ -96,10 +105,18 @@ export const ensureCurrent = mutation({
         email: (identity.email ?? "").toLowerCase(),
         // The self-healing path cannot independently prove the email. The
         // signed Clerk webhook upgrades this once the primary address is
-        // verified, so UserInfo never asserts a fact we did not receive.
-        emailVerified: false,
+        // verified, so UserInfo never asserts a fact we did not receive. An
+        // Admetos ID token's email_verified IS a signed assertion.
+        emailVerified: admetos && identity.emailVerified === true,
         name: identity.name,
         imageUrl: identity.pictureUrl,
+      });
+    } else if (admetos) {
+      await ctx.db.patch(existing._id, {
+        ...(identity.email ? { email: identity.email.toLowerCase() } : {}),
+        emailVerified: identity.emailVerified === true,
+        name: identity.name ?? existing.name,
+        imageUrl: identity.pictureUrl ?? existing.imageUrl,
       });
     }
 
@@ -113,6 +130,49 @@ export const ensureCurrent = mutation({
         createdAt: Date.now(),
       });
     }
+
+    if (admetos) {
+      const org = orgClaim(identity);
+      if (org) await syncAdmetosOrg(ctx, identity.subject, org);
+    }
+  },
+});
+
+// OIDC back-channel logout. The Next route verifies the issuer's signed
+// logout token, then records the sid here; the token route refuses to hand
+// out ID tokens for a revoked sid. The shared secret is what stops anyone
+// else from signing people out by sid.
+export const revokeAdmetosSession = mutation({
+  args: { secret: v.string(), sid: v.string(), sub: v.optional(v.string()) },
+  handler: async (ctx, { secret, sid, sub }) => {
+    const expected = process.env.ADMETOS_BACKCHANNEL_SECRET;
+    if (!expected || !secretsMatch(secret, expected)) {
+      throw new ConvexError("Not authorized");
+    }
+    const existing = await ctx.db
+      .query("admetosRevokedSessions")
+      .withIndex("by_sid", (q) => q.eq("sid", sid))
+      .first();
+    if (!existing) {
+      await ctx.db.insert("admetosRevokedSessions", {
+        sid,
+        sub,
+        revokedAt: Date.now(),
+      });
+    }
+  },
+});
+
+// A sid is an opaque random handle, so answering "is this one revoked"
+// reveals nothing about anybody.
+export const isAdmetosSessionRevoked = query({
+  args: { sid: v.string() },
+  handler: async (ctx, { sid }) => {
+    const row = await ctx.db
+      .query("admetosRevokedSessions")
+      .withIndex("by_sid", (q) => q.eq("sid", sid))
+      .first();
+    return row !== null;
   },
 });
 

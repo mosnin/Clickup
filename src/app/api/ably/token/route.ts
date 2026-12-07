@@ -1,4 +1,7 @@
-import { auth } from "@clerk/nextjs/server";
+import {
+  getServerConvexToken,
+  getServerUserId,
+} from "@/lib/identity-server";
 import { ConvexHttpClient } from "convex/browser";
 import * as Ably from "ably";
 import { api } from "@convex/_generated/api";
@@ -26,7 +29,7 @@ export async function GET() {
     return Response.json({ error: "realtime_disabled" }, { status: 503 });
   }
 
-  const { userId, getToken } = await auth();
+  const userId = await getServerUserId();
   if (!userId) return Response.json({ error: "unauthenticated" }, { status: 401 });
 
   const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
@@ -36,7 +39,7 @@ export async function GET() {
 
   // Ask Convex as this user — never with an admin key. If their token is stale
   // or their memberships changed, the answer changes with it.
-  const token = await getToken({ template: "convex" });
+  const token = await getServerConvexToken();
   if (!token) return Response.json({ error: "unauthenticated" }, { status: 401 });
   const convex = new ConvexHttpClient(convexUrl);
   convex.setAuth(token);

@@ -45,6 +45,15 @@ export default defineSchema({
     .index("by_clerk_id", ["clerkId"])
     .index("by_email", ["email"]),
 
+  // OIDC back-channel logout deny-list. Admetos sessions are encrypted
+  // cookies with no server row to delete, so ending one means remembering its
+  // `sid` until the cookie could no longer be alive (30 days).
+  admetosRevokedSessions: defineTable({
+    sid: v.string(),
+    sub: v.optional(v.string()),
+    revokedAt: v.number(),
+  }).index("by_sid", ["sid"]),
+
   workspaces: defineTable({
     name: v.string(),
     slug: v.string(),
@@ -70,9 +79,14 @@ export default defineSchema({
     // Platform-admin control: a suspended workspace's members lose access.
     suspendedAt: v.optional(v.number()),
     suspendedReason: v.optional(v.string()),
+    // Set when the workspace mirrors an Admetos organization (the `org` claim
+    // on an Admetos ID token). Membership follows the token; see
+    // users.ensureCurrent.
+    admetosOrgId: v.optional(v.string()),
   })
     .index("by_owner", ["ownerClerkId"])
-    .index("by_slug", ["slug"]),
+    .index("by_slug", ["slug"])
+    .index("by_admetos_org", ["admetosOrgId"]),
 
   memberships: defineTable({
     workspaceId: v.id("workspaces"),

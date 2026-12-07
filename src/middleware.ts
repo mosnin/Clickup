@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { AUTH_PROVIDER } from "@/lib/auth-provider";
+import { SESSION_COOKIE, openSession } from "@/lib/admetos/session";
 
 const isProtectedRoute = createRouteMatcher([
   "/dashboard(.*)",
@@ -28,8 +30,27 @@ const clerk = clerkMiddleware(async (auth, req) => {
   }
 });
 
+// Admetos: the session is an encrypted cookie, so protecting a route is
+// opening it. Clerk's middleware never runs in this mode — it would demand
+// Clerk keys a deployment on Admetos does not have.
+async function admetos(req: NextRequest) {
+  if (!isProtectedRoute(req)) return NextResponse.next();
+  const session = await openSession(
+    req.cookies.get(SESSION_COOKIE)?.value,
+    process.env.ADMETOS_SESSION_SECRET,
+  );
+  if (session) return NextResponse.next();
+  const signIn = new URL("/sign-in", req.nextUrl.origin);
+  signIn.searchParams.set(
+    "redirect_url",
+    `${req.nextUrl.pathname}${req.nextUrl.search}`,
+  );
+  return NextResponse.redirect(signIn);
+}
+
 export default function middleware(req: NextRequest, event: never) {
   if (isSelfAuthenticated(req)) return NextResponse.next();
+  if (AUTH_PROVIDER === "admetos") return admetos(req);
   return clerk(req, event);
 }
 

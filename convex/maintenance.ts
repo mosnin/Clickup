@@ -535,6 +535,7 @@ const DEVICE_REQUEST_RETENTION_MS = 24 * 60 * 60 * 1000;
 // Comfortably longer than the longest rate-limit window, so pruning can
 // never hand somebody a fresh budget early.
 const RATE_LIMIT_RETENTION_MS = 24 * 60 * 60 * 1000;
+const ADMETOS_REVOCATION_RETENTION_MS = 31 * 24 * 60 * 60 * 1000;
 const PRUNE_BATCH = 500;
 
 // Daily pruning. Tables are append-only, so oldest-by-_creationTime and
@@ -583,6 +584,18 @@ export const prune = internalMutation({
       )
       .take(PRUNE_BATCH);
     for (const row of coldLimits) await ctx.db.delete(row._id);
+
+    // Back-channel logout deny-list. A revoked sid only matters while a
+    // session cookie carrying it could still be alive (30 days).
+    const oldRevocations = await ctx.db
+      .query("admetosRevokedSessions")
+      .order("asc")
+      .take(PRUNE_BATCH);
+    for (const row of oldRevocations) {
+      if (row.revokedAt < now - ADMETOS_REVOCATION_RETENTION_MS) {
+        await ctx.db.delete(row._id);
+      }
+    }
 
     const cutoffDay = new Date(now - USAGE_RETENTION_DAYS * 86_400_000)
       .toISOString()

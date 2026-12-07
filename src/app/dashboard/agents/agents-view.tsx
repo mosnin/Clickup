@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import { useAction, useMutation, useQuery } from "convex/react";
 import {
   Activity,
@@ -523,7 +523,7 @@ function TemplateGallery({
   workspaces: { id: string; name: string }[];
   onDone: () => void;
 }) {
-  const { user } = useUser();
+  const { user } = useIdentity();
   const templates = useQuery(api.agentTemplates.listTemplates, {});
   const createFromTemplate = useMutation(api.agentTemplates.createFromTemplate);
   const { toast } = useToast();
@@ -658,7 +658,7 @@ function CreateAgentForm({
 }) {
   const create = useMutation(api.agents.create);
   const mintKey = useAction(api.agentKeys.createKey);
-  const { user } = useUser();
+  const { user } = useIdentity();
   const { toast } = useToast();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -1262,7 +1262,7 @@ function WebhookDeliveryState({
 }
 
 function WebhooksTab() {
-  const { user } = useUser();
+  const { user } = useIdentity();
   const subs = useQuery(api.webhooks.listForCurrentUser, {});
   const create = useMutation(api.webhooks.create);
   const update = useMutation(api.webhooks.update);
@@ -1491,7 +1491,7 @@ function WebhooksTab() {
 // ── Skills tab ─────────────────────────────────────────────────────────
 
 function SkillsTab() {
-  const { user } = useUser();
+  const { user } = useIdentity();
   const agents = useQuery(api.agents.listForCurrentUser, {});
   const [scope, setScope] = useState("personal");
   const scopeArgs = useMemo(

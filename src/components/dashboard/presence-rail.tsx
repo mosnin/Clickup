@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
 import { AnimatePresence, motion } from "motion/react";
 import { api } from "@convex/_generated/api";
@@ -42,7 +42,7 @@ export function usePresence(
 ): void {
   const heartbeat = useMutation(api.presence.heartbeat);
   const leave = useMutation(api.presence.leave);
-  const { user } = useUser();
+  const { user } = useIdentity();
   const name = user?.firstName || user?.fullName || "Someone";
   // Held in a ref so a change of `editing` doesn't restart the interval — it
   // should take effect on the next beat, not reset the clock.

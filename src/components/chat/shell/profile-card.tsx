@@ -8,11 +8,12 @@
 // is simply the community, which is the half of the pair that actually tells
 // you something a room can be wrong about.
 //
-// The avatar is Clerk's own `UserButton`, not a picture of one. It is the
-// account menu — manage account, sign out — and reproducing that surface here
-// would mean a second, worse copy of something that already works.
+// The avatar is the login provider's own account menu (AccountButton), not a
+// picture of one. It is the account menu — manage account, sign out — and
+// reproducing that surface here would mean a second, worse copy of something
+// that already works.
 
-import { UserButton } from "@clerk/nextjs";
+import { AccountButton } from "@/lib/identity";
 import { useCustomize } from "@/components/appearance/customize-provider";
 import { MorphGlyph } from "@/components/morph-glyph";
 import { GLYPH } from "@/lib/glyphs";
@@ -73,7 +74,7 @@ export function ChatProfileCard() {
     // community twice on one screen is what makes a layout feel unconsidered,
     // and the second copy was the one carrying no new information.
     <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-1 py-1">
-      <UserButton afterSignOutUrl="/" />
+      <AccountButton />
       <span className="chat-quiet min-w-0 flex-1 truncate text-xs">Account</span>
     </div>
   );
