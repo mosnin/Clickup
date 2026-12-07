@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { gsap } from "gsap";
+import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/lib/use-client-value";
 
 // TextType (React Bits) ported to TypeScript. Types text character by
@@ -192,7 +193,7 @@ export default function TextType({
   if (reducedMotion) {
     return createElement(
       Component,
-      { className: `text-type ${className}`, ...props },
+      { className: cn("text-type", className), ...props },
       <span className="text-type__content">{textArray[0]}</span>,
     );
   }
@@ -202,16 +203,18 @@ export default function TextType({
     (currentCharIndex < textArray[currentTextIndex].length || isDeleting);
 
   return (
-    <Component ref={containerRef} className={`text-type ${className}`} {...props}>
+    <Component ref={containerRef} className={cn("text-type", className)} {...props}>
       <span className="text-type__content" style={{ color: currentColor }}>
         {displayedText}
       </span>
       {showCursor && (
         <span
           ref={cursorRef}
-          className={`text-type__cursor ${cursorClassName} ${
-            shouldHideCursor ? "text-type__cursor--hidden" : ""
-          }`}
+          className={cn(
+            "text-type__cursor",
+            cursorClassName,
+            shouldHideCursor && "text-type__cursor--hidden",
+          )}
         >
           {cursorCharacter}
         </span>
