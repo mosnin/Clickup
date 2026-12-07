@@ -1,20 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { convexTest } from "convex-test";
+import { convexTest, type TestConvex } from "convex-test";
 import schema from "../convex/schema";
+import type { FunctionReference } from "convex/server";
 import { sha256Hex } from "../convex/_agentAuth";
 
 // The person tools over real MCP: the handler a person's AI client reaches
 // through the Admetos gateway, with its Convex client answered by convex-test.
 
 const modules = import.meta.glob("../convex/**/*.*s");
-let t: ReturnType<typeof convexTest>;
+let t: TestConvex<typeof schema>;
 
 vi.mock("convex/browser", () => ({
   ConvexHttpClient: class {
-    query(ref: never, args: never) {
+    // The handler passes real function references and their own arguments;
+    // this stand-in forwards them untouched.
+    query(ref: FunctionReference<"query">, args: Record<string, unknown>) {
       return t.query(ref, args);
     }
-    mutation(ref: never, args: never) {
+    mutation(ref: FunctionReference<"mutation">, args: Record<string, unknown>) {
       return t.mutation(ref, args);
     }
   },

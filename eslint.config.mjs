@@ -1,14 +1,26 @@
-import { dirname } from "path";
-import { fileURLToPath } from "url";
-import { FlatCompat } from "@eslint/eslintrc";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTypescript from "eslint-config-next/typescript";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-const compat = new FlatCompat({ baseDirectory: __dirname });
-
+// Next 16 removed `next lint`; `npm run lint` runs the ESLint CLI over src/,
+// the directory `next lint` used to cover, with Next's flat configs.
 const config = [
-  ...compat.extends("next/core-web-vitals", "next/typescript"),
+  ...nextVitals,
+  ...nextTypescript,
+  {
+    // eslint-config-next 16 brings react-hooks 7, whose React Compiler rules
+    // flag 269 existing sites. The app does not run the compiler, and these
+    // rules were not part of the bar under Next 15; adopting them is its own
+    // change, made file by file with the behaviour checked, not a side effect
+    // of a security upgrade.
+    rules: {
+      "react-hooks/refs": "off",
+      "react-hooks/set-state-in-effect": "off",
+      "react-hooks/purity": "off",
+      "react-hooks/static-components": "off",
+      "react-hooks/preserve-manual-memoization": "off",
+      "react-hooks/immutability": "off",
+    },
+  },
   {
     // Vendored chart primitives, pulled in from the @bklit shadcn registry.
     // They are upstream source we re-sync rather than code we author, so

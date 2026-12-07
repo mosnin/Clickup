@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 import { exportJWK, generateKeyPair, SignJWT, type CryptoKey } from "jose";
-import { convexTest } from "convex-test";
+import { convexTest, type TestConvex } from "convex-test";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
@@ -40,7 +40,7 @@ afterAll(() => {
 });
 
 const modules = import.meta.glob("../convex/**/*.*s");
-let t: ReturnType<typeof convexTest>;
+let t: TestConvex<typeof schema>;
 
 vi.mock("@/lib/admetos/agent-registry", () => ({
   registerAgentToken: async (args: Record<string, unknown>) => {
