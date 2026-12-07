@@ -290,16 +290,30 @@ function transient(status: number): boolean {
   return status === 429 || status >= 500;
 }
 
-type TokenResult =
+export type TokenResult =
   | { ok: true; token: string }
   | { ok: false; outcome: PublishOutcome };
 
-async function machineToken(
+/** Cache key for one org's bus token with one scope. */
+export function busTokenKey(
+  cfg: AdmetosBusConfig,
+  orgId: string,
+  scope: string,
+): string {
+  return `${cfg.issuer}|${cfg.clientId}|${orgId}|${scope}`;
+}
+
+/**
+ * A machine token for the bus in one org, with one scope: `events:publish`
+ * to publish, `events:subscribe` to manage webhook subscriptions.
+ */
+export async function machineToken(
   cfg: AdmetosBusConfig,
   orgId: string,
   deps: PublishDeps,
+  scope: "events:publish" | "events:subscribe" = "events:publish",
 ): Promise<TokenResult> {
-  const key = `${cfg.issuer}|${cfg.clientId}|${orgId}`;
+  const key = busTokenKey(cfg, orgId, scope);
   const now = deps.now();
   if (deps.cache.isRefused(key, now)) {
     return {
@@ -314,7 +328,7 @@ async function machineToken(
     grant_type: "client_credentials",
     org: orgId,
     resource: EVENTS_AUDIENCE,
-    scope: "events:publish",
+    scope,
   });
   let res: Response;
   try {
@@ -390,7 +404,7 @@ export async function publishToBus(
   if (res.ok) return { kind: "published" };
   if (res.status === 401) {
     // Expired or revoked under us: mint a fresh one next attempt.
-    deps.cache.evict(`${cfg.issuer}|${cfg.clientId}|${envelope.orgid}`);
+    deps.cache.evict(busTokenKey(cfg, envelope.orgid, "events:publish"));
     return { kind: "retry", reason: "bus HTTP 401" };
   }
   if (transient(res.status)) {

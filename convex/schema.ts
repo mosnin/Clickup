@@ -2004,6 +2004,33 @@ export default defineSchema({
     .index("by_expires", ["expiresAt"])
     .index("by_agent", ["agentId"]),
 
+  // Admetos event bus webhook subscriptions Operate holds, one per (org,
+  // consumed type) (convex/admetosSubscriptions.ts). The signing secret the
+  // bus returns once is stored sealed (AES-256-GCM under
+  // ADMETOS_WEBHOOK_SECRET_KEY, bound to org and subscription id), and only
+  // the inbound route opens it.
+  admetosSubscriptions: defineTable({
+    orgId: v.string(),
+    subscriptionId: v.string(),
+    filter: v.string(),
+    endpoint: v.string(),
+    sealedSecret: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_org_filter", ["orgId", "filter"]),
+
+  // Bus events Operate has applied, keyed by (org, event id): the bus
+  // delivers at least once and consumers dedupe on id. Pruned after 30 days.
+  admetosInboundEvents: defineTable({
+    orgId: v.string(),
+    eventId: v.string(),
+    type: v.string(),
+    receivedAt: v.number(),
+  })
+    .index("by_org_event", ["orgId", "eventId"])
+    .index("by_received", ["receivedAt"]),
+
   // Govern agents a workspace removed. Without a row here, the next Admetos
   // agent token for that Govern id would provision the agent again
   // (convex/admetosAgents.ts), so deleting it would last five minutes.

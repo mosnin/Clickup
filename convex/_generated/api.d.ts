@@ -26,6 +26,8 @@ import type * as _webhookNetwork from "../_webhookNetwork.js";
 import type * as _x402 from "../_x402.js";
 import type * as admetosAgents from "../admetosAgents.js";
 import type * as admetosBus from "../admetosBus.js";
+import type * as admetosInbound from "../admetosInbound.js";
+import type * as admetosSubscriptions from "../admetosSubscriptions.js";
 import type * as admin from "../admin.js";
 import type * as agentAi from "../agentAi.js";
 import type * as agentApi from "../agentApi.js";
@@ -181,6 +183,8 @@ declare const fullApi: ApiFromModules<{
   _x402: typeof _x402;
   admetosAgents: typeof admetosAgents;
   admetosBus: typeof admetosBus;
+  admetosInbound: typeof admetosInbound;
+  admetosSubscriptions: typeof admetosSubscriptions;
   admin: typeof admin;
   agentAi: typeof agentAi;
   agentApi: typeof agentApi;

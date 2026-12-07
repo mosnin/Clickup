@@ -4,6 +4,7 @@ import { Webhook } from "svix";
 import type { WebhookEvent } from "@clerk/backend";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { receive as receiveAdmetosEvent } from "./admetosInbound";
 
 // Clerk -> Convex user sync.
 //
@@ -159,4 +160,6 @@ const http = httpRouter();
 http.route({ path: "/clerk", method: "POST", handler: handleClerkWebhook });
 // pathPrefix, because the community and the workflow id are path segments.
 http.route({ pathPrefix: "/hooks/", method: "POST", handler: fireWorkflowWebhook });
+// Admetos event bus deliveries (Govern agent events). 404 unless configured.
+http.route({ path: "/admetos/events", method: "POST", handler: receiveAdmetosEvent });
 export default http;

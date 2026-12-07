@@ -37,6 +37,7 @@ export const EVENT_LABEL: Record<string, string> = {
   "agent.budget_exhausted": "reached its daily spend limit",
   "agent.stopped": "was stopped by a teammate",
   "agent.resumed": "was cleared to work again",
+  "agent.paused": "was paused",
   "fleet.budget_exhausted": "spent this space's daily budget",
   // The grant and the key are two facts, so they read as two lines: a human
   // said yes at one moment, a credential came into existence at another.

@@ -1,5 +1,7 @@
 import type { UserIdentity } from "convex/server";
 import type { MutationCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { admetosConsumerConfig } from "./_admetosInbound";
 
 // Admetos is an OIDC issuer Convex trusts beside Clerk (auth.config.ts). Its
 // ID tokens carry an `org` claim — exactly one organization per token — and
@@ -88,6 +90,13 @@ export async function syncAdmetosOrg(
       admetosOrgId: org.id,
     });
     workspace = (await ctx.db.get(id))!;
+    // First time this org is mirrored: subscribe to Govern's agent events
+    // so a suspension there pauses its agents here at once.
+    if (admetosConsumerConfig()) {
+      await ctx.scheduler.runAfter(0, internal.admetosSubscriptions.ensure, {
+        orgId: org.id,
+      });
+    }
   } else if (
     org.role === "owner" &&
     workspace.ownerClerkId === unownedMarker(org.id)

@@ -536,6 +536,7 @@ const DEVICE_REQUEST_RETENTION_MS = 24 * 60 * 60 * 1000;
 // never hand somebody a fresh budget early.
 const RATE_LIMIT_RETENTION_MS = 24 * 60 * 60 * 1000;
 const ADMETOS_REVOCATION_RETENTION_MS = 31 * 24 * 60 * 60 * 1000;
+const ADMETOS_INBOUND_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const PRUNE_BATCH = 500;
 
 // Daily pruning. Tables are append-only, so oldest-by-_creationTime and
@@ -596,6 +597,16 @@ export const prune = internalMutation({
         await ctx.db.delete(row._id);
       }
     }
+
+    // Applied bus event ids. The bus retries for minutes, not weeks; a
+    // month of ids is far more dedupe memory than a redelivery needs.
+    const oldInbound = await ctx.db
+      .query("admetosInboundEvents")
+      .withIndex("by_received", (q) =>
+        q.lt("receivedAt", now - ADMETOS_INBOUND_RETENTION_MS),
+      )
+      .take(PRUNE_BATCH);
+    for (const row of oldInbound) await ctx.db.delete(row._id);
 
     const cutoffDay = new Date(now - USAGE_RETENTION_DAYS * 86_400_000)
       .toISOString()
