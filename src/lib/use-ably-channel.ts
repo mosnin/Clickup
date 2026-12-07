@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useInsertionEffect, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -52,23 +52,31 @@ export function useAblyStream(
   authorize: () => Promise<ChannelAuth | null>,
   onSignal: (signal: ChannelSignal) => void,
 ): AblyStatus {
-  const [status, setStatus] = useState<AblyStatus>("idle");
+  // Keyed by subject: a new subject starts "connecting" (or "idle" for none)
+  // during render, and a closed stream's late callbacks cannot speak for the
+  // next one.
+  const [state, setState] = useState<{
+    subject: string | null;
+    status: AblyStatus;
+  }>({ subject, status: subject ? "connecting" : "idle" });
+  if (state.subject !== subject) {
+    setState({ subject, status: subject ? "connecting" : "idle" });
+  }
   const handlerRef = useRef(onSignal);
-  handlerRef.current = onSignal;
   const authorizeRef = useRef(authorize);
-  authorizeRef.current = authorize;
+  useInsertionEffect(() => {
+    handlerRef.current = onSignal;
+    authorizeRef.current = authorize;
+  });
 
   useEffect(() => {
-    if (!subject) {
-      setStatus("idle");
-      return;
-    }
+    if (!subject) return;
     let source: EventSource | null = null;
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
+    const setStatus = (status: AblyStatus) => setState({ subject, status });
 
     async function connect() {
-      setStatus("connecting");
       let auth: ChannelAuth | null;
       try {
         auth = await authorizeRef.current();
@@ -117,6 +125,7 @@ export function useAblyStream(
       const wait = Math.max(auth.expiresAt - Date.now() - REFRESH_MARGIN_MS, 30_000);
       refreshTimer = setTimeout(() => {
         source?.close();
+        setStatus("connecting");
         void connect();
       }, wait);
     }
@@ -129,7 +138,7 @@ export function useAblyStream(
     };
   }, [subject]);
 
-  return status;
+  return state.status;
 }
 
 /**
