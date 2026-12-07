@@ -1004,6 +1004,194 @@ describe("Accounts lifecycle events", () => {
       expect((await user())!.name).toBe(FORMER_MEMBER);
     });
 
+    it("deletes every OAuth grant they approved and renames name-only copies in each workspace's turn", async () => {
+      const BOB = "usr_bob000001";
+      const ws = await seedWorkspace(ORG);
+      const other = await seedWorkspace(OTHER_ORG);
+      await seedMember(ws, ADA);
+      await seedMember(other, ADA);
+      await seedPerson(ws, other);
+      await seedSubscription(ORG);
+      await seedSubscription(OTHER_ORG, "whsec_other", "sub_other001");
+      const wsAgent = await seedAgent(ws);
+      const ids = await t.run(async (ctx) => {
+        const personalAgent = await ctx.db.insert("agents", {
+          name: "ada-bot",
+          parentType: "user",
+          parentId: ADA,
+          status: "active",
+          role: "member",
+          createdByClerkId: ADA,
+          createdAt: Date.now(),
+        });
+        const grant = (agentId: Id<"agents">, userClerkId: string, n: number) => ({
+          tokenHash: `t${n}`.padEnd(64, "0"),
+          refreshTokenHash: `r${n}`.padEnd(64, "0"),
+          clientId: "client_1",
+          scopes: ["operate:read"],
+          agentId,
+          userClerkId,
+          expiresAt: Date.now() + 60_000,
+          refreshExpiresAt: Date.now() + 600_000,
+          createdAt: Date.now(),
+        });
+        await ctx.db.insert("oauthAccessTokens", grant(personalAgent, ADA, 1));
+        await ctx.db.insert("oauthAccessTokens", grant(wsAgent, ADA, 2));
+        await ctx.db.insert("oauthAccessTokens", grant(wsAgent, BOB, 3));
+        await ctx.db.insert("oauthAuthorizationCodes", {
+          codeHash: "c1".padEnd(64, "0"),
+          clientId: "client_1",
+          redirectUri: "https://client.example/cb",
+          codeChallenge: "x".repeat(43),
+          scopes: ["operate:read"],
+          agentId: personalAgent,
+          userClerkId: ADA,
+          expiresAt: Date.now() + 60_000,
+          createdAt: Date.now(),
+        });
+
+        // Their personal space: a page they edited, with its history.
+        const personalPage = await ctx.db.insert("pages", {
+          title: "Notes",
+          markdown: "notes",
+          scopeType: "user",
+          scopeId: ADA,
+          position: 0,
+          createdByActorId: ADA,
+          createdByName: "Ada Lovelace",
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        });
+        await ctx.db.insert("pageRevisions", {
+          pageId: personalPage,
+          title: "Notes",
+          markdown: "older notes",
+          actorId: ADA,
+          actorName: "Ada Lovelace",
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        });
+
+        // Copies that carry only the name, in both workspaces.
+        const pageMentions: Id<"mentions">[] = [];
+        const roomMentions: Id<"mentions">[] = [];
+        const channels: Id<"channels">[] = [];
+        for (const scopeId of [ws, other]) {
+          const page = (await ctx.db.query("pages").collect()).find(
+            (p) => p.scopeId === scopeId,
+          )!;
+          await ctx.db.insert("pageRevisions", {
+            pageId: page._id,
+            title: "Plan",
+            markdown: "# Draft",
+            actorId: ADA,
+            actorName: "Ada Lovelace",
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          });
+          pageMentions.push(
+            await ctx.db.insert("mentions", {
+              mentionedClerkId: BOB,
+              parentType: "page",
+              parentId: page._id,
+              snippet: "ask Bob",
+              byName: "Ada Lovelace",
+              createdAt: Date.now(),
+            }),
+          );
+          await ctx.db.insert("buzzChannels", {
+            scopeType: "workspace",
+            scopeId,
+            channelId: "chan_1",
+            name: "general",
+            displayName: "general",
+            channelType: "stream",
+            visibility: "open",
+            description: "",
+            createdByActorId: BOB,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+            memberCount: 2,
+            lastActivityAt: Date.now(),
+          });
+          roomMentions.push(
+            await ctx.db.insert("mentions", {
+              mentionedClerkId: BOB,
+              parentType: "room",
+              parentId: `workspace|${scopeId}|chan_1`,
+              snippet: "hi Bob",
+              byName: "Ada Lovelace",
+              createdAt: Date.now(),
+            }),
+          );
+          channels.push(
+            await ctx.db.insert("channels", {
+              scopeType: "workspace",
+              scopeId,
+              name: "ops",
+              createdByActorId: BOB,
+              createdAt: Date.now(),
+              lastMessageByName: "Ada Lovelace",
+            }),
+          );
+        }
+        // A mention of Ada is her own inbox, and goes with it.
+        const adasInbox = await ctx.db.insert("mentions", {
+          mentionedClerkId: ADA,
+          parentType: "page",
+          parentId: personalPage,
+          byName: "Bob Builder",
+          createdAt: Date.now(),
+        });
+        return { personalPage, pageMentions, roomMentions, channels, adasInbox };
+      });
+
+      expect((await deliver(erased())).status).toBe(204);
+
+      const grants = await t.run(async (ctx) => ({
+        tokens: await ctx.db.query("oauthAccessTokens").collect(),
+        codes: await ctx.db.query("oauthAuthorizationCodes").collect(),
+      }));
+      expect(grants.tokens.map((r) => r.userClerkId)).toEqual([BOB]);
+      expect(grants.codes).toHaveLength(0);
+
+      const read = () =>
+        t.run(async (ctx) => ({
+          personalPage: await ctx.db.get(ids.personalPage),
+          revisions: await ctx.db.query("pageRevisions").collect(),
+          pageMentions: await Promise.all(ids.pageMentions.map((id) => ctx.db.get(id))),
+          roomMentions: await Promise.all(ids.roomMentions.map((id) => ctx.db.get(id))),
+          channels: await Promise.all(ids.channels.map((id) => ctx.db.get(id))),
+        }));
+      let after = await read();
+      expect(after.personalPage!.createdByName).toBe(FORMER_MEMBER);
+      const revisionNames = (pageIds: string[]) =>
+        after.revisions.filter((r) => pageIds.includes(r.pageId)).map((r) => r.actorName);
+      expect(revisionNames([ids.personalPage])).toEqual([FORMER_MEMBER]);
+      const wsPage = (await pagesIn(ws))[0]._id;
+      const otherPage = (await pagesIn(other))[0]._id;
+      expect(revisionNames([wsPage])).toEqual([FORMER_MEMBER]);
+      expect(after.pageMentions.map((m) => m!.byName)).toEqual([FORMER_MEMBER, "Ada Lovelace"]);
+      expect(after.roomMentions.map((m) => m!.byName)).toEqual([FORMER_MEMBER, "Ada Lovelace"]);
+      expect(after.channels.map((c) => c!.lastMessageByName)).toEqual([FORMER_MEMBER, "Ada Lovelace"]);
+      expect(revisionNames([otherPage])).toEqual(["Ada Lovelace"]);
+      expect(await t.run(async (ctx) => ctx.db.get(ids.adasInbox))).toBeNull();
+
+      // The other workspace's event comes after the profile lost the name,
+      // and still finds its name-only copies through its own records.
+      expect((await deliver(erased(OTHER_ORG), { secret: "whsec_other" })).status).toBe(204);
+      after = await read();
+      expect(revisionNames([otherPage])).toEqual([FORMER_MEMBER]);
+      expect(after.pageMentions.map((m) => m!.byName)).toEqual([FORMER_MEMBER, FORMER_MEMBER]);
+      expect(after.roomMentions.map((m) => m!.byName)).toEqual([FORMER_MEMBER, FORMER_MEMBER]);
+      expect(after.channels.map((c) => c!.lastMessageByName)).toEqual([FORMER_MEMBER, FORMER_MEMBER]);
+      expect(
+        (await t.run(async (ctx) => ctx.db.query("oauthAccessTokens").collect())).map(
+          (r) => r.userClerkId,
+        ),
+      ).toEqual([BOB]);
+    });
+
     it("refuses a bad signature, and an org Operate does not mirror touches nothing", async () => {
       const ws = await seedWorkspace(ORG);
       await seedMember(ws, ADA);

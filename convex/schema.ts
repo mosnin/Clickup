@@ -2213,7 +2213,10 @@ export default defineSchema({
     expiresAt: v.number(),
     usedAt: v.optional(v.number()),
     createdAt: v.number(),
-  }).index("by_code_hash", ["codeHash"]),
+  })
+    .index("by_code_hash", ["codeHash"])
+    // Erasing a deleted account (ADR 0020) deletes every grant it approved.
+    .index("by_user", ["userClerkId"]),
 
   oauthAccessTokens: defineTable({
     tokenHash: v.string(),
@@ -2240,7 +2243,8 @@ export default defineSchema({
     .index("by_refresh_hash", ["refreshTokenHash"])
     .index("by_grant", ["grantId"])
     .index("by_agent", ["agentId"])
-    .index("by_family", ["familyId"]),
+    .index("by_family", ["familyId"])
+    .index("by_user", ["userClerkId"]),
 
   // Fleet provisioning grants — one human approval, many agents.
   //
