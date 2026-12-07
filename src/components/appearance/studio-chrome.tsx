@@ -60,7 +60,7 @@ export function StudioChrome({
           href="/dashboard"
           className="tap-target mb-5 inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="size-4" />
           Back to the app
         </Link>
 

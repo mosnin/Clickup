@@ -72,7 +72,7 @@ export function HeroUnicorn() {
     <div
       ref={ref}
       data-us-project={PROJECT_ID}
-      className="absolute left-0 top-0 h-full w-full"
+      className="absolute left-0 top-0 size-full"
     />
   );
 }

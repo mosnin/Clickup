@@ -103,9 +103,9 @@ export function TemplatePicker({
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="tap-target inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="tap-target inline-flex size-8 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <X className="h-4 w-4" />
+            <X className="size-4" />
           </button>
         </div>
 

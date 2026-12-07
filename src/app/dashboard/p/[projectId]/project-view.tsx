@@ -82,14 +82,14 @@ export function ProjectView({ projectId }: { projectId: string }) {
               );
             }}
             className={cn(
-              "tap-target inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors",
+              "tap-target inline-flex size-8 items-center justify-center rounded-full transition-colors",
               favorited
                 ? "text-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
             <Star
-              className="h-4 w-4"
+              className="size-4"
               fill={favorited ? "currentColor" : "none"}
             />
           </button>

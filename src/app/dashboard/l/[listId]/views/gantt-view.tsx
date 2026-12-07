@@ -723,7 +723,7 @@ export function GanttView({
                         <span
                           aria-hidden
                           className={cn(
-                            "h-3 w-3 flex-shrink-0 rotate-45 shadow-sm",
+                            "size-3 flex-shrink-0 rotate-45 shadow-sm",
                             complete
                               ? "bg-foreground"
                               : "border-[1.5px] border-foreground/70",
@@ -776,7 +776,7 @@ export function GanttView({
                       >
                         <span
                           aria-hidden
-                          className="h-3 w-3 flex-shrink-0 rotate-45 shadow-sm"
+                          className="size-3 flex-shrink-0 rotate-45 shadow-sm"
                           style={{ backgroundColor: status?.color ?? "#a9c6f2" }}
                         />
                         <span className="pointer-events-none whitespace-nowrap text-xs font-medium text-foreground/80">

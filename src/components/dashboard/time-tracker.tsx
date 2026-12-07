@@ -49,7 +49,7 @@ export function TimeTracker({ taskId }: { taskId: Id<"tasks"> }) {
               className="ml-auto"
               onClick={() => start({ taskId })}
             >
-              <Play className="h-3.5 w-3.5" /> Start timer
+              <Play className="size-3.5" /> Start timer
             </Button>
           </>
         )}
@@ -79,7 +79,7 @@ function RunningPanel({
       <span className="inline-flex items-center gap-2 text-sm">
         <span
           aria-hidden
-          className="inline-block h-2 w-2 animate-pulse rounded-full bg-red-500"
+          className="inline-block size-2 animate-pulse rounded-full bg-red-500"
         />
         Running, {formatDuration(ms)}
       </span>
@@ -90,7 +90,7 @@ function RunningPanel({
         className="ml-auto"
         onClick={onStop}
       >
-        <Pause className="h-3.5 w-3.5" /> Stop
+        <Pause className="size-3.5" /> Stop
       </Button>
     </>
   );
@@ -162,7 +162,7 @@ function EntryRow({ entry }: { entry: Doc<"timeEntries"> }) {
         }}
         className="tap-target text-xs text-muted-foreground hover:text-foreground"
       >
-        <Trash2 className="h-3.5 w-3.5" />
+        <Trash2 className="size-3.5" />
       </button>
     </li>
   );

@@ -393,7 +393,7 @@ export function AppearanceStudio() {
                     appearance.sidebarPosition === v && "ring-2 ring-foreground",
                   )}
                 >
-                  <Icon className="h-4 w-4 text-muted-foreground" />
+                  <Icon className="size-4 text-muted-foreground" />
                   {label}
                 </button>
               ))}
@@ -834,7 +834,7 @@ function ListSpecimen({ style }: { style: ListStyle }) {
       aria-hidden
       className={cn(
         "flex w-full flex-col",
-        style === "condensed" ? "gap-[3px]" : "gap-2",
+        style === "condensed" ? "gap-0.75" : "gap-2",
       )}
     >
       {rows.map((i) => (
@@ -855,7 +855,7 @@ function ChartSpecimen({ style }: { style: ChartStyle }) {
     return (
       <span
         aria-hidden
-        className="meter-ring relative inline-flex h-9 w-9 items-center justify-center"
+        className="meter-ring relative inline-flex size-9 items-center justify-center"
         style={{ ["--meter-turn" as string]: "0.62turn" }}
       >
         <span className="relative text-micro tabular-nums">62</span>
@@ -867,7 +867,7 @@ function ChartSpecimen({ style }: { style: ChartStyle }) {
       aria-hidden
       className={cn(
         "block w-full overflow-hidden rounded-full bg-muted",
-        style === "line" ? "h-[2px]" : "h-1.5",
+        style === "line" ? "h-0.5" : "h-1.5",
       )}
     >
       <span className="block h-full w-[62%] rounded-full bg-foreground" />
@@ -879,16 +879,16 @@ function ChartSpecimen({ style }: { style: ChartStyle }) {
 function GlyphSpecimen({ style }: { style: AgentIconStyle }) {
   const fill = identityFill("Ada");
   if (style === "dot") {
-    return <span aria-hidden style={fill} className="h-3 w-3 rounded-full" />;
+    return <span aria-hidden style={fill} className="size-3 rounded-full" />;
   }
   if (style === "glyph") {
     return (
       <span
         aria-hidden
         style={fill}
-        className="flex h-8 w-8 items-center justify-center rounded-full text-white"
+        className="flex size-8 items-center justify-center rounded-full text-white"
       >
-        <Bot className="h-4 w-4" />
+        <Bot className="size-4" />
       </span>
     );
   }
@@ -897,7 +897,7 @@ function GlyphSpecimen({ style }: { style: AgentIconStyle }) {
       <span
         aria-hidden
         style={fill}
-        className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-medium text-white"
+        className="flex size-8 items-center justify-center rounded-full text-xs font-medium text-white"
       >
         A
       </span>

@@ -96,7 +96,7 @@ export function ViewCustomizePanel({
             <>
               <span
                 aria-hidden
-                className="ml-0.5 h-1.5 w-1.5 rounded-full bg-foreground"
+                className="ml-0.5 size-1.5 rounded-full bg-foreground"
               />
               <span className="sr-only">(customized)</span>
             </>
@@ -404,18 +404,18 @@ function FieldsSection({
                   aria-label={`Move ${labelFor(key)} up`}
                   disabled={!on || index <= 0}
                   onClick={() => move(key, -1)}
-                  className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                  className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
                 >
-                  <ChevronUp className="h-3.5 w-3.5" />
+                  <ChevronUp className="size-3.5" />
                 </button>
                 <button
                   type="button"
                   aria-label={`Move ${labelFor(key)} down`}
                   disabled={!on || index < 0 || index >= visible.length - 1}
                   onClick={() => move(key, 1)}
-                  className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                  className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
                 >
-                  <ChevronDown className="h-3.5 w-3.5" />
+                  <ChevronDown className="size-3.5" />
                 </button>
               </span>
             </li>

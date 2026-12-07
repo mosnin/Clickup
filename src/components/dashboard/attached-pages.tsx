@@ -54,7 +54,7 @@ export function AttachedPages({
         onClick={() => setCreating(true)}
         className="tap-target inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
       >
-        <Plus className="h-3.5 w-3.5" />
+        <Plus className="size-3.5" />
         Add a page
       </button>
     );
@@ -71,9 +71,9 @@ export function AttachedPages({
             type="button"
             aria-label="Add a page here"
             onClick={() => setCreating(true)}
-            className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+            className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="size-3.5" />
           </button>
         )}
       </div>

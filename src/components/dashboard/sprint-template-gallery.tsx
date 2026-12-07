@@ -210,7 +210,7 @@ export function SprintTemplateGallery({
               <label className="soft-field flex min-w-0 items-center gap-2 px-3.5 py-2.5">
                 <Search
                   aria-hidden
-                  className="h-4 w-4 flex-shrink-0 text-muted-foreground"
+                  className="size-4 flex-shrink-0 text-muted-foreground"
                 />
                 <input
                   value={search}
@@ -375,7 +375,7 @@ function Carousel({
               }}
               exit={{ opacity: 0, scale: 0.94 }}
               transition={SPRING}
-              className="w-[19rem] max-w-[84vw] flex-shrink-0 snap-center"
+              className="w-76 max-w-[84vw] flex-shrink-0 snap-center"
             >
               <TemplateCard
                 template={t}
@@ -399,18 +399,18 @@ function Carousel({
             aria-label="Previous template"
             disabled={atStart}
             onClick={() => scrollToIndex(active - 1)}
-            className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+            className="tap-target inline-flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="size-4" />
           </button>
           <button
             type="button"
             aria-label="Next template"
             disabled={atEnd}
             onClick={() => scrollToIndex(active + 1)}
-            className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+            className="tap-target inline-flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="size-4" />
           </button>
         </div>
       </div>

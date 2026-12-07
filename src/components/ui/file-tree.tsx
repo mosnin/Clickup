@@ -182,7 +182,7 @@ function FolderIcon({
   const { isOpen } = useFolder();
 
   return (
-    <span className="relative inline-flex size-[1.125rem] shrink-0">
+    <span className="relative inline-flex size-4.5 shrink-0">
       <AnimatePresence initial={false} mode="popLayout">
         <motion.span
           key={isOpen ? "open" : "close"}

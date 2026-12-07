@@ -253,12 +253,12 @@ function Row({
             : `Move ${task.title} back to backlog`
         }
         title={direction === "commit" ? "Commit to sprint" : "Move to backlog"}
-        className="tap-target inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="tap-target inline-flex size-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
       >
         {direction === "commit" ? (
-          <ArrowRight className="h-3.5 w-3.5" />
+          <ArrowRight className="size-3.5" />
         ) : (
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="size-3.5" />
         )}
       </button>
       {task.priority && <PriorityDot priority={task.priority} />}
@@ -341,7 +341,7 @@ function EstimateChip({
                   type="button"
                   onClick={() => choose(p)}
                   className={cn(
-                    "inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium transition-colors",
+                    "inline-flex size-7 items-center justify-center rounded-full text-xs font-medium transition-colors",
                     points === p
                       ? "bg-foreground text-background"
                       : "bg-muted hover:bg-border",

@@ -414,7 +414,7 @@ export function ProjectScreen(ctx: ProjectWidgetContext) {
                       }
                       className="bento-tile flex cursor-grab items-start gap-2 p-3 text-left transition-colors hover:bg-accent active:cursor-grabbing"
                     >
-                      <Plus className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+                      <Plus className="mt-0.5 size-3.5 flex-shrink-0 text-muted-foreground" />
                       <span className="min-w-0">
                         <span className="block text-sm font-medium">
                           {def.title}
@@ -489,7 +489,7 @@ export function ProjectScreen(ctx: ProjectWidgetContext) {
                     }
                     className="bento-tile flex cursor-grab items-start gap-2 p-3 text-left transition-colors hover:bg-accent active:cursor-grabbing"
                   >
-                    <Plus className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+                    <Plus className="mt-0.5 size-3.5 flex-shrink-0 text-muted-foreground" />
                     <span className="min-w-0">
                       <span className="block text-sm font-medium">
                         {widget.title}

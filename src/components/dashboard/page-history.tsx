@@ -104,9 +104,9 @@ export function PageHistory({ pageId }: { pageId: Id<"pages"> }) {
                           ),
                         );
                     }}
-                    className="tap-target inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                    className="tap-target inline-flex size-6 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
-                    <RotateCcw className="h-3 w-3" />
+                    <RotateCcw className="size-3" />
                   </button>
                 </div>
 

@@ -94,7 +94,7 @@ export function ViewTabs({
               active === key && "segmented-on",
             )}
           >
-            <Icon className="h-4 w-4" />
+            <Icon className="size-4" />
             <span>{label}</span>
           </Link>
         ))}

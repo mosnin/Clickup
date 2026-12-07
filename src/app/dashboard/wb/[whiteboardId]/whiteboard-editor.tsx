@@ -41,8 +41,8 @@ export function WhiteboardEditor({
   if (wb === undefined) {
     return (
       <div className="space-y-4">
-        <div className="-mx-4 flex min-h-[52px] items-center gap-2.5 border-b border-border py-2 sm:-mx-6 sm:px-6">
-          <div className="h-4 w-4 animate-pulse rounded-full bg-muted" />
+        <div className="-mx-4 flex min-h-13 items-center gap-2.5 border-b border-border py-2 sm:-mx-6 sm:px-6">
+          <div className="size-4 animate-pulse rounded-full bg-muted" />
           <div className="h-4 w-32 animate-pulse rounded-full bg-muted" />
         </div>
         <div className="h-12 w-2/3 animate-pulse rounded-full bg-muted" />

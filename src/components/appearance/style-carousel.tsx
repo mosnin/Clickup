@@ -275,7 +275,7 @@ export function StyleCarousel({
           {items.map((item) => (
             <span
               className={cn(
-                "h-1.5 w-1.5 rounded-full transition-all duration-300",
+                "size-1.5 rounded-full transition-all duration-300",
                 item.id === centred
                   ? tone === "dark"
                     ? "w-4 bg-background"

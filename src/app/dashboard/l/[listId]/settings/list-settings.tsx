@@ -118,7 +118,7 @@ export function ListSettings({ listId }: { listId: string }) {
         href={`/dashboard/l/${list._id}`}
         className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
-        <ArrowLeft className="h-4 w-4" /> {list.name}
+        <ArrowLeft className="size-4" /> {list.name}
       </Link>
 
       <PageHeader
@@ -384,9 +384,9 @@ function OperationsSection({
                         assigneeIds.filter((a) => a !== id),
                       )
                     }
-                    className="tap-target inline-flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                    className="tap-target inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                   >
-                    <X className="h-3 w-3" />
+                    <X className="size-3" />
                   </button>
                 </span>
               ))}
@@ -430,7 +430,7 @@ function OperationsSection({
                 }
                 className="text-muted-foreground hover:text-foreground"
               >
-                <X className="h-3 w-3" />
+                <X className="size-3" />
               </button>
             </span>
           ) : (
@@ -624,7 +624,7 @@ function DangerCard({ list }: { list: Doc<"lists"> }) {
             onClick={() => setConfirming(true)}
             className="text-destructive hover:text-destructive"
           >
-            <Trash2 className="h-4 w-4" /> Delete list
+            <Trash2 className="size-4" /> Delete list
           </Button>
         )}
       </CardContent>
@@ -711,7 +711,7 @@ function StatusRow({
           aria-label="Status color"
           value={status.color}
           onChange={(e) => onColorChange(e.currentTarget.value)}
-          className="h-8 w-8 flex-shrink-0 cursor-pointer rounded-full border border-border"
+          className="size-8 flex-shrink-0 cursor-pointer rounded-full border border-border"
         />
         <Input
           value={name}
@@ -751,7 +751,7 @@ function StatusRow({
           }
           className="tap-target flex-shrink-0 text-muted-foreground hover:text-foreground"
         >
-          <Trash2 className="h-4 w-4" />
+          <Trash2 className="size-4" />
         </Button>
       </div>
 
@@ -841,7 +841,7 @@ function CreateStatusForm({
         type="color"
         value={color}
         onChange={(e) => setColor(e.currentTarget.value)}
-        className="h-8 w-8 flex-shrink-0 cursor-pointer rounded-full border border-border"
+        className="size-8 flex-shrink-0 cursor-pointer rounded-full border border-border"
         aria-label="New status color"
       />
       <Input
@@ -871,7 +871,7 @@ function CreateStatusForm({
         disabled={!name.trim() || pending}
         className="flex-shrink-0"
       >
-        <Plus className="h-4 w-4" /> Add
+        <Plus className="size-4" /> Add
       </Button>
     </form>
   );
@@ -1052,18 +1052,18 @@ function FieldRow({
             aria-label={`Move ${field.name} up`}
             disabled={first}
             onClick={() => onMove(-1)}
-            className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
+            className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
           >
-            <ChevronUp className="h-4 w-4" />
+            <ChevronUp className="size-4" />
           </button>
           <button
             type="button"
             aria-label={`Move ${field.name} down`}
             disabled={last}
             onClick={() => onMove(1)}
-            className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
+            className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
           >
-            <ChevronDown className="h-4 w-4" />
+            <ChevronDown className="size-4" />
           </button>
           <Button
             type="button"
@@ -1086,7 +1086,7 @@ function FieldRow({
             }}
             className="tap-target text-muted-foreground hover:text-foreground"
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="size-4" />
           </Button>
         </div>
       </div>
@@ -1149,7 +1149,7 @@ function OptionsEditor({
           >
             <span
               aria-hidden
-              className="inline-block h-2 w-2 flex-shrink-0 rounded-full"
+              className="inline-block size-2 flex-shrink-0 rounded-full"
               style={{
                 backgroundColor:
                   opt.color ??
@@ -1163,7 +1163,7 @@ function OptionsEditor({
               className="flex-shrink-0 text-xs text-muted-foreground hover:text-foreground"
               aria-label={`Remove ${opt.label}`}
             >
-              <X className="h-3 w-3" />
+              <X className="size-3" />
             </button>
           </li>
         ))}
@@ -1173,7 +1173,7 @@ function OptionsEditor({
           type="color"
           value={color}
           onChange={(e) => setColor(e.currentTarget.value)}
-          className="h-7 w-7 flex-shrink-0 cursor-pointer rounded-full border border-border"
+          className="size-7 flex-shrink-0 cursor-pointer rounded-full border border-border"
           aria-label="Option color"
         />
         <Input
@@ -1495,7 +1495,7 @@ function CreateFieldForm({
         onClick={() => setOpen(true)}
         className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border p-3 text-sm text-muted-foreground hover:border-foreground/30 hover:text-foreground"
       >
-        <Plus className="h-4 w-4" /> Add field
+        <Plus className="size-4" /> Add field
       </button>
     );
   }
@@ -1721,7 +1721,7 @@ function AutomationRow({
           }}
           className="tap-target ml-auto flex-shrink-0 text-muted-foreground hover:text-foreground"
         >
-          <Trash2 className="h-4 w-4" />
+          <Trash2 className="size-4" />
         </Button>
       </div>
     </div>
@@ -1881,7 +1881,7 @@ function CreateAutomationForm({
       className="flex justify-center"
     >
       <Button type="submit" size="sm" variant="outline" disabled={pending}>
-        <Plus className="h-4 w-4" /> Add automation
+        <Plus className="size-4" /> Add automation
       </Button>
     </form>
   );
@@ -1952,7 +1952,7 @@ function FormsSection({ listId }: { listId: Id<"lists"> }) {
                   disabled={!title.trim() || pending}
                   className="flex-shrink-0"
                 >
-                  <Plus className="h-4 w-4" /> Add form
+                  <Plus className="size-4" /> Add form
                 </Button>
               </form>
             )}
@@ -2032,9 +2032,9 @@ function FormRow({
           className="tap-target flex-shrink-0 text-muted-foreground hover:text-foreground"
         >
           {copied ? (
-            <Check className="h-4 w-4 text-positive" />
+            <Check className="size-4 text-positive" />
           ) : (
-            <Copy className="h-4 w-4" />
+            <Copy className="size-4" />
           )}
         </Button>
         <Button
@@ -2051,7 +2051,7 @@ function FormRow({
           }}
           className="tap-target flex-shrink-0 text-muted-foreground hover:text-foreground"
         >
-          <Trash2 className="h-4 w-4" />
+          <Trash2 className="size-4" />
         </Button>
       </div>
 

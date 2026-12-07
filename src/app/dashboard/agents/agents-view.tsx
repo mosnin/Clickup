@@ -134,7 +134,7 @@ export function AgentsView() {
                 setTemplating(false);
               }}
             >
-              <Plus className="h-4 w-4" /> New agent
+              <Plus className="size-4" /> New agent
             </Button>
           )
         }
@@ -189,7 +189,7 @@ export function AgentsView() {
             <div className="order-2 lg:order-1">
               <ActivityFeed />
             </div>
-            <Card className="order-1 h-fit max-h-[420px] rounded-2xl p-5 lg:order-2">
+            <Card className="order-1 h-fit max-h-105 rounded-2xl p-5 lg:order-2">
               <AgentStream limit={10} />
             </Card>
           </div>
@@ -268,7 +268,7 @@ function AgentsTab({
               setCreating(false);
             }}
           >
-            <Sparkles className="h-4 w-4" /> From template
+            <Sparkles className="size-4" /> From template
           </Button>
         </div>
       </div>
@@ -345,7 +345,7 @@ function AgentsSkeleton() {
             key={i}
             className="flex items-center gap-3 border-b border-border px-5 py-3 last:border-b-0"
           >
-            <div className="h-8 w-8 animate-pulse rounded-full bg-muted" />
+            <div className="size-8 animate-pulse rounded-full bg-muted" />
             <div className="h-4 w-32 animate-pulse rounded-full bg-muted" />
           </div>
         ))}
@@ -420,7 +420,7 @@ function AgentsStatBento({
       <Stagger className="grid grid-cols-2 grid-rows-2 gap-4 @3xl:grid-cols-3">
         {/* ── The headline block: agents online right now ─────────────── */}
         <StaggerItem lift className="col-span-2 row-span-2 min-h-0">
-          <div className="relative flex h-full min-h-[10rem] flex-col justify-between overflow-hidden rounded-2xl bg-signal-yellow p-5 text-signal-ink">
+          <div className="relative flex h-full min-h-40 flex-col justify-between overflow-hidden rounded-2xl bg-signal-yellow p-5 text-signal-ink">
             <span className="relative text-tiny font-semibold uppercase tracking-[0.14em] opacity-60">
               Fleet
             </span>
@@ -593,7 +593,7 @@ function TemplateGallery({
                     : undefined
                 }
                 onClick={() => spawn(t.slug, t.name)}
-                className="lift flex h-full w-full flex-col rounded-2xl bento-tile p-4 text-left disabled:opacity-60"
+                className="lift flex size-full flex-col rounded-2xl bento-tile p-4 text-left disabled:opacity-60"
               >
                 <span className="flex items-center gap-2">
                   <Orb seed={t.slug} label={t.name} size="sm" />
@@ -971,21 +971,21 @@ function AgentRow({
                   status: agent.status === "active" ? "paused" : "active",
                 })
               }
-              className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               {agent.status === "active" ? (
-                <Pause className="h-3.5 w-3.5" />
+                <Pause className="size-3.5" />
               ) : (
-                <Play className="h-3.5 w-3.5" />
+                <Play className="size-3.5" />
               )}
             </button>
             <button
               type="button"
               title="API keys"
               onClick={() => setShowKeys((v) => !v)}
-              className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              <KeyRound className="h-3.5 w-3.5" />
+              <KeyRound className="size-3.5" />
             </button>
             <button
               type="button"
@@ -997,9 +997,9 @@ function AgentRow({
                   onExpire: () => remove({ agentId: agent._id }),
                 });
               }}
-              className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-danger"
+              className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-danger"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="size-3.5" />
             </button>
           </div>
         )}
@@ -1047,7 +1047,7 @@ function KeysPanel({ agentId }: { agentId: Id<"agents"> }) {
             </code>
             <CopyButton
               value={freshKey}
-              className="inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-100 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+              className="inline-flex size-7 flex-shrink-0 items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-100 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
             />
           </div>
         </motion.div>
@@ -1124,7 +1124,7 @@ function KeysPanel({ agentId }: { agentId: Id<"agents"> }) {
           }
         }}
       >
-        <Plus className="h-3.5 w-3.5" /> New API key
+        <Plus className="size-3.5" /> New API key
       </Button>
     </div>
   );
@@ -1371,7 +1371,7 @@ function WebhooksTab() {
           />
         </label>
         <Button type="submit" size="sm" disabled={!url.trim()}>
-          <Plus className="h-4 w-4" /> Add webhook
+          <Plus className="size-4" /> Add webhook
         </Button>
       </form>
 
@@ -1403,7 +1403,7 @@ function WebhooksTab() {
             <TableBody>
               {subs!.map((s) => (
                 <TableRow key={s._id}>
-                  <TableCell className="max-w-[16rem] truncate font-mono text-xs">
+                  <TableCell className="max-w-64 truncate font-mono text-xs">
                     {s.url}
                   </TableCell>
                   <TableCell>
@@ -1471,10 +1471,10 @@ function WebhooksTab() {
                           onExpire: () => remove({ subscriptionId: s._id }),
                         })
                       }
-                      className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-danger"
+                      className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-danger"
                       title="Delete"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="size-3.5" />
                     </button>
                   </TableCell>
                 </TableRow>
@@ -1531,7 +1531,7 @@ function SkillsTab() {
           ))}
         </select>
         <Button size="sm" onClick={() => setCreating((v) => !v)}>
-          <Plus className="h-4 w-4" /> New skill
+          <Plus className="size-4" /> New skill
         </Button>
       </div>
 
@@ -1622,10 +1622,10 @@ function SkillRow({
                 });
               }
             }}
-            className="tap-target ml-auto inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-danger"
+            className="tap-target ml-auto inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-danger"
             title="Delete skill"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash2 className="size-3.5" />
           </span>
         )}
       </button>

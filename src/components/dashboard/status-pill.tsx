@@ -29,7 +29,7 @@ export function StatusPill({
     >
       <span
         aria-hidden
-        className="inline-block h-1.5 w-1.5 rounded-full"
+        className="inline-block size-1.5 rounded-full"
         style={{ backgroundColor: status.color }}
       />
       {status.name}

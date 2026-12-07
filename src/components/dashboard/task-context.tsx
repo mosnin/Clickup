@@ -121,7 +121,7 @@ export function TaskContext({
           </p>
         </div>
         <Button size="sm" variant="outline" onClick={openNew}>
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="size-3.5" />
           New packet
         </Button>
       </div>
@@ -138,7 +138,7 @@ export function TaskContext({
               aria-label="Close context editor"
               onClick={closeEditor}
             >
-              <X className="h-4 w-4" />
+              <X className="size-4" />
             </Button>
           </div>
           <input
@@ -181,7 +181,7 @@ export function TaskContext({
         <div className="h-20 animate-pulse rounded-xl bg-muted/50" />
       ) : attached.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center">
-          <BookOpen className="mx-auto h-5 w-5 text-muted-foreground" />
+          <BookOpen className="mx-auto size-5 text-muted-foreground" />
           <p className="mt-2 text-sm font-medium">No shared context yet</p>
           <p className="mt-1 text-xs text-muted-foreground">
             Add the brief once so parallel agents stop reconstructing it.
@@ -197,7 +197,7 @@ export function TaskContext({
               className="bento group rounded-2xl bg-card"
             >
               <summary className="flex cursor-pointer list-none items-start gap-3 px-4 py-3">
-                <BookOpen className="mt-0.5 h-4 w-4 flex-shrink-0 text-brand-600" />
+                <BookOpen className="mt-0.5 size-4 flex-shrink-0 text-brand-600" />
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold">{packet.title}</span>
@@ -279,7 +279,7 @@ export function TaskContext({
                     variant="ghost"
                     onClick={() => openEdit(packet)}
                   >
-                    <Pencil className="h-3.5 w-3.5" />
+                    <Pencil className="size-3.5" />
                     Edit source
                   </Button>
                   <Button
@@ -296,7 +296,7 @@ export function TaskContext({
                       }
                     }}
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="size-3.5" />
                     Detach
                   </Button>
                   <Button
@@ -323,7 +323,7 @@ export function TaskContext({
                       });
                     }}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="size-3.5" />
                     Delete source
                   </Button>
                 </div>
@@ -368,7 +368,7 @@ export function TaskContext({
               }
             }}
           >
-            <Link2 className="h-3.5 w-3.5" />
+            <Link2 className="size-3.5" />
             Attach
           </Button>
         </div>

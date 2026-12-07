@@ -102,7 +102,7 @@ export function AiLightsCard({ bare = false }: { bare?: boolean } = {}) {
         bare
           ? // Tall enough for the halo, and nothing else. No fill, no rim, no
             // clipping — the light is allowed to spill onto the page.
-            "relative flex min-h-[220px] w-full select-none items-center justify-center"
+            "relative flex min-h-55 w-full select-none items-center justify-center"
           : "relative flex aspect-[1344/620] w-full select-none items-center justify-center overflow-hidden rounded-[12px] border border-[var(--border-line)] transition-[--ai-bg1,--ai-bg2,--ai-bg3] duration-[1200ms] ease-[var(--ease-out)] bg-[linear-gradient(180deg,var(--ai-bg1,#f7f9fc)_0%,var(--ai-bg2,#eef4fb)_55%,var(--ai-bg3,#e6f0fa)_100%)]"
       }
     >
@@ -130,7 +130,7 @@ export function AiLightsCard({ bare = false }: { bare?: boolean } = {}) {
         {}
         <div
 
-          className="relative h-full w-full overflow-hidden rounded-[calc(var(--r)-1px)] transition-colors duration-[var(--m)] ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="relative size-full overflow-hidden rounded-[calc(var(--r)-1px)] transition-colors duration-[var(--m)] ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             // Both faces come from the ramp now. It was a hardcoded `#1e1e1e`
             // for the terminal against a white `--s-surface-2`; with the ramp

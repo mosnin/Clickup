@@ -12,7 +12,7 @@ export function FrostedWord({
       {}
       <span
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-1/2 -z-[1] h-[130px] w-[540px] max-w-[130%] -translate-x-1/2 -translate-y-1/2"
+        className="pointer-events-none absolute left-1/2 top-1/2 -z-[1] h-32.5 w-135 max-w-[130%] -translate-x-1/2 -translate-y-1/2"
         style={{
           background:
             "radial-gradient(ellipse 100% 100% at 50% 50%, var(--bg-page) 0%, transparent 70%)",

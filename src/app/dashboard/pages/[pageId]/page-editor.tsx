@@ -262,7 +262,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
                   );
               }}
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="size-3.5" />
             </Button>
           </div>
         }
@@ -282,11 +282,11 @@ export function PageEditor({ pageId }: { pageId: string }) {
                 <span key={a.pageId} className="flex items-center gap-1">
                   <Link
                     href={`/dashboard/pages/${a.pageId}`}
-                    className="max-w-[12rem] truncate hover:text-foreground hover:underline"
+                    className="max-w-48 truncate hover:text-foreground hover:underline"
                   >
                     {a.title}
                   </Link>
-                  <ChevronRight className="h-3 w-3 flex-shrink-0" />
+                  <ChevronRight className="size-3 flex-shrink-0" />
                 </span>
               ))}
             </nav>
@@ -330,7 +330,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
                 queueSave({ markdown: e.currentTarget.value });
               }}
               placeholder={"# A heading\n- a point\n[[Link to another page]]"}
-              className="soft-field min-h-[28rem] w-full resize-y px-4 py-3 font-mono text-mini leading-relaxed"
+              className="soft-field min-h-112 w-full resize-y px-4 py-3 font-mono text-mini leading-relaxed"
             />
           ) : (
             <PageBodyEditor
@@ -370,9 +370,9 @@ export function PageEditor({ pageId }: { pageId: string }) {
                       }),
                     );
                 }}
-                className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="size-3.5" />
               </button>
             </div>
             {children.length === 0 ? (
@@ -469,7 +469,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
                           : "text-muted-foreground opacity-0 group-hover:opacity-100",
                       )}
                     >
-                      <Pin className="h-3 w-3" />
+                      <Pin className="size-3" />
                     </button>
                     <span className="flex-shrink-0 text-micro uppercase tracking-wider text-muted-foreground">
                       {a.pinned ? "context" : a.targetType}
@@ -489,7 +489,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
                       }}
                       className="tap-target flex-shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
                     >
-                      <X className="h-3 w-3" />
+                      <X className="size-3" />
                     </button>
                   </li>
                 ))}
@@ -594,9 +594,9 @@ function AttachPageButton({
         type="button"
         aria-label="Pin this page somewhere"
         onClick={() => setOpen(true)}
-        className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+        className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
       >
-        <Plus className="h-3.5 w-3.5" />
+        <Plus className="size-3.5" />
       </button>
     );
   }
@@ -625,7 +625,7 @@ function AttachPageButton({
             }),
           );
       }}
-      className="soft-field max-w-[10rem] px-2 py-1 text-xs"
+      className="soft-field max-w-40 px-2 py-1 text-xs"
     >
       <option value="" disabled>
         Pin to…

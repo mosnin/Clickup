@@ -636,7 +636,7 @@ function Column({
         <span className="inline-flex min-w-0 items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           <span
             aria-hidden
-            className="inline-block h-2 w-2 flex-shrink-0 rounded-full"
+            className="inline-block size-2 flex-shrink-0 rounded-full"
             style={{ backgroundColor: status.color }}
           />
           <span className="truncate">{status.name}</span>
@@ -740,9 +740,9 @@ function ColumnMenu({ status }: { status: Doc<"listStatuses"> }) {
         <button
           type="button"
           aria-label={`${status.name} column options`}
-          className="tap-target inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+          className="tap-target inline-flex size-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
         >
-          <Ellipsis className="h-3.5 w-3.5" />
+          <Ellipsis className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52 p-3 normal-case">
@@ -902,7 +902,7 @@ function TaskCard({
             {...attributes}
             {...listeners}
           >
-            <GripVertical className="h-4 w-4" />
+            <GripVertical className="size-4" />
           </button>
           <Link
             href={taskPeekHref(searchParams, task._id)}
@@ -913,7 +913,7 @@ function TaskCard({
               <span
                 aria-hidden
                 title="Milestone"
-                className="mt-1 h-2 w-2 flex-shrink-0 rotate-45 border border-foreground/60"
+                className="mt-1 size-2 flex-shrink-0 rotate-45 border border-foreground/60"
               />
             )}
             <span
@@ -950,7 +950,7 @@ function CardChrome({
           <span
             aria-hidden
             title="Milestone"
-            className="mt-1 h-2 w-2 flex-shrink-0 rotate-45 border border-foreground/60"
+            className="mt-1 size-2 flex-shrink-0 rotate-45 border border-foreground/60"
           />
         )}
         <span className="min-w-0">
@@ -991,13 +991,13 @@ function CardMeta({ task }: { task: Doc<"tasks"> }) {
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       {task.priority && (
         <span className="inline-flex items-center gap-1">
-          <PriorityDot priority={task.priority as TaskPriority} className="h-1.5 w-1.5" />
+          <PriorityDot priority={task.priority as TaskPriority} className="size-1.5" />
           {PRIORITY_LABEL[task.priority as TaskPriority]}
         </span>
       )}
       {task.dueDate && (
         <span className="inline-flex items-center gap-1">
-          <CalendarDays className="h-3 w-3" aria-hidden />
+          <CalendarDays className="size-3" aria-hidden />
           {formatDate(task.dueDate, {
             month: "short",
             day: "numeric",

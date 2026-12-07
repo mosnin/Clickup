@@ -182,7 +182,7 @@ export function AnimatedBar({
   if (appearance.chartStyle === "ring") {
     return (
       <span
-        className="meter-ring relative inline-flex h-9 w-9 items-center justify-center align-middle"
+        className="meter-ring relative inline-flex size-9 items-center justify-center align-middle"
         style={{ ["--meter-turn" as string]: `${clamped / 100}turn` }}
       >
         <span className="relative text-micro font-medium tabular-nums">
@@ -215,7 +215,7 @@ export function PresenceDot({
   return (
     <span className={`relative inline-flex h-1.5 w-1.5 ${className ?? ""}`}>
       {online && (
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500/60" />
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500/60" />
       )}
       <span
         className={`relative inline-flex h-1.5 w-1.5 rounded-full ${

@@ -152,7 +152,7 @@ function VideoReviewOverlay({
       aria-label={media.filename ? `Review ${media.filename}` : "Review video"}
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
     >
-      <div className="bento flex max-h-[95vh] w-full max-w-[1520px] flex-col overflow-hidden rounded-2xl bg-[var(--chat-surface)] md:flex-row">
+      <div className="bento flex max-h-[95vh] w-full max-w-380 flex-col overflow-hidden rounded-2xl bg-[var(--chat-surface)] md:flex-row">
         <div className="flex min-w-0 flex-1 flex-col bg-black">
           <div className="flex items-center justify-between px-3 py-2">
             <span className="truncate text-xs text-white/80">
@@ -248,7 +248,7 @@ function VideoReviewOverlay({
           </div>
         </div>
 
-        <div className="flex h-72 w-full shrink-0 flex-col border-t border-[var(--chat-hairline)] md:h-auto md:w-[380px] md:border-l md:border-t-0">
+        <div className="flex h-72 w-full shrink-0 flex-col border-t border-[var(--chat-hairline)] md:h-auto md:w-95 md:border-l md:border-t-0">
           <VideoReviewPanel
             context={review}
             currentTime={currentTime}

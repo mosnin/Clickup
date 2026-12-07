@@ -1037,9 +1037,9 @@ export function EditableGrid({
                       aria-label={`Remove ${tile.title}`}
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => remove(w.id)}
-                      className="tap-target pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full bg-card text-foreground shadow-md ring-1 ring-border hover:bg-muted"
+                      className="tap-target pointer-events-auto flex size-6 items-center justify-center rounded-full bg-card text-foreground shadow-md ring-1 ring-border hover:bg-muted"
                     >
-                      <X className="h-3 w-3" />
+                      <X className="size-3" />
                     </button>
                   </div>
 
@@ -1463,9 +1463,9 @@ function ResizeGrip({
       // inside the tile's corner rather than hanging off it, so it can never
       // be clipped by a neighbour or land in the gutter.
       data-resize-grip
-      className="absolute bottom-0 right-0 z-20 flex h-9 w-9 cursor-nwse-resize touch-none items-end justify-end rounded-br-2xl p-1.5 text-muted-foreground opacity-60 transition-opacity hover:text-foreground hover:opacity-100 focus-visible:opacity-100 group-hover/tile:opacity-100"
+      className="absolute bottom-0 right-0 z-20 flex size-9 cursor-nwse-resize touch-none items-end justify-end rounded-br-2xl p-1.5 text-muted-foreground opacity-60 transition-opacity hover:text-foreground hover:opacity-100 focus-visible:opacity-100 group-hover/tile:opacity-100"
     >
-      <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden>
+      <svg viewBox="0 0 12 12" className="size-3" aria-hidden>
         {/* Two corner strokes: the universal "pull me" mark, pointing along
             the axis the drag actually works on. */}
         <path

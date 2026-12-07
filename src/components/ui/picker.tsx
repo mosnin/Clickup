@@ -139,7 +139,7 @@ export function Picker({
         )}
       >
         <span className="truncate">{label}</span>
-        <ChevronDown className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
+        <ChevronDown className="size-3 flex-shrink-0 text-muted-foreground" />
       </button>
 
       {typeof document !== "undefined" &&
@@ -163,8 +163,8 @@ export function Picker({
                   transition={{ duration: 0.18, ease: EASE }}
                   className="w-64 overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-lg"
                 >
-            <div className="flex items-center gap-2 border-b border-border px-3 py-2 transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
-              <Search className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+            <div className="flex items-center gap-2 border-b border-border px-3 py-2 transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+              <Search className="size-3.5 flex-shrink-0 text-muted-foreground" />
               <input
                 ref={inputRef}
                 value={query}
@@ -213,7 +213,7 @@ export function Picker({
                       </span>
                     )}
                     {o.id === selectedId && (
-                      <Check className="h-3.5 w-3.5 flex-shrink-0" />
+                      <Check className="size-3.5 flex-shrink-0" />
                     )}
                   </button>
                 </li>

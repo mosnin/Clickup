@@ -66,7 +66,7 @@ export function Switch({
         initial={false}
         animate={{ x: checked ? 16 : 4, scale: squish ? 0.88 : 1 }}
         transition={THUMB_SPRING}
-        className="inline-block h-4 w-4 rounded-full bg-background shadow-xs"
+        className="inline-block size-4 rounded-full bg-background shadow-xs"
       />
     </button>
   );

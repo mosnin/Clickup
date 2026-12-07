@@ -114,7 +114,7 @@ export function HuddleBar({ className }: { className?: string }) {
               onClick={dismissError}
               className="tap-target chat-icon-button"
             >
-              <X aria-hidden className="h-3 w-3" />
+              <X aria-hidden className="size-3" />
             </button>
           </p>
         ) : null}
@@ -135,7 +135,7 @@ export function HuddleBar({ className }: { className?: string }) {
           data-testid="huddle-leave"
           className="tap-target flex items-center gap-1.5 rounded-full bg-red-600 px-3 py-1.5 text-mini font-medium text-white hover:bg-red-700"
         >
-          <PhoneOff aria-hidden className="h-4 w-4" />
+          <PhoneOff aria-hidden className="size-4" />
           Leave
         </button>
       </div>

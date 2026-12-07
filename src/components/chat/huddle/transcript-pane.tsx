@@ -53,7 +53,7 @@ export function TranscriptToggle() {
         session.transcriptionEnabled && canCaption ? "text-foreground" : "",
       )}
     >
-      <Captions aria-hidden className="h-4 w-4" />
+      <Captions aria-hidden className="size-4" />
       <span className="sr-only">Live captions</span>
     </button>
   );

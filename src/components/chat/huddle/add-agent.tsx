@@ -51,7 +51,7 @@ export function AddAgentControl() {
         onClick={() => setOpen((value) => !value)}
         className="tap-target chat-icon-button disabled:cursor-not-allowed disabled:opacity-45"
       >
-        <Bot aria-hidden className="h-4 w-4" />
+        <Bot aria-hidden className="size-4" />
       </button>
 
       <Popover

@@ -80,7 +80,7 @@ export function SprintsPanel({ workspaceId }: { workspaceId: Id<"workspaces"> })
               setCreating(false);
             }}
           >
-            <Plus className="h-4 w-4" /> New sprint from template
+            <Plus className="size-4" /> New sprint from template
           </Button>
           <Button
             size="sm"
@@ -134,7 +134,7 @@ export function SprintsPanel({ workspaceId }: { workspaceId: Id<"workspaces"> })
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
             <Button size="sm" onClick={() => setTemplating(true)}>
-              <Plus className="h-4 w-4" /> Browse templates
+              <Plus className="size-4" /> Browse templates
             </Button>
             <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
               Blank sprint
@@ -429,14 +429,14 @@ function SprintCard({
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-label={open ? "Collapse" : "Expand"}
-          className="tap-target inline-flex h-5 w-5 items-center justify-center text-muted-foreground"
+          className="tap-target inline-flex size-5 items-center justify-center text-muted-foreground"
         >
           <motion.span
             animate={{ rotate: open ? 90 : 0 }}
             transition={{ duration: 0.25, ease: EASE }}
             className="inline-flex"
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="size-4" />
           </motion.span>
         </button>
         <span className="font-medium">{sprint.name}</span>
@@ -501,9 +501,9 @@ function SprintCard({
               onExpire: () => remove({ sprintId: sprint._id }),
             });
           }}
-          className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
+          className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          <Trash2 className="size-3.5" />
         </button>
       </div>
 
@@ -588,7 +588,7 @@ function SprintCard({
                       <span
                         aria-hidden
                         className={cn(
-                          "h-1.5 w-1.5 flex-shrink-0 rounded-full",
+                          "size-1.5 flex-shrink-0 rounded-full",
                           t.statusCategory === "complete" ||
                             t.statusCategory === "closed"
                             ? "bg-emerald-500"
@@ -657,7 +657,7 @@ function RetrospectiveField({
           update({ sprintId: sprint._id, retrospective: value });
           toast("Saved");
         }}
-        className="mt-2 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="mt-2 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       />
     </div>
   );

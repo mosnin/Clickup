@@ -271,13 +271,13 @@ export function ListPage({
               )}
             >
               <Star
-                className={cn("h-4 w-4", isFavorited && "fill-current")}
+                className={cn("size-4", isFavorited && "fill-current")}
                 aria-hidden
               />
             </Button>
             <Button variant="outline" size="sm" asChild>
               <Link href={`/dashboard/l/${list._id}/settings`}>
-                <Settings className="h-4 w-4" />
+                <Settings className="size-4" />
                 Settings
               </Link>
             </Button>
@@ -474,7 +474,7 @@ function SavedViewsBar({
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
-              <X className="h-3 w-3" />
+              <X className="size-3" />
             </button>
           </span>
         );
@@ -512,7 +512,7 @@ function SavedViewsBar({
           onClick={() => setNaming(true)}
           className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
-          <Plus className="h-3 w-3" /> Save view
+          <Plus className="size-3" /> Save view
         </button>
       )}
     </div>
@@ -675,7 +675,7 @@ function FilterBar({
           onClick={clearAll}
           className="tap-target inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground"
         >
-          <X className="h-3 w-3" /> Clear
+          <X className="size-3" /> Clear
         </button>
       )}
     </div>
@@ -703,7 +703,7 @@ function PageSkeleton() {
             key={i}
             className="flex items-center gap-3 border-t border-border px-3 py-2.5"
           >
-            <div className="h-5 w-5 animate-pulse rounded-full bg-muted" />
+            <div className="size-5 animate-pulse rounded-full bg-muted" />
             <div
               className="h-4 animate-pulse rounded-full bg-muted/70"
               style={{ width: `${55 - i * 8}%` }}

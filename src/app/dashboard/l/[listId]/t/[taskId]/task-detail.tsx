@@ -248,7 +248,7 @@ function TaskEditor({
               >
                 <span
                   aria-hidden
-                  className="inline-block h-1.5 w-1.5 rounded-full"
+                  className="inline-block size-1.5 rounded-full"
                   style={{ backgroundColor: currentStatus.color }}
                 />
                 {currentStatus.name}
@@ -282,7 +282,7 @@ function TaskEditor({
           onClick={onToggleComplete}
           whileTap={{ scale: 0.85 }}
           className={cn(
-            "tap-target mt-1 inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors sm:mt-1.5",
+            "tap-target mt-1 inline-flex size-7 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors sm:mt-1.5",
             isDone ? "text-white" : "text-transparent",
           )}
           style={{
@@ -296,14 +296,14 @@ function TaskEditor({
             transition={{ type: "spring", stiffness: 500, damping: 22 }}
             className="inline-flex"
           >
-            <Check className="h-4 w-4" strokeWidth={3} />
+            <Check className="size-4" strokeWidth={3} />
           </motion.span>
         </motion.button>
         {task.milestone && (
           <span
             aria-hidden
             title="Milestone"
-            className="mt-3 inline-block h-2.5 w-2.5 flex-shrink-0 rotate-45 border-[1.5px] border-foreground/70 sm:mt-3.5"
+            className="mt-3 inline-block size-2.5 flex-shrink-0 rotate-45 border-[1.5px] border-foreground/70 sm:mt-3.5"
           />
         )}
         <input
@@ -374,7 +374,7 @@ function TaskEditor({
                   }
                 }}
               >
-                <Sparkles className="h-3.5 w-3.5" />
+                <Sparkles className="size-3.5" />
                 {aiPending ? "Drafting…" : "Draft with AI"}
               </Button>
             </div>
@@ -583,8 +583,8 @@ function TaskEditor({
             >
               <span
                 className={cn(
-                  "absolute top-0.5 h-5 w-5 rounded-full bg-background shadow-sm transition-transform",
-                  task.milestone ? "translate-x-[1.375rem]" : "translate-x-0.5",
+                  "absolute top-0.5 size-5 rounded-full bg-background shadow-sm transition-transform",
+                  task.milestone ? "translate-x-5.5" : "translate-x-0.5",
                 )}
               />
             </button>
@@ -868,12 +868,12 @@ function Field({
 function DetailSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="-mx-4 flex min-h-[52px] items-center gap-2.5 border-b border-border py-2 sm:-mx-6 sm:px-6">
-        <div className="h-4 w-4 animate-pulse rounded-full bg-muted" />
+      <div className="-mx-4 flex min-h-13 items-center gap-2.5 border-b border-border py-2 sm:-mx-6 sm:px-6">
+        <div className="size-4 animate-pulse rounded-full bg-muted" />
         <div className="h-4 w-40 animate-pulse rounded-full bg-muted" />
       </div>
       <div className="flex items-center gap-3">
-        <div className="h-7 w-7 animate-pulse rounded-full bg-muted" />
+        <div className="size-7 animate-pulse rounded-full bg-muted" />
         <div className="h-9 w-2/3 animate-pulse rounded-full bg-muted" />
       </div>
       <div className="gap-10 lg:grid lg:grid-cols-[minmax(0,1fr)_300px]">

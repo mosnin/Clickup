@@ -28,11 +28,11 @@ export function FloatingNavToggle() {
       aria-label="Show navigation"
       onClick={() => setOpen(true)}
       className={cn(
-        "panel tap-target fixed left-3 top-3 z-50 flex h-9 w-9 items-center justify-center rounded-full",
+        "panel tap-target fixed left-3 top-3 z-50 flex size-9 items-center justify-center rounded-full",
         "text-muted-foreground transition-colors hover:text-foreground",
       )}
     >
-      <PanelLeft className="h-4 w-4" />
+      <PanelLeft className="size-4" />
     </button>
   );
 }

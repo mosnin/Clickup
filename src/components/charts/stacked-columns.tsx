@@ -124,7 +124,7 @@ export function StackedColumns({
           <div key={i} className="flex min-w-0 flex-1 flex-col items-center">
             <div
               className={cn(
-                "grow-col flex w-3.5 flex-col-reverse justify-start gap-[3px]",
+                "grow-col flex w-3.5 flex-col-reverse justify-start gap-0.75",
                 grown && "grow-col-on",
               )}
               style={{ height, "--grow-delay": `${i * 55}ms` } as React.CSSProperties}

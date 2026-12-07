@@ -245,7 +245,7 @@ function Switch({
     >
       <span
         className={cn(
-          "inline-block h-4 w-4 rounded-full bg-background shadow-xs transition-transform",
+          "inline-block size-4 rounded-full bg-background shadow-xs transition-transform",
           checked ? "translate-x-4" : "translate-x-1",
         )}
       />
@@ -533,7 +533,7 @@ function BlueprintsSection({
             />
           ) : (
             <Button size="sm" onClick={() => setCreating(true)}>
-              <Plus className="h-4 w-4" /> New blueprint
+              <Plus className="size-4" /> New blueprint
             </Button>
           )}
         </div>
@@ -598,9 +598,9 @@ function BlueprintsSection({
                       title={`Delete ${bp.name}`}
                       aria-label={`Delete ${bp.name}`}
                       onClick={() => deleteBlueprint(bp)}
-                      className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
+                      className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="size-3.5" />
                     </button>
                   </div>
                 </div>

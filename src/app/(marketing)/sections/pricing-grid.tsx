@@ -59,7 +59,7 @@ export function PricingGrid() {
             aria-hidden
             className="relative flex h-32 items-end justify-end overflow-hidden px-6 pb-0 sm:h-40 lg:h-auto"
           >
-            <div className="flex h-[min(100%,190px)] w-full max-w-[260px] items-end">
+            <div className="flex h-[min(100%,190px)] w-full max-w-65 items-end">
               {BARS.map((bar, i) => (
                 <div
                   key={i}
@@ -135,7 +135,7 @@ export function PricingGrid() {
                 )}
               />
 
-              <p className="mt-6 min-h-[60px] text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-6 min-h-15 text-sm leading-relaxed text-muted-foreground">
                 {tier.blurb}
               </p>
 

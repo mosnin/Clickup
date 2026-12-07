@@ -139,7 +139,7 @@ export function Stories() {
               <article
                 key={story.org}
                 className={cn(
-                  "group relative flex min-h-[560px] flex-col bg-gradient-to-b text-navy-950",
+                  "group relative flex min-h-140 flex-col bg-gradient-to-b text-navy-950",
                   story.gradient,
                   i < STORIES.length - 1 &&
                     "border-b border-black/10 md:border-b-0 md:border-r",
@@ -178,7 +178,7 @@ export function Stories() {
                     reference to cut a photographed figure into the panel;
                     with a card in the well it just streaked horizontally
                     across all three columns and read as a rendering bug. */}
-                <div className="relative mt-2 flex h-[260px] w-full shrink-0 items-center justify-center overflow-hidden px-7">
+                <div className="relative mt-2 flex h-65 w-full shrink-0 items-center justify-center overflow-hidden px-7">
                   <div className="relative z-10 w-full rounded-xl bg-black/[0.07] p-4 ring-1 ring-black/10 backdrop-blur-[2px]">
                     <p className="text-micro font-semibold uppercase tracking-widest opacity-55">
                       On this team

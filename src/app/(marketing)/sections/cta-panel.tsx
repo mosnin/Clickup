@@ -63,7 +63,7 @@ export function CtaPanel() {
         <div className="relative overflow-hidden rounded-sheet mk-band ring-1 ring-white/10">
           <svg
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.04]"
+            className="pointer-events-none absolute inset-0 size-full opacity-[0.04]"
           >
             <defs>
               <pattern

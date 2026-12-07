@@ -239,7 +239,7 @@ function SidebarHeaderSwitcher() {
                   label="My workspace"
                   shape="squircle"
                   size="xs"
-                  className="mr-1 h-5 w-5 text-micro"
+                  className="mr-1 size-5 text-micro"
                 />
                 <span className="truncate">My workspace</span>
                 {ctx.kind === "personal" && <Check className="ml-auto size-4" />}
@@ -254,7 +254,7 @@ function SidebarHeaderSwitcher() {
                   label={ws.name}
                   shape="squircle"
                   size="xs"
-                  className="mr-1 h-5 w-5 text-micro"
+                  className="mr-1 size-5 text-micro"
                 />
                 <span className="min-w-0 flex-1 truncate">{ws.name}</span>
                 <span className="flex-shrink-0 text-micro uppercase tracking-wider text-muted-foreground">
@@ -543,7 +543,7 @@ function FavoritesGroup() {
                         label={f.name}
                         shape="squircle"
                         size="xs"
-                        className="h-4 w-4 text-micro"
+                        className="size-4 text-micro"
                       />
                     ) : f.color ? (
                       <span
@@ -887,7 +887,7 @@ function SpaceTree({
               color={space.color}
               shape="squircle"
               size="xs"
-              className="h-4 w-4 text-micro"
+              className="size-4 text-micro"
             />
             <span className="truncate">{visibleName}</span>
             {space.private && <Lock className="ml-auto size-3 flex-shrink-0" aria-hidden />}

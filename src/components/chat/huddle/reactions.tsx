@@ -47,7 +47,7 @@ export function ReactionControl() {
         onClick={() => setOpen((value) => !value)}
         className="tap-target chat-icon-button disabled:cursor-not-allowed disabled:opacity-45"
       >
-        <SmilePlus aria-hidden className="h-4 w-4" />
+        <SmilePlus aria-hidden className="size-4" />
       </button>
 
       <Popover

@@ -200,7 +200,7 @@ function MessageItem({
                   }
                   title={isResolved ? "Reopen" : "Mark resolved"}
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <CheckCircle2 className="size-3.5" />
                   {isResolved ? "Reopen" : "Resolve"}
                 </Button>
               )}
@@ -633,7 +633,7 @@ function Composer({
               size="sm"
               onClick={onDone}
             >
-              <X className="h-3 w-3" /> Cancel
+              <X className="size-3" /> Cancel
             </Button>
           )}
           <Button type="submit" size="sm" disabled={!body.trim() || pending}>

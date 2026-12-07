@@ -92,7 +92,7 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
         <Tooltip content="Claimed — someone is actively working on this">
         <span>
           <Lock
-            className="h-3 w-3 text-amber-700 dark:text-amber-500"
+            className="size-3 text-amber-700 dark:text-amber-500"
             aria-hidden
           />
         </span>
@@ -102,7 +102,7 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
         <Tooltip content="Blocked by other open tasks">
         <span>
           <Link2
-            className="h-3 w-3 text-red-600 dark:text-red-500"
+            className="size-3 text-red-600 dark:text-red-500"
             aria-hidden
           />
         </span>
@@ -111,7 +111,7 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
       {awaitingApproval && (
         <Tooltip content="Needs your approval before completion">
         <span>
-          <ShieldAlert className="h-3 w-3 text-brand-500" aria-hidden />
+          <ShieldAlert className="size-3 text-brand-500" aria-hidden />
         </span>
         </Tooltip>
       )}
@@ -121,7 +121,7 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
       {finished && (
         <Tooltip content="An agent finished this — waiting for your go-ahead">
         <span>
-          <PackageCheck className="h-3 w-3 text-brand-500" aria-hidden />
+          <PackageCheck className="size-3 text-brand-500" aria-hidden />
         </span>
         </Tooltip>
       )}
@@ -131,7 +131,7 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
       {held && (
         <Tooltip content="Held after repeated failure — agents will not pick this up">
         <span>
-          <TriangleAlert className="h-3 w-3 text-danger" aria-hidden />
+          <TriangleAlert className="size-3 text-danger" aria-hidden />
         </span>
         </Tooltip>
       )}

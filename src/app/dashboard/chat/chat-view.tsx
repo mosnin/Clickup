@@ -163,9 +163,9 @@ function ChannelRail({
           type="button"
           aria-label="New channel"
           onClick={() => setCreating(true)}
-          className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+          className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="size-3.5" />
         </button>
       </div>
 
@@ -232,7 +232,7 @@ function ChannelRail({
                       on ? "bg-accent" : "hover:bg-accent/60",
                     )}
                   >
-                    <Hash className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+                    <Hash className="mt-0.5 size-3.5 flex-shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">
                         <span
@@ -475,7 +475,7 @@ function Room({
         <SidebarTrigger className="md:hidden" />
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold">
-            <Hash className="h-3.5 w-3.5 text-muted-foreground" />
+            <Hash className="size-3.5 text-muted-foreground" />
             <span className="truncate">{thread.channel.name}</span>
           </h2>
           {thread.channel.topic && (
@@ -497,7 +497,7 @@ function Room({
             status === "live" ? "text-foreground" : "text-muted-foreground",
           )}
         >
-          <Radio className="h-3 w-3" />
+          <Radio className="size-3" />
           {status === "live" ? "live" : "convex"}
         </span>
       </header>

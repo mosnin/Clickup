@@ -55,7 +55,7 @@ export function FieldTypePicker({
         <label className="soft-field flex min-w-0 flex-1 items-center gap-2 px-3 py-2">
           <Search
             aria-hidden
-            className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground"
+            className="size-3.5 flex-shrink-0 text-muted-foreground"
           />
           <input
             value={query}
@@ -136,7 +136,7 @@ function FieldTypeTile({
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
-        "bento lift flex h-full w-full min-w-0 flex-col gap-2 rounded-2xl bg-card p-4 text-left",
+        "bento lift flex size-full min-w-0 flex-col gap-2 rounded-2xl bg-card p-4 text-left",
         selected && "bg-card",
       )}
     >
@@ -191,7 +191,7 @@ function MiniStars({ filled, total }: { filled: number; total: number }) {
           key={i}
           viewBox="0 0 20 20"
           className={cn(
-            "h-3.5 w-3.5",
+            "size-3.5",
             i < filled ? "text-foreground" : "text-muted-foreground/35",
           )}
           fill="currentColor"
@@ -238,9 +238,9 @@ function FieldMiniature({ type }: { type: FieldType }) {
         <span className="flex items-center gap-2">
           <span
             aria-hidden
-            className="grid h-4 w-4 place-items-center rounded border border-foreground bg-foreground"
+            className="grid size-4 place-items-center rounded border border-foreground bg-foreground"
           >
-            <svg viewBox="0 0 16 16" className="h-3 w-3 text-background">
+            <svg viewBox="0 0 16 16" className="size-3 text-background">
               <path
                 d="M3.5 8.5l3 3 6-7"
                 fill="none"

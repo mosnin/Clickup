@@ -476,7 +476,7 @@ function AddTaskButton({ listId }: { listId: Id<"lists"> }) {
         size="sm"
         onClick={() => setOpen(true)}
       >
-        <Plus className="h-4 w-4" /> Add task
+        <Plus className="size-4" /> Add task
       </Button>
     );
   }
@@ -542,7 +542,7 @@ function UndatedChip({ task }: { task: Doc<"tasks"> }) {
       {task.priority && (
         <PriorityDot
           priority={task.priority as TaskPriority}
-          className="h-1.5 w-1.5"
+          className="size-1.5"
         />
       )}
       <span className="truncate">{task.title}</span>

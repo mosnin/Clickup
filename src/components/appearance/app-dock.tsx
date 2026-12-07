@@ -274,7 +274,7 @@ export function AppDock() {
 
             const body = (
               <>
-                <Icon className="h-5 w-5" />
+                <Icon className="size-5" />
                 {badge > 0 && (
                   <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-micro font-medium text-background">
                     {badge > 9 ? "9+" : badge}
@@ -283,7 +283,7 @@ export function AppDock() {
                 {active && (
                   <span
                     aria-hidden
-                    className="absolute -bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-foreground"
+                    className="absolute -bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-foreground"
                   />
                 )}
               </>
@@ -310,7 +310,7 @@ export function AppDock() {
                 hold.current.timer = null;
               },
               className: cn(
-                "relative flex h-11 w-11 items-center justify-center rounded-xl transition-colors",
+                "relative flex size-11 items-center justify-center rounded-xl transition-colors",
                 active
                   ? "bg-accent text-foreground"
                   : "text-muted-foreground hover:text-foreground",
@@ -418,7 +418,7 @@ function AgentsPanel({ onClose }: { onClose: () => void }) {
               <span
                 aria-hidden
                 className={cn(
-                  "h-1.5 w-1.5 flex-shrink-0 rounded-full",
+                  "size-1.5 flex-shrink-0 rounded-full",
                   a.lastSeenAt && now - a.lastSeenAt < 120_000
                     ? "bg-foreground"
                     : "bg-muted-foreground/40",

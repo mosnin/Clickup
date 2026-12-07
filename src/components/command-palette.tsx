@@ -679,9 +679,9 @@ export function CommandPalette() {
           >
             <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
               {awaitingTitle || createTitle ? (
-                <Plus className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+                <Plus className="size-4 flex-shrink-0 text-muted-foreground" />
               ) : (
-                <Search className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+                <Search className="size-4 flex-shrink-0 text-muted-foreground" />
               )}
               <input
                 ref={inputRef}
@@ -710,7 +710,7 @@ export function CommandPalette() {
               {awaitingTitle ? (
                 <p className="px-3 py-6 text-center text-sm text-muted-foreground">
                   Type the task title and press{" "}
-                  <CornerDownLeft className="inline h-3 w-3" />, you&apos;ll
+                  <CornerDownLeft className="inline size-3" />, you&apos;ll
                   pick the list next.
                 </p>
               ) : items.length === 0 ? (
@@ -754,7 +754,7 @@ export function CommandPalette() {
                           />
                         )}
                         {Icon ? (
-                          <Icon className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+                          <Icon className="size-4 flex-shrink-0 text-muted-foreground" />
                         ) : null}
                         <span className="min-w-0 flex-1 truncate">
                           {item.label}
@@ -765,7 +765,7 @@ export function CommandPalette() {
                           </span>
                         )}
                         {i === highlight && (
-                          <CornerDownLeft className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
+                          <CornerDownLeft className="size-3 flex-shrink-0 text-muted-foreground" />
                         )}
                       </button>
                     </div>

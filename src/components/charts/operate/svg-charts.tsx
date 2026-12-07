@@ -195,7 +195,7 @@ function Legend({
         <li key={s.key} className="flex min-w-0 items-center gap-1.5">
           <span
             aria-hidden
-            className="h-2 w-2 flex-shrink-0 rounded-full"
+            className="size-2 flex-shrink-0 rounded-full"
             style={{ background: seriesColor(style.palette, i) }}
           />
           <span className="truncate">{s.label}</span>

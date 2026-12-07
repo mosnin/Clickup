@@ -440,7 +440,7 @@ function GroupHeaderRow({
           {color && (
             <span
               aria-hidden
-              className="h-2 w-2 flex-shrink-0 rounded-full"
+              className="size-2 flex-shrink-0 rounded-full"
               style={{ backgroundColor: color }}
             />
           )}
@@ -629,7 +629,7 @@ function BulkMenuItem({
       {swatch && (
         <span
           aria-hidden
-          className="h-2 w-2 rounded-full"
+          className="size-2 rounded-full"
           style={{ backgroundColor: swatch }}
         />
       )}
@@ -928,7 +928,7 @@ function TaskRow({
             }
           }}
           whileTap={{ scale: 0.8 }}
-          className="tap-target inline-flex h-5 w-5 items-center justify-center rounded-full border-2 transition-colors"
+          className="tap-target inline-flex size-5 items-center justify-center rounded-full border-2 transition-colors"
           style={{
             borderColor: status?.color ?? "var(--color-border)",
             backgroundColor: isDone ? status?.color : "transparent",
@@ -936,7 +936,7 @@ function TaskRow({
         >
           <motion.svg
             viewBox="0 0 16 16"
-            className="h-3 w-3 text-white"
+            className="size-3 text-white"
             aria-hidden
             initial={false}
             animate={{ scale: isDone ? 1 : 0, opacity: isDone ? 1 : 0 }}
@@ -974,11 +974,11 @@ function TaskRow({
               aria-label={expanded ? "Collapse subtasks" : "Expand subtasks"}
               aria-expanded={expanded}
               onClick={() => setExpanded((v) => !v)}
-              className="tap-target inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="tap-target inline-flex size-5 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <ChevronRight
                 className={cn(
-                  "h-3.5 w-3.5 transition-transform",
+                  "size-3.5 transition-transform",
                   expanded && "rotate-90",
                 )}
               />
@@ -988,7 +988,7 @@ function TaskRow({
             <span
               aria-hidden
               title="Milestone"
-              className="h-2 w-2 flex-shrink-0 rotate-45 border border-foreground/60"
+              className="size-2 flex-shrink-0 rotate-45 border border-foreground/60"
             />
           )}
           <Link
@@ -1041,9 +1041,9 @@ function TaskRow({
               onExpire: () => remove({ taskId: task._id }),
             });
           }}
-          className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="size-3.5" />
         </button>
       </TableCell>
       </motion.tr>
@@ -1174,7 +1174,7 @@ function ChildTaskRow({
             }
           }}
           whileTap={{ scale: 0.8 }}
-          className="tap-target inline-flex h-4 w-4 items-center justify-center rounded-full border-2 transition-colors"
+          className="tap-target inline-flex size-4 items-center justify-center rounded-full border-2 transition-colors"
           style={{
             borderColor: status?.color ?? "var(--color-border)",
             backgroundColor: isDone ? status?.color : "transparent",
@@ -1182,7 +1182,7 @@ function ChildTaskRow({
         >
           <motion.svg
             viewBox="0 0 16 16"
-            className="h-2.5 w-2.5 text-white"
+            className="size-2.5 text-white"
             aria-hidden
             initial={false}
             animate={{ scale: isDone ? 1 : 0, opacity: isDone ? 1 : 0 }}
@@ -1264,7 +1264,7 @@ function NewTaskRow({ listId }: { listId: Id<"lists"> }) {
   return (
     <form onSubmit={submit} className="border-t border-border px-5 py-3">
       <div className="flex items-center gap-2">
-        <Plus className="h-4 w-4 text-muted-foreground" aria-hidden />
+        <Plus className="size-4 text-muted-foreground" aria-hidden />
         <input
           type="text"
           value={title}

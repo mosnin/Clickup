@@ -272,15 +272,15 @@ function PersonRow({
         {unassigned ? (
           <span
             aria-hidden
-            className="inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
+            className="inline-flex size-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
           >
-            <Minus className="h-4 w-4" />
+            <Minus className="size-4" />
           </span>
         ) : (
           <span
             aria-hidden
             style={identityFill(bucket.id)}
-            className="inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-sm font-medium text-white"
+            className="inline-flex size-9 flex-shrink-0 items-center justify-center rounded-full text-sm font-medium text-white"
           >
             {initial}
           </span>
@@ -326,7 +326,7 @@ function PersonRow({
               key={task._id}
               href={taskPeekHref(searchParams, task._id)}
               scroll={false}
-              className="inline-flex max-w-[13rem] items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs text-foreground/80 hover:bg-muted/70"
+              className="inline-flex max-w-52 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs text-foreground/80 hover:bg-muted/70"
             >
               {task.priority && (
                 <PriorityDot priority={task.priority as TaskPriority} />

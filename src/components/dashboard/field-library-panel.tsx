@@ -126,7 +126,7 @@ export function FieldLibraryPanel({
         </div>
         {!creating && (
           <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
-            <Plus className="h-3.5 w-3.5" /> New field
+            <Plus className="size-3.5" /> New field
           </Button>
         )}
       </div>
@@ -192,9 +192,9 @@ export function FieldLibraryPanel({
                     type="button"
                     aria-label={`Delete ${field.name}`}
                     onClick={() => deleteField(field)}
-                    className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
+                    className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="size-3.5" />
                   </button>
                 </div>
               </motion.li>

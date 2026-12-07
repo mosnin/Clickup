@@ -440,7 +440,7 @@ function Option({
               <span
                 aria-label={e.stance}
                 className={cn(
-                  "mt-[3px] flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center rounded text-micro font-semibold leading-none",
+                  "mt-0.75 flex size-3.5 flex-shrink-0 items-center justify-center rounded text-micro font-semibold leading-none",
                   e.stance === "supports" &&
                     "bg-[var(--color-pastel-green)] text-foreground",
                   e.stance === "refutes" &&

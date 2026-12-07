@@ -213,8 +213,8 @@ function ExecutionPolicyForm({
           )}
         >
           <span className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-pastel-blue text-neutral-900">
-              <Users className="h-4 w-4" />
+            <span className="flex size-9 items-center justify-center rounded-full bg-pastel-blue text-neutral-900">
+              <Users className="size-4" />
             </span>
             <span>
               <span className="block text-sm font-semibold">Supervised</span>
@@ -237,8 +237,8 @@ function ExecutionPolicyForm({
           )}
         >
           <span className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-pastel-green text-neutral-900">
-              <Bot className="h-4 w-4" />
+            <span className="flex size-9 items-center justify-center rounded-full bg-pastel-green text-neutral-900">
+              <Bot className="size-4" />
             </span>
             <span>
               <span className="block text-sm font-semibold">
@@ -254,7 +254,7 @@ function ExecutionPolicyForm({
 
       <Card className="mt-3 p-5">
         <div className="flex items-start gap-3">
-          <ShieldCheck className="mt-0.5 h-4 w-4 flex-shrink-0 text-brand-600 dark:text-brand-500" />
+          <ShieldCheck className="mt-0.5 size-4 flex-shrink-0 text-brand-600 dark:text-brand-500" />
           <div>
             <p className="text-sm font-medium">Non-negotiable safety gates</p>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
@@ -551,9 +551,9 @@ function MembersSection({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
                               }
                               disabled={isLastOwner}
                               onClick={onLeave}
-                              className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                              className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                             >
-                              <LogOut className="h-4 w-4" />
+                              <LogOut className="size-4" />
                             </button>
                           ) : (
                             canEditThisRole && (
@@ -569,9 +569,9 @@ function MembersSection({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
                                 onClick={() =>
                                   onRemove(m.clerkId, m.name || m.email)
                                 }
-                                className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                                className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                               >
-                                <Trash2 className="h-4 w-4" />
+                                <Trash2 className="size-4" />
                               </button>
                             )
                           )}
@@ -667,7 +667,7 @@ function InviteForm({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
         <option value="admin">Admin</option>
       </select>
       <Button type="submit" size="sm" disabled={!email.trim() || pending}>
-        <UserPlus className="h-3.5 w-3.5" />
+        <UserPlus className="size-3.5" />
         {pending ? "Sending…" : "Invite"}
       </Button>
     </form>
@@ -713,9 +713,9 @@ function PendingInviteRow({
             aria-label={`Copy invite link for ${email}`}
             title="Copy invite link — useful if the invite email never arrives"
             onClick={copyLink}
-            className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <Copy className="h-4 w-4" />
+            <Copy className="size-4" />
           </button>
           <button
             type="button"
@@ -727,9 +727,9 @@ function PendingInviteRow({
                 onExpire: () => revoke({ inviteId }),
               });
             }}
-            className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="size-4" />
           </button>
         </div>
       </TableCell>
@@ -756,7 +756,7 @@ function ImportSection() {
           </p>
         </div>
         <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-          <Upload className="h-3.5 w-3.5" /> Import CSV
+          <Upload className="size-3.5" /> Import CSV
         </Button>
       </Card>
       <ImportDialog open={open} onClose={() => setOpen(false)} />
@@ -816,7 +816,7 @@ function ExportSection({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
           </p>
         </div>
         <Button size="sm" variant="outline" disabled={pending} onClick={onExport}>
-          <Download className="h-3.5 w-3.5" />
+          <Download className="size-3.5" />
           {pending ? "Preparing…" : "Export JSON"}
         </Button>
       </Card>
@@ -878,9 +878,9 @@ function SlackIntegration({
                 onExpire: () => remove({ integrationId: integration._id }),
               });
             }}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="size-4" />
           </button>
         )}
       </div>

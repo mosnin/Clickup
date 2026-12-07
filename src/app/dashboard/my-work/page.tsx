@@ -240,7 +240,7 @@ function TaskRow({
             before the restyle — kept as the row's small circular monogram. */}
         <span
           aria-hidden
-          className="h-2.5 w-2.5 flex-shrink-0 rounded-full"
+          className="size-2.5 flex-shrink-0 rounded-full"
           style={{ backgroundColor: row.statusColor }}
           title={row.statusName}
         />
@@ -254,7 +254,7 @@ function TaskRow({
         <span className="flex flex-shrink-0 flex-wrap items-center gap-1.5">
           {needsApproval && (
             <span className="ui-chip inline-flex flex-shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-tiny font-medium">
-              <ShieldAlert className="h-3 w-3" aria-hidden /> Approval
+              <ShieldAlert className="size-3" aria-hidden /> Approval
             </span>
           )}
 

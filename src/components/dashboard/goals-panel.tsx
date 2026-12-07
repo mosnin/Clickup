@@ -103,7 +103,7 @@ export function GoalsPanel({
           variant="outline"
           onClick={() => setShowForm((v) => !v)}
         >
-          <Plus className="h-3.5 w-3.5" /> New goal
+          <Plus className="size-3.5" /> New goal
         </Button>
       </div>
 
@@ -286,9 +286,9 @@ function TracksChip({
         type="button"
         aria-label={`Stop tracking ${name}`}
         onClick={onClear}
-        className="tap-target inline-flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground"
+        className="tap-target inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground"
       >
-        <X className="h-3 w-3" />
+        <X className="size-3" />
       </button>
     </span>
   );
@@ -391,9 +391,9 @@ function GoalRow({
                 onExpire: () => remove({ goalId: goal._id }),
               });
             }}
-            className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash2 className="size-3.5" />
           </button>
         </div>
       </div>

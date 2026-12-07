@@ -42,7 +42,7 @@ export function PriorityDot({
     <span
       aria-label={`${PRIORITY_LABEL[priority]} priority`}
       title={`${PRIORITY_LABEL[priority]} priority`}
-      className={cn("inline-block h-2 w-2 flex-shrink-0 rounded-full", className)}
+      className={cn("inline-block size-2 flex-shrink-0 rounded-full", className)}
       style={{ backgroundColor: PRIORITY_COLOR[priority] }}
     />
   );
@@ -65,7 +65,7 @@ export function PriorityChip({
     >
       <span
         aria-hidden
-        className="h-1.5 w-1.5 rounded-full"
+        className="size-1.5 rounded-full"
         style={{ backgroundColor: PRIORITY_COLOR[priority] }}
       />
       {PRIORITY_LABEL[priority]}

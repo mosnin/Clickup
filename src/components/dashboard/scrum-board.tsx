@@ -465,7 +465,7 @@ function TaskCardBody({
           <span
             aria-label="Milestone"
             title="Milestone"
-            className="mt-1 h-2 w-2 flex-shrink-0 rotate-45 border border-foreground/60"
+            className="mt-1 size-2 flex-shrink-0 rotate-45 border border-foreground/60"
           />
         )}
       </div>
@@ -600,7 +600,7 @@ function EstimateBadge({
                   type="button"
                   onClick={() => choose(p)}
                   className={cn(
-                    "inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium transition-colors",
+                    "inline-flex size-7 items-center justify-center rounded-full text-xs font-medium transition-colors",
                     points === p
                       ? "bg-foreground text-background"
                       : "bg-muted hover:bg-border",

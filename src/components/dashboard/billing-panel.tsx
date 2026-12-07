@@ -278,7 +278,7 @@ function ScopeBilling({ scope }: { scope: Scope }) {
             },
           ].map((step, i) => (
             <li key={step.t} className="flex gap-3">
-              <span className="mt-0.5 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-semibold text-background tabular-nums">
+              <span className="mt-0.5 inline-flex size-6 flex-shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-semibold text-background tabular-nums">
                 {i + 1}
               </span>
               <span className="text-sm leading-relaxed">

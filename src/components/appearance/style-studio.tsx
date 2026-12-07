@@ -344,7 +344,7 @@ function StudioIsland() {
         <ExpandableScreenTrigger>
           <DynamicIsland id="style-island">
             <button
-              className="ui-inverted flex h-full w-full items-center justify-center gap-2.5 rounded-full px-4"
+              className="ui-inverted flex size-full items-center justify-center gap-2.5 rounded-full px-4"
               onClick={() => setSize(SIZE_PRESETS.COMPACT_LONG)}
               type="button"
             >
@@ -363,7 +363,7 @@ function StudioIsland() {
               <span className="whitespace-nowrap text-xs font-medium">
                 {selection ? `Style ${selection.label}` : "Style this screen"}
               </span>
-              <ChevronUp aria-hidden className="h-3.5 w-3.5 shrink-0 opacity-70" />
+              <ChevronUp aria-hidden className="size-3.5 shrink-0 opacity-70" />
             </button>
           </DynamicIsland>
         </ExpandableScreenTrigger>
@@ -514,8 +514,8 @@ function StudioSheet() {
               // means the sheet is exactly as tall as what it holds, right up
               // until it isn't — at which point the scroll region inside it
               // (not the sheet itself) is what gives.
-              "max-h-[58svh] min-h-[22rem] rounded-t-3xl shadow-[0_-14px_44px_-16px_rgb(0_0_0/0.32)]",
-              "sm:max-h-[min(34rem,72svh)] sm:max-w-[42rem] sm:rounded-3xl sm:shadow-[0_18px_54px_-18px_rgb(0_0_0/0.34)]",
+              "max-h-[58svh] min-h-88 rounded-t-3xl shadow-[0_-14px_44px_-16px_rgb(0_0_0/0.32)]",
+              "sm:max-h-[min(34rem,72svh)] sm:max-w-168 sm:rounded-3xl sm:shadow-[0_18px_54px_-18px_rgb(0_0_0/0.34)]",
             )}
             data-studio
             dragConstraints={{ top: 0, bottom: 0 }}
@@ -544,11 +544,11 @@ function StudioSheet() {
               />
               <button
                 aria-label="Back to the pill"
-                className="absolute right-1 top-0 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                className="absolute right-1 top-0 flex size-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                 onClick={collapse}
                 type="button"
               >
-                <ChevronDown className="h-5 w-5" />
+                <ChevronDown className="size-5" />
               </button>
             </div>
 

@@ -318,7 +318,7 @@ function RatingInput({ field, value, onCommit }: Props) {
               viewBox="0 0 20 20"
               aria-hidden
               className={cn(
-                "h-4 w-4",
+                "size-4",
                 star <= shown
                   ? "text-foreground"
                   : "text-muted-foreground/30",
@@ -423,7 +423,7 @@ function CheckboxInput({ value, onCommit }: Props) {
           e.currentTarget.checked ? { booleanValue: true } : { booleanValue: false },
         )
       }
-      className="h-4 w-4 rounded border-border accent-[var(--color-foreground)]"
+      className="size-4 rounded border-border accent-[var(--color-foreground)]"
     />
   );
 }
@@ -524,7 +524,7 @@ function LabelsInput({ field, value, onCommit }: Props) {
       {open && (
         <div className="absolute left-0 z-50 mt-1 w-56 max-w-[80vw] overflow-hidden rounded-2xl border border-border bg-popover shadow-lg">
           <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-            <Search aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+            <Search aria-hidden className="size-3.5 text-muted-foreground" />
             <input
               autoFocus
               value={query}
@@ -552,11 +552,11 @@ function LabelsInput({ field, value, onCommit }: Props) {
                   >
                     <span
                       aria-hidden
-                      className="h-2.5 w-2.5 flex-shrink-0 rounded-full"
+                      className="size-2.5 flex-shrink-0 rounded-full"
                       style={{ backgroundColor: optionColor(idx, opt.color) }}
                     />
                     <span className="min-w-0 flex-1 truncate">{opt.label}</span>
-                    {on && <Check className="h-3.5 w-3.5 flex-shrink-0" />}
+                    {on && <Check className="size-3.5 flex-shrink-0" />}
                   </button>
                 </li>
               );
@@ -660,7 +660,7 @@ function PeopleInput({ field, value, onCommit }: Props) {
             }}
             className="text-muted-foreground hover:text-foreground"
           >
-            <X className="h-3 w-3" />
+            <X className="size-3" />
           </button>
         </span>
       ))}
@@ -716,7 +716,7 @@ function RelationshipInput({ field, value, onCommit, taskId }: Props) {
             }}
             className="text-muted-foreground hover:text-foreground"
           >
-            <X className="h-3 w-3" />
+            <X className="size-3" />
           </button>
         </span>
       ))}
@@ -831,7 +831,7 @@ function FilesInput({ field, value, onCommit, taskId }: Props) {
                   }}
                   className="text-muted-foreground hover:text-foreground"
                 >
-                  <X className="h-3 w-3" />
+                  <X className="size-3" />
                 </button>
               </li>
             );

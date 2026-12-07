@@ -94,7 +94,7 @@ function ListCard({
         <div className="flex items-center gap-2">
           <span
             aria-hidden
-            className="inline-block h-2 w-2 rounded-full"
+            className="inline-block size-2 rounded-full"
             style={{ backgroundColor: list.color ?? "#a9c6f2" }}
           />
           <span className="font-medium">{list.name}</span>

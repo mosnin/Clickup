@@ -73,7 +73,7 @@ export function AgentStream({
         <span
           aria-hidden
           className={cn(
-            "h-1.5 w-1.5 rounded-full bg-muted-foreground/40 transition-all duration-300",
+            "size-1.5 rounded-full bg-muted-foreground/40 transition-all duration-300",
             live && "scale-150 bg-[var(--color-pastel-green)]",
           )}
         />

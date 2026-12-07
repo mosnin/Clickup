@@ -126,7 +126,7 @@ export function Hero() {
           there. Pure inline SVG, no external asset. */}
       <svg
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[440px] w-full"
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-110 w-full"
         viewBox="0 0 1200 440"
         fill="none"
         preserveAspectRatio="none"

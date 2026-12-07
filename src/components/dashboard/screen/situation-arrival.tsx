@@ -262,7 +262,7 @@ function Notice({
           came out as a five-word-tall column two words wide, which is how the
           harness found it. A real floor is what makes the actions drop to
           their own line instead. */}
-      <div className="min-w-[14rem] flex-1">{children}</div>
+      <div className="min-w-56 flex-1">{children}</div>
       <div className="flex flex-wrap items-center gap-2">{actions}</div>
     </motion.div>
   );

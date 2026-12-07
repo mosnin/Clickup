@@ -205,7 +205,7 @@ function SubtaskRow({
           }
         }}
         whileTap={{ scale: 0.8 }}
-        className="tap-target inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors"
+        className="tap-target inline-flex size-5 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors"
         style={{
           borderColor: status?.color ?? "var(--color-border)",
           backgroundColor: isDone ? status?.color : "transparent",
@@ -213,7 +213,7 @@ function SubtaskRow({
       >
         <motion.svg
           viewBox="0 0 16 16"
-          className="h-3 w-3 text-white"
+          className="size-3 text-white"
           aria-hidden
           initial={false}
           animate={{ scale: isDone ? 1 : 0, opacity: isDone ? 1 : 0 }}
@@ -255,9 +255,9 @@ function SubtaskRow({
             },
           });
         }}
-        className="tap-target inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="tap-target inline-flex size-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
       >
-        <X className="h-3.5 w-3.5" />
+        <X className="size-3.5" />
       </button>
     </motion.li>
   );

@@ -141,7 +141,7 @@ function ListsWidget({ project, lists }: ProjectWidgetContext) {
             className="tap-target"
             onClick={() => setCreating(true)}
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="size-3.5" />
             Add list
           </Button>
         )}
@@ -200,7 +200,7 @@ function ListsWidget({ project, lists }: ProjectWidgetContext) {
               >
                 <div>
                   <div className="flex items-center gap-2">
-                    <ListIcon className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+                    <ListIcon className="size-3.5 flex-shrink-0 text-muted-foreground" />
                     <span className="truncate text-sm font-medium">{l.name}</span>
                   </div>
                   {l.description && (

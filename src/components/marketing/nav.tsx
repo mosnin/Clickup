@@ -191,7 +191,7 @@ export function MarketingNav() {
                 aria-hidden
                 className={cn(
                   "relative block h-9 overflow-hidden transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                  scrolled ? "w-9" : "w-[9.25rem]",
+                  scrolled ? "w-9" : "w-37",
                 )}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -208,7 +208,7 @@ export function MarketingNav() {
                   src="/brand/operate-icon-white.svg"
                   alt=""
                   className={cn(
-                    "absolute left-0 top-0 h-9 w-9 transition-opacity duration-300",
+                    "absolute left-0 top-0 size-9 transition-opacity duration-300",
                     scrolled ? "opacity-100 delay-150" : "opacity-0",
                   )}
                 />
@@ -315,7 +315,7 @@ function ProductsDropdown({
   return (
     <div
       ref={rootRef}
-      className="absolute left-0 top-full mt-2 w-[26rem] rounded-2xl mk-panel-2 p-2 shadow-2xl backdrop-blur-xl"
+      className="absolute left-0 top-full mt-2 w-104 rounded-2xl mk-panel-2 p-2 shadow-2xl backdrop-blur-xl"
     >
       {PRODUCTS_MENU.items.map((item) => {
         const Icon = PRODUCT_ICONS[item.title] ?? LayoutGrid;
@@ -329,7 +329,7 @@ function ProductsDropdown({
             }}
             className="flex gap-3 rounded-xl p-3 transition-colors hover:bg-white/5"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/5 ring-1 ring-white/15">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/5 ring-1 ring-white/15">
               <Icon className="size-4 text-white/80" aria-hidden />
             </span>
             <span>

@@ -190,7 +190,7 @@ export function MessageActionBar({
         onClose={() => setTrayOpen(false)}
         anchorRef={trayAnchor}
         label="Choose a reaction"
-        className="max-w-[16rem]"
+        className="max-w-64"
       >
         <div className="grid grid-cols-6 gap-0.5 p-0.5">
           {REACTION_TRAY.map((emoji) => (

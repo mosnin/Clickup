@@ -217,7 +217,7 @@ export function WorkspaceView({ workspaceId }: { workspaceId: string }) {
                       <div className="flex items-center gap-2">
                         <span
                           aria-hidden
-                          className="inline-block h-3 w-3 rounded-full"
+                          className="inline-block size-3 rounded-full"
                           style={{ backgroundColor: space.color ?? "#a9c6f2" }}
                         />
                         <span className="font-medium">{space.name}</span>

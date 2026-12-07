@@ -245,7 +245,7 @@ export function PageBodyEditor({
     if (editor) onReadyRef.current?.(editor);
   }, [editor]);
 
-  if (!editor) return <div className="page-prose min-h-[24rem]" />;
+  if (!editor) return <div className="page-prose min-h-96" />;
 
   return (
     <>

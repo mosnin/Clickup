@@ -85,12 +85,12 @@ export function ThemeToggle({ collapsed }: { collapsed?: boolean }) {
         type="button"
         aria-label={`Theme: ${choice}. Click to change.`}
         onClick={() => pick(order[(order.indexOf(choice) + 1) % order.length])}
-        className="group relative inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="group relative inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
         {/* suppressHydrationWarning: pre-mount the icon is a guess; the stored
             choice resolves on mount. */}
         <span suppressHydrationWarning>
-          {mounted ? <Active className="h-4 w-4" /> : <Monitor className="h-4 w-4" />}
+          {mounted ? <Active className="size-4" /> : <Monitor className="size-4" />}
         </span>
       </button>
     );
@@ -113,7 +113,7 @@ export function ThemeToggle({ collapsed }: { collapsed?: boolean }) {
               : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
           )}
         >
-          <Icon className="h-3.5 w-3.5" />
+          <Icon className="size-3.5" />
         </button>
       ))}
     </div>

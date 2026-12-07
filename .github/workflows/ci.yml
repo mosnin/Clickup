@@ -18,6 +18,11 @@ jobs:
       # Typecheck first: it is the fastest way to fail, and a type error makes
       # everything after it noise.
       - run: npm run typecheck
+      - name: Design-system lint
+        # outtrue's rules through Oxlint. oxlint.config.mts applies the
+        # baseline of violations that predate the rules, so only new ones
+        # fail; it needs Node 22.18 or later, which setup-node's "22" gives.
+        run: npm run lint:ds
       # Build BEFORE test, which is the opposite of the obvious order and is
       # deliberate. Some gates measure what the app actually ships rather than
       # what a component returns in isolation — tests/ui/panel-fit.test.tsx

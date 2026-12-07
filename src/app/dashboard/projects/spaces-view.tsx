@@ -130,7 +130,7 @@ function SpaceCard({ space }: { space: SpaceRow }) {
                 <h3 className="truncate font-semibold">{space.name}</h3>
                 {space.private && (
                   <Lock
-                    className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground"
+                    className="size-3.5 flex-shrink-0 text-muted-foreground"
                     aria-label="Private space"
                   />
                 )}
@@ -187,7 +187,7 @@ function Stat({
 }) {
   return (
     <span className="inline-flex items-center gap-1">
-      <Icon className="h-3.5 w-3.5" aria-hidden />
+      <Icon className="size-3.5" aria-hidden />
       {value} {label}
       {value === 1 ? "" : "s"}
     </span>
@@ -199,7 +199,7 @@ function SpacesSkeleton() {
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {[0, 1, 2].map((index) => (
         <div key={index} className="rounded-2xl panel p-5">
-          <div className="h-9 w-9 animate-pulse rounded-xl bg-muted" />
+          <div className="size-9 animate-pulse rounded-xl bg-muted" />
           <div className="mt-4 h-4 w-2/3 animate-pulse rounded-full bg-muted" />
           <div className="mt-6 h-1.5 w-full animate-pulse rounded-full bg-muted" />
         </div>

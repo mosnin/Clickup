@@ -116,7 +116,7 @@ export function PresenceRail({
                   : `${v.name}${v.editing ? " is writing" : " is here"}`
               }
               className={cn(
-                "flex h-6 w-6 items-center justify-center rounded-full text-micro font-medium",
+                "flex size-6 items-center justify-center rounded-full text-micro font-medium",
                 v.actorType === "agent"
                   ? "bg-foreground text-background"
                   : "bg-brand-100 text-brand-700",
@@ -219,7 +219,7 @@ export function AgentEdge({
   return (
     <svg
       aria-hidden
-      className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+      className="pointer-events-none absolute inset-0 size-full overflow-visible"
     >
       <rect
         ref={pathRef}

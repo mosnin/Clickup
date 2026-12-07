@@ -207,7 +207,7 @@ function UnreadDot({ visible }: { visible: boolean }) {
     <span
       aria-hidden
       className={cn(
-        "inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full",
+        "inline-block size-1.5 flex-shrink-0 rounded-full",
         visible ? "bg-unread" : "bg-transparent",
       )}
     />

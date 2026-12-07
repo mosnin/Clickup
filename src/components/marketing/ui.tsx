@@ -236,7 +236,7 @@ export function ScreenshotFrame({
           <img
             src={src}
             alt={alt ?? label}
-            className="block h-full w-full object-cover"
+            className="block size-full object-cover"
           />
         </div>
       ) : (
@@ -287,7 +287,7 @@ export function IconDock({
             <div
               key={it.name}
               title={it.name}
-              className="gs-dock-icon flex h-12 w-12 items-center justify-center rounded-xl bg-white/[0.04] ring-1 ring-white/[0.06] sm:h-14 sm:w-14"
+              className="gs-dock-icon flex size-12 items-center justify-center rounded-xl bg-white/[0.04] ring-1 ring-white/[0.06] sm:size-14"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -295,7 +295,7 @@ export function IconDock({
                 alt={it.name}
                 loading="lazy"
                 className={cn(
-                  "h-7 w-7 object-contain sm:h-8 sm:w-8",
+                  "size-7 object-contain sm:size-8",
                   it.invert && "brightness-0 invert",
                 )}
               />
@@ -304,7 +304,7 @@ export function IconDock({
         : Array.from({ length: count }, (_, i) => (
             <div
               key={i}
-              className="gs-dock-icon h-10 w-10 overflow-hidden rounded-xl sm:h-12 sm:w-12"
+              className="gs-dock-icon size-10 overflow-hidden rounded-xl sm:size-12"
             >
               <Placeholder label={`${label} ${i + 1}`} ratio="1/1" />
             </div>

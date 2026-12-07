@@ -120,7 +120,7 @@ export function HeroFilm() {
       preload="metadata"
       poster={LANDSCAPE.poster}
       disablePictureInPicture
-      className="h-full w-full object-cover opacity-70"
+      className="size-full object-cover opacity-70"
     />
   );
 }

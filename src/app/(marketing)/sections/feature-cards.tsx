@@ -509,7 +509,7 @@ export function FeatureCards() {
           </p>
         </div>
 
-        <div ref={ref} className="mx-auto mt-12 max-w-[1120px]">
+        <div ref={ref} className="mx-auto mt-12 max-w-280">
           <div
             ref={bentoRef}
             className="nf-bento"

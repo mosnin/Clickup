@@ -105,7 +105,7 @@ function InviteCard({
     // inside the card even then.
     <div className="flex flex-wrap items-center gap-4 rounded-2xl panel p-5">
       <span className="icon-tile flex-shrink-0">
-        <Mail className="h-4 w-4" />
+        <Mail className="size-4" />
       </span>
       <div className="min-w-0 flex-1 basis-56">
         <p className="font-semibold">

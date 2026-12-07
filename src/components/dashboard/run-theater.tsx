@@ -138,9 +138,9 @@ function StepMark({ status }: { status: "running" | "done" | "failed" }) {
     return (
       <span
         aria-label="done"
-        className="mt-0.5 flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+        className="mt-0.5 flex size-3.5 flex-shrink-0 items-center justify-center rounded-full bg-foreground text-background"
       >
-        <svg viewBox="0 0 8 8" className="h-2 w-2" aria-hidden>
+        <svg viewBox="0 0 8 8" className="size-2" aria-hidden>
           <path
             d="M1 4.2 3 6l4-4.5"
             fill="none"
@@ -156,15 +156,15 @@ function StepMark({ status }: { status: "running" | "done" | "failed" }) {
     return (
       <span
         aria-label="failed"
-        className="mt-0.5 flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center rounded-full border-2 border-foreground text-micro font-bold"
+        className="mt-0.5 flex size-3.5 flex-shrink-0 items-center justify-center rounded-full border-2 border-foreground text-micro font-bold"
       >
         !
       </span>
     );
   }
   return (
-    <span aria-label="running" className="relative mt-0.5 h-3.5 w-3.5 flex-shrink-0">
-      <span className="absolute inset-[3px] rounded-full bg-foreground" />
+    <span aria-label="running" className="relative mt-0.5 size-3.5 flex-shrink-0">
+      <span className="absolute inset-0.75 rounded-full bg-foreground" />
       <motion.span
         aria-hidden
         className="absolute inset-0 rounded-full ring-2 ring-foreground/30"

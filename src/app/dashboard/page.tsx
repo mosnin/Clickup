@@ -456,7 +456,7 @@ export default function DashboardHome() {
     const row = panelId ? panelsById.get(panelId) : undefined;
     if (!row) return null;
     return (
-      <span className="mt-0.5 block max-w-[22rem] truncate text-tiny font-normal text-muted-foreground">
+      <span className="mt-0.5 block max-w-88 truncate text-tiny font-normal text-muted-foreground">
         {describePanel(normalizePanel(row.definition))}
       </span>
     );
@@ -599,13 +599,13 @@ export default function DashboardHome() {
               href="/dashboard/agents"
               className="lift relative flex items-center gap-4 rounded-2xl panel p-5"
             >
-              <span className="relative inline-flex h-12 w-12 flex-shrink-0" aria-hidden>
+              <span className="relative inline-flex size-12 flex-shrink-0" aria-hidden>
                 <ActorGlyph seed={waiting[0]._id} name={waiting[0].name} size="lg" isAgent />
                 {/* Small pending dot — the "dot" the copy references, which
                     turns green on first heartbeat. A gentle pulse signals
                     waiting without the whole avatar strobing. */}
-                <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-card">
-                  <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-signal-yellow" />
+                <span className="absolute -bottom-0.5 -right-0.5 flex size-3.5 items-center justify-center rounded-full bg-card">
+                  <span className="size-2.5 animate-pulse rounded-full bg-signal-yellow" />
                 </span>
               </span>
               <span className="min-w-0 flex-1">
@@ -617,7 +617,7 @@ export default function DashboardHome() {
                   green the moment it checks in.
                 </span>
               </span>
-              <ArrowRight className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+              <ArrowRight className="size-4 flex-shrink-0 text-muted-foreground" />
             </Link>
           </motion.div>
         )}
@@ -797,7 +797,7 @@ function WelcomeReveal() {
             initial={{ scale: 0.6, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: "spring", stiffness: 200, damping: 18 }}
-            className="inline-block h-8 w-8 rounded-lg bg-foreground"
+            className="inline-block size-8 rounded-lg bg-foreground"
           />
           <motion.p
             initial={{ opacity: 0, y: 12, filter: "blur(4px)" }}
@@ -1175,7 +1175,7 @@ function PulsePanel({
           value={done}
           max={done + me.open}
           caption={`done · ${me.open} still open`}
-          className="mx-auto w-full max-w-[13rem]"
+          className="mx-auto w-full max-w-52"
         />
         <div className="min-w-0">
           <StackedColumns items={columns} height={116} />
@@ -1385,7 +1385,7 @@ function ProjectCards({
                       // 56px, and a centred figure on a short card lands
                       // exactly under it — "31/48" rendered as "3…" behind
                       // the notch until this cleared it.
-                      "flex min-w-[6.5rem] flex-col items-center justify-start border-l px-3 pb-4 pt-14",
+                      "flex min-w-26 flex-col items-center justify-start border-l px-3 pb-4 pt-14",
                       lime ? "border-current/15" : "border-border",
                     )}>
                     {/* The dot-matrix figure, same face as the stat

@@ -68,7 +68,7 @@ export function TeamHub({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
 
               {m.running && (
                 <div className="mt-3 flex items-center gap-2 rounded-2xl border border-red-300/40 bg-red-50/40 p-2 text-xs dark:border-red-800/40 dark:bg-red-950/40">
-                  <Timer className="h-3.5 w-3.5 text-red-600 dark:text-red-400" aria-hidden />
+                  <Timer className="size-3.5 text-red-600 dark:text-red-400" aria-hidden />
                   <span className="font-medium text-red-700 dark:text-red-400">Now</span>
                   <RunningTaskLink
                     taskId={m.running.taskId}

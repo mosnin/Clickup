@@ -175,7 +175,7 @@ function Recorder({ taskId }: { taskId: Id<"tasks"> }) {
     <Card className="p-3">
       {state.kind === "idle" && (
         <Button type="button" size="sm" onClick={start}>
-          <Video className="h-3.5 w-3.5" /> Record clip
+          <Video className="size-3.5" /> Record clip
         </Button>
       )}
       {state.kind === "requesting" && (
@@ -216,7 +216,7 @@ function RecordingPanel({ onStop }: { onStop: () => void }) {
       <span className="inline-flex items-center gap-2 text-sm">
         <span
           aria-hidden
-          className="inline-block h-2 w-2 animate-pulse rounded-full bg-red-500"
+          className="inline-block size-2 animate-pulse rounded-full bg-red-500"
         />
         Recording, {formatDuration(now - startedAt)}
       </span>
@@ -227,7 +227,7 @@ function RecordingPanel({ onStop }: { onStop: () => void }) {
         className="ml-auto"
         onClick={onStop}
       >
-        <Square className="h-3.5 w-3.5" /> Stop
+        <Square className="size-3.5" /> Stop
       </Button>
     </div>
   );
@@ -248,11 +248,11 @@ function ClipCard({ clip }: { clip: Doc<"clips"> }) {
             src={url}
             controls
             playsInline
-            className="h-full w-full"
+            className="size-full"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">
-            <Pause className="h-4 w-4" />
+          <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
+            <Pause className="size-4" />
           </div>
         )}
       </div>
@@ -283,7 +283,7 @@ function ClipCard({ clip }: { clip: Doc<"clips"> }) {
           }}
           className="tap-target text-muted-foreground hover:text-foreground"
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          <Trash2 className="size-3.5" />
         </button>
       </div>
     </Card>

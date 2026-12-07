@@ -256,7 +256,7 @@ export function CalendarShowcase() {
             {/* Week grid — keeps real column widths and pans inside its own
                 rail on narrow screens. */}
             <div className="overflow-x-auto overscroll-x-contain">
-              <div className="min-w-[560px]">
+              <div className="min-w-140">
                 <div className="grid grid-cols-[44px_repeat(5,minmax(0,1fr))] border-b border-white/[0.07]">
                   <div />
                   {DAYS.map((day) => (
@@ -287,7 +287,7 @@ export function CalendarShowcase() {
                     {HOURS.map((hour) => (
                       <div
                         key={hour}
-                        className="h-[72px] pr-2 pt-1 text-right text-micro text-white/30"
+                        className="h-18 pr-2 pt-1 text-right text-micro text-white/30"
                       >
                         {hour}
                       </div>
@@ -302,7 +302,7 @@ export function CalendarShowcase() {
                       {HOURS.map((hour) => (
                         <div
                           key={hour}
-                          className="h-[72px] border-b border-white/[0.05]"
+                          className="h-18 border-b border-white/[0.05]"
                         />
                       ))}
                       {EVENTS.filter((e) => e.day === dayIndex).map((event) => (

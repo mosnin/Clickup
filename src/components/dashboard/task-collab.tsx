@@ -112,7 +112,7 @@ export function TaskBanners({
         >
           <Card className="gap-2 border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-700">
             <div className="flex items-center gap-2">
-              <PackageCheck className="h-4 w-4 flex-shrink-0" />
+              <PackageCheck className="size-4 flex-shrink-0" />
               <span className="min-w-0 flex-1 font-medium">
                 {handback.agentName} finished this{" "}
                 {timeAgo(handback.createdAt)} and needs your go-ahead
@@ -178,7 +178,7 @@ export function TaskBanners({
           transition={{ duration: 0.35, ease: EASE }}
         >
           <Card className="flex-row items-center gap-2 border-danger/30 bg-danger/5 px-4 py-2.5 text-sm text-danger">
-            <TriangleAlert className="h-4 w-4 flex-shrink-0" />
+            <TriangleAlert className="size-4 flex-shrink-0" />
             <span className="min-w-0 flex-1">
               {holdSentence(task)}. Agents will not pick this up until you
               release it.
@@ -291,7 +291,7 @@ export function TaskBanners({
               )
             }
           >
-            <Hand className="h-3.5 w-3.5" /> I&apos;m on it
+            <Hand className="size-3.5" /> I&apos;m on it
           </Button>
         )}
         {!task.requiresApproval && (
@@ -305,7 +305,7 @@ export function TaskBanners({
               )
             }
           >
-            <ShieldCheck className="h-3.5 w-3.5" /> Require approval
+            <ShieldCheck className="size-3.5" /> Require approval
           </Button>
         )}
       </div>
@@ -346,7 +346,7 @@ function Fact({
         tone,
       )}
     >
-      <Icon className="h-3.5 w-3.5 flex-shrink-0" />
+      <Icon className="size-3.5 flex-shrink-0" />
       <span>{children}</span>
       {action && (
         <>
@@ -447,7 +447,7 @@ export function TaskAssignees({
               }
               className="tap-target text-muted-foreground hover:text-foreground"
             >
-              <X className="h-3 w-3" />
+              <X className="size-3" />
             </button>
           </Badge>
         );
@@ -637,7 +637,7 @@ export function TaskBlockedBy({
                 }
                 className="tap-target text-muted-foreground hover:text-foreground"
               >
-                <X className="h-3 w-3" />
+                <X className="size-3" />
               </button>
             </Badge>
           );
@@ -765,7 +765,7 @@ export function TaskChecklist({ task }: { task: Doc<"tasks"> }) {
                 onClick={() => commit(items.filter((i) => i.id !== item.id))}
                 className="tap-target text-muted-foreground hover:text-foreground"
               >
-                <X className="h-3 w-3" />
+                <X className="size-3" />
               </button>
             </motion.li>
           ))}
@@ -799,7 +799,7 @@ export function TaskChecklist({ task }: { task: Doc<"tasks"> }) {
           variant="outline"
           disabled={!newItem.trim()}
         >
-          <Plus className="h-3.5 w-3.5" /> Add
+          <Plus className="size-3.5" /> Add
         </Button>
       </form>
       <ChecklistTemplates task={task} hasItems={items.length > 0} />
@@ -936,7 +936,7 @@ function ChecklistTemplates({
                         onClick={() => void remove(t._id)}
                         className="tap-target flex-shrink-0 text-muted-foreground hover:text-foreground"
                       >
-                        <X className="h-3 w-3" />
+                        <X className="size-3" />
                       </button>
                     </li>
                   ))}

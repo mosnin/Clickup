@@ -162,12 +162,12 @@ function BlockContent() {
     { label: "Approve", state: "next" },
   ];
   return (
-    <span className="block w-[268px]">
+    <span className="block w-67">
       <span className="relative flex items-start">
         {}
         {}
         <span
-          className="absolute top-[7px] right-[16.667%] left-[16.667%] h-px animate-[ai-char-fade_300ms_ease_both] bg-[var(--s-border-1)]"
+          className="absolute top-1.75 right-[16.667%] left-[16.667%] h-px animate-[ai-char-fade_300ms_ease_both] bg-[var(--s-border-1)]"
           style={{ animationDelay: "60ms" }}
         />
         {steps.map((st, i) => (
@@ -180,7 +180,7 @@ function BlockContent() {
 
 function ProgressContent() {
   return (
-    <span className="block w-[246px]">
+    <span className="block w-61.5">
       <Row
         trail={
           <span className="flex items-center gap-1.5">
@@ -226,7 +226,7 @@ function ProgressContent() {
 
 function TerminalContent() {
   return (
-    <span className="block w-[242px] space-y-2 font-mono">
+    <span className="block w-60.5 space-y-2 font-mono">
       <span className="block text-[14px] leading-none text-[#8c8c8c]">
         <span className="text-[#5f5f5f]">$</span> operate next
       </span>
@@ -246,7 +246,7 @@ function TerminalContent() {
 
 function WandContent() {
   return (
-    <span className="block w-[282px]">
+    <span className="block w-70.5">
       <Row
         trail={
           <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-[var(--s-text-primary)]">

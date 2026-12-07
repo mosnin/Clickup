@@ -243,7 +243,7 @@ function ProgressCard({
                 <div key={status._id} className="flex items-center gap-3">
                   <span
                     aria-hidden
-                    className="h-1.5 w-1.5 flex-shrink-0 rounded-full"
+                    className="size-1.5 flex-shrink-0 rounded-full"
                     style={{ backgroundColor: status.color }}
                   />
                   <span className="w-28 flex-shrink-0 truncate text-xs text-foreground/80">

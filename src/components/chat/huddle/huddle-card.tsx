@@ -57,7 +57,7 @@ export function HuddleCard({ eventId, className }: { eventId: string; className?
       className={cn("bento flex items-center gap-3 rounded-2xl px-3 py-2", className)}
     >
       <span className="icon-tile" aria-hidden>
-        <Headphones className="h-4 w-4" />
+        <Headphones className="size-4" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-mini font-medium">
@@ -118,7 +118,7 @@ export function HuddleStartButton({ className }: { className?: string }) {
         className,
       )}
     >
-      <Headphones aria-hidden className="h-4 w-4" />
+      <Headphones aria-hidden className="size-4" />
       {/* The word goes away on a phone, the name does not. Five pane toggles
           and a member count already fill a 390px room header, and a control
           whose label pushes the last of them off the edge has taken a feature

@@ -567,7 +567,7 @@ function ProjectCard({
           className={cn(
             // pt-14, not centred: the scoop owns the cell's top 56px, and a
             // centred figure on a short card lands exactly under it.
-            "flex min-w-[6.5rem] flex-col items-center justify-start border-l px-3 pb-4 pt-14",
+            "flex min-w-26 flex-col items-center justify-start border-l px-3 pb-4 pt-14",
             lime ? "border-current/15" : "border-border",
           )}
         >

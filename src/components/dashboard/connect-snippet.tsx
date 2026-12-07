@@ -79,12 +79,12 @@ export function ConnectSnippet({
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
           }}
-          className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-lg bg-background/80 text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground"
+          className="absolute right-2 top-2 inline-flex size-7 items-center justify-center rounded-lg bg-background/80 text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground"
         >
           {copied ? (
-            <Check className="h-3.5 w-3.5 text-positive" />
+            <Check className="size-3.5 text-positive" />
           ) : (
-            <Copy className="h-3.5 w-3.5" />
+            <Copy className="size-3.5" />
           )}
         </button>
       </div>

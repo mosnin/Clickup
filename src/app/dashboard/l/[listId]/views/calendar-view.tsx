@@ -104,7 +104,7 @@ export function CalendarView({
             onClick={() => setCursor((c) => addMonths(c, -1))}
             aria-label="Previous month"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="size-4" />
           </Button>
           <Button
             variant="ghost"
@@ -119,7 +119,7 @@ export function CalendarView({
             onClick={() => setCursor((c) => addMonths(c, 1))}
             aria-label="Next month"
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="size-4" />
           </Button>
         </div>
       </header>
@@ -173,7 +173,7 @@ export function CalendarView({
                   >
                     <div
                       className={cn(
-                        "pointer-events-none mb-1 flex h-5 w-5 items-center justify-center text-tiny",
+                        "pointer-events-none mb-1 flex size-5 items-center justify-center text-tiny",
                         today &&
                           "rounded-full bg-foreground font-medium text-background",
                       )}
@@ -271,7 +271,7 @@ function TaskChip({ task, pill }: { task: Doc<"tasks">; pill?: boolean }) {
       {task.priority && (
         <PriorityDot
           priority={task.priority as TaskPriority}
-          className="h-1.5 w-1.5"
+          className="size-1.5"
         />
       )}
       <span className="truncate">{task.title}</span>

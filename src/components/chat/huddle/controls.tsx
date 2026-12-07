@@ -120,7 +120,7 @@ function DeviceList({
                 className="tap-target flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-mini hover:bg-black/5 dark:hover:bg-white/10"
               >
                 <span className="w-4 shrink-0">
-                  {active ? <Check aria-hidden className="h-3.5 w-3.5" /> : null}
+                  {active ? <Check aria-hidden className="size-3.5" /> : null}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{device.label}</span>
               </button>
@@ -151,12 +151,12 @@ function MicMeter({ level, muted }: { level: number; muted: boolean }) {
     muted ? 0.25 : Math.max(0.25, Math.min(1, level * weight * 1.6)),
   );
   return (
-    <span aria-hidden className="flex h-3.5 w-3 items-end justify-center gap-[2px]">
+    <span aria-hidden className="flex h-3.5 w-3 items-end justify-center gap-0.5">
       {heights.map((height, index) => (
         <span
           key={index}
           style={{ height: `${Math.round(height * 100)}%` }}
-          className="w-[2px] rounded-full bg-current transition-[height] duration-100 motion-reduce:transition-none"
+          className="w-0.5 rounded-full bg-current transition-[height] duration-100 motion-reduce:transition-none"
         />
       ))}
     </span>
@@ -195,9 +195,9 @@ export function MicControls() {
         )}
       >
         {session.micMuted || !canUseAudio ? (
-          <MicOff aria-hidden className="h-4 w-4" />
+          <MicOff aria-hidden className="size-4" />
         ) : (
-          <Mic aria-hidden className="h-4 w-4" />
+          <Mic aria-hidden className="size-4" />
         )}
         <span className="sr-only">{muteLabel}</span>
         <span aria-hidden className="hidden sm:inline">
@@ -215,7 +215,7 @@ export function MicControls() {
         className="tap-target flex items-center px-2 hover:bg-black/5 dark:hover:bg-white/10"
       >
         {open ? (
-          <ChevronDown aria-hidden className="h-3.5 w-3.5" />
+          <ChevronDown aria-hidden className="size-3.5" />
         ) : (
           <MicMeter level={localLevel} muted={session.micMuted || !canUseAudio} />
         )}
@@ -257,8 +257,8 @@ export function MicControls() {
                 <span
                   aria-hidden
                   className={cn(
-                    "block h-4 w-4 translate-x-0.5 rounded-full bg-white transition-transform motion-reduce:transition-none",
-                    session.inputMode === "push_to_talk" ? "translate-x-[1.125rem]" : "",
+                    "block size-4 translate-x-0.5 rounded-full bg-white transition-transform motion-reduce:transition-none",
+                    session.inputMode === "push_to_talk" ? "translate-x-4.5" : "",
                   )}
                 />
               </button>
@@ -351,9 +351,9 @@ export function SpeakerControls() {
         )}
       >
         {session.speakerMuted || !canUseAudio ? (
-          <VolumeX aria-hidden className="h-4 w-4" />
+          <VolumeX aria-hidden className="size-4" />
         ) : (
-          <Volume2 aria-hidden className="h-4 w-4" />
+          <Volume2 aria-hidden className="size-4" />
         )}
         <span className="sr-only">
           {session.speakerMuted ? "Let agents speak" : "Silence agent speech"}
@@ -368,7 +368,7 @@ export function SpeakerControls() {
         onClick={() => setOpen((value) => !value)}
         className="tap-target flex items-center px-2 hover:bg-black/5 dark:hover:bg-white/10"
       >
-        <ChevronDown aria-hidden className="h-3.5 w-3.5" />
+        <ChevronDown aria-hidden className="size-3.5" />
       </button>
 
       <Popover

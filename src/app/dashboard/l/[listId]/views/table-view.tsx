@@ -183,7 +183,7 @@ export function TableView({
                   active={sortKey}
                   dir={sortDir}
                   onClick={toggleSort}
-                  className="min-w-[220px]"
+                  className="min-w-55"
                 />
                 {columns.map((c) =>
                   SORTABLE[c.key] ? (
@@ -282,7 +282,7 @@ function AddTaskRow({ listId }: { listId: Id<"lists"> }) {
   return (
     <form onSubmit={submit} className="border-t border-border px-4 py-3">
       <div className="flex items-center gap-2">
-        <Plus className="h-4 w-4 text-muted-foreground" aria-hidden />
+        <Plus className="size-4 text-muted-foreground" aria-hidden />
         <input
           type="text"
           value={title}
@@ -338,9 +338,9 @@ function SortHeader({
         {label}
         {isActive &&
           (dir === "asc" ? (
-            <ArrowUp className="h-3 w-3" aria-hidden />
+            <ArrowUp className="size-3" aria-hidden />
           ) : (
-            <ArrowDown className="h-3 w-3" aria-hidden />
+            <ArrowDown className="size-3" aria-hidden />
           ))}
       </Button>
     </TableHead>
@@ -575,7 +575,7 @@ function TableRowContent({
             }
           }}
           whileTap={{ scale: 0.8 }}
-          className="tap-target inline-flex h-5 w-5 items-center justify-center rounded-full border-2 transition-colors"
+          className="tap-target inline-flex size-5 items-center justify-center rounded-full border-2 transition-colors"
           style={{
             borderColor: status?.color ?? "var(--color-border)",
             backgroundColor: isDone ? status?.color : "transparent",
@@ -583,7 +583,7 @@ function TableRowContent({
         >
           <motion.svg
             viewBox="0 0 16 16"
-            className="h-3 w-3 text-white"
+            className="size-3 text-white"
             aria-hidden
             initial={false}
             animate={{ scale: isDone ? 1 : 0, opacity: isDone ? 1 : 0 }}
@@ -688,7 +688,7 @@ function TitleCell({
         <span
           aria-hidden
           title="Milestone"
-          className="mr-1.5 inline-block h-2 w-2 flex-shrink-0 rotate-45 border border-foreground/60"
+          className="mr-1.5 inline-block size-2 flex-shrink-0 rotate-45 border border-foreground/60"
         />
       )}
       <a
@@ -809,7 +809,7 @@ function AssigneeStack({
             title={person ? `${name}${person.kind === "agent" ? " (agent)" : ""}` : name}
             style={identityFill(id)}
             className={cn(
-              "inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-micro font-medium text-white ring-2 ring-background",
+              "inline-flex size-6 flex-shrink-0 items-center justify-center rounded-full text-micro font-medium text-white ring-2 ring-background",
               i > 0 && "-ml-2",
             )}
           >
@@ -818,7 +818,7 @@ function AssigneeStack({
         );
       })}
       {extra > 0 && (
-        <span className="-ml-2 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-muted text-micro font-medium text-muted-foreground ring-2 ring-background">
+        <span className="-ml-2 inline-flex size-6 flex-shrink-0 items-center justify-center rounded-full bg-muted text-micro font-medium text-muted-foreground ring-2 ring-background">
           +{extra}
         </span>
       )}

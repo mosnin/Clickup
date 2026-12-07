@@ -294,7 +294,7 @@ export function NetworkView(props: {
               {[0, 1].map((row) => (
                 <div
                   key={row}
-                  className="h-32 w-[200px] flex-shrink-0 animate-pulse rounded-xl bg-muted/50"
+                  className="h-32 w-50 flex-shrink-0 animate-pulse rounded-xl bg-muted/50"
                 />
               ))}
             </div>
@@ -444,7 +444,7 @@ export function NetworkView(props: {
                     >
                       <span
                         aria-hidden
-                        className="inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full"
+                        className="inline-block size-1.5 flex-shrink-0 rounded-full"
                         style={{ backgroundColor: task.statusColor }}
                       />
                       <span className="min-w-0 flex-1 truncate">
@@ -497,7 +497,7 @@ function NodeCard({
           <span
             aria-label="Milestone"
             title="Milestone"
-            className="mt-0.5 h-2 w-2 flex-shrink-0 rotate-45 border border-foreground/60"
+            className="mt-0.5 size-2 flex-shrink-0 rotate-45 border border-foreground/60"
           />
         )}
       </div>
@@ -509,7 +509,7 @@ function NodeCard({
       >
         <span
           aria-hidden
-          className="inline-block h-1.5 w-1.5 rounded-full"
+          className="inline-block size-1.5 rounded-full"
           style={{ backgroundColor: task.statusColor }}
         />
         {task.statusName}
@@ -540,7 +540,7 @@ function NodeCard({
               />
             ))}
             {extraAssignees > 0 && (
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-micro font-medium text-muted-foreground ring-2 ring-background">
+              <span className="flex size-6 items-center justify-center rounded-full bg-muted text-micro font-medium text-muted-foreground ring-2 ring-background">
                 +{extraAssignees}
               </span>
             )}

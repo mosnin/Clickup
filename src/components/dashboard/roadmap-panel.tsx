@@ -194,7 +194,7 @@ export function RoadmapPanel({ workspaceId }: { workspaceId: Id<"workspaces"> })
             />
           ) : (
             <Button size="sm" onClick={() => setCreating(true)}>
-              <Plus className="h-4 w-4" /> New roadmap
+              <Plus className="size-4" /> New roadmap
             </Button>
           )}
         </div>
@@ -339,9 +339,9 @@ export function RoadmapPanel({ workspaceId }: { workspaceId: Id<"workspaces"> })
           type="button"
           title="Delete roadmap (lists are kept)"
           onClick={() => deleteRoadmap(active)}
-          className="tap-target ml-auto inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
+          className="tap-target ml-auto inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          <Trash2 className="size-3.5" />
         </button>
       </div>
       {active.description && (
@@ -509,8 +509,8 @@ function ExecutionPlanProvenance({
   return (
     <details className="group rounded-2xl border border-brand-500/20 bg-brand-500/[0.04]">
       <summary className="flex cursor-pointer list-none items-start gap-3 px-4 py-3">
-        <span className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-500">
-          <BookOpen className="h-3.5 w-3.5" />
+        <span className="mt-0.5 flex size-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-500">
+          <BookOpen className="size-3.5" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -534,13 +534,13 @@ function ExecutionPlanProvenance({
             {plan.objective}
           </span>
         </span>
-        <ChevronDown className="mt-1 h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+        <ChevronDown className="mt-1 size-4 flex-shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
       </summary>
       <div className="grid gap-4 border-t border-brand-500/15 px-4 py-4 text-sm md:grid-cols-2">
         <div className="md:col-span-2 rounded-xl bg-background/60 p-3">
           <div className="flex flex-wrap items-start gap-3">
-            <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-500">
-              <ShieldCheck className="h-4 w-4" />
+            <span className="flex size-8 flex-shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-500">
+              <ShieldCheck className="size-4" />
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -646,8 +646,8 @@ function ExecutionPlanProvenance({
         {assurance && (
           <div className="md:col-span-2 rounded-xl bg-background/60 p-3">
             <div className="flex flex-wrap items-start gap-2">
-              <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-500">
-                <ShieldCheck className="h-3.5 w-3.5" />
+              <span className="flex size-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-500">
+                <ShieldCheck className="size-3.5" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -686,11 +686,11 @@ function ExecutionPlanProvenance({
                 >
                   <div className="flex min-w-0 items-start gap-2">
                     {check.status === "passed" ? (
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600" />
+                      <CheckCircle2 className="mt-0.5 size-4 flex-shrink-0 text-emerald-600" />
                     ) : check.status === "failed" ? (
-                      <XCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-600" />
+                      <XCircle className="mt-0.5 size-4 flex-shrink-0 text-red-600" />
                     ) : (
-                      <span className="mt-1 h-3 w-3 flex-shrink-0 rounded-full border border-muted-foreground/40" />
+                      <span className="mt-1 size-3 flex-shrink-0 rounded-full border border-muted-foreground/40" />
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
@@ -717,7 +717,7 @@ function ExecutionPlanProvenance({
                               className="inline-flex items-center gap-1 text-tiny font-medium text-brand-600 hover:underline dark:text-brand-500"
                             >
                               Evidence {index + 1}
-                              <ExternalLink className="h-2.5 w-2.5" />
+                              <ExternalLink className="size-2.5" />
                             </a>
                           ))}
                         </div>
@@ -1458,9 +1458,9 @@ function PhaseMenu({
         aria-label={`Options for ${phase.name}`}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
       >
-        <MoreHorizontal className="h-3.5 w-3.5" />
+        <MoreHorizontal className="size-3.5" />
       </button>
       {typeof document !== "undefined" &&
         createPortal(
@@ -1567,7 +1567,7 @@ function ProjectCard({
         {project.color && (
           <span
             aria-hidden
-            className="mt-1.5 h-2 w-2 flex-shrink-0 rounded-full"
+            className="mt-1.5 size-2 flex-shrink-0 rounded-full"
             style={{ backgroundColor: project.color }}
           />
         )}
@@ -1584,18 +1584,18 @@ function ProjectCard({
             aria-label={`Move ${project.name} up`}
             disabled={!canUp}
             onClick={onUp}
-            className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
+            className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
           >
-            <ChevronUp className="h-3.5 w-3.5" />
+            <ChevronUp className="size-3.5" />
           </button>
           <button
             type="button"
             aria-label={`Move ${project.name} down`}
             disabled={!canDown}
             onClick={onDown}
-            className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
+            className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
           >
-            <ChevronDown className="h-3.5 w-3.5" />
+            <ChevronDown className="size-3.5" />
           </button>
         </div>
       </div>
@@ -1669,7 +1669,7 @@ function UnassignedRail({
                 {p.color && (
                   <span
                     aria-hidden
-                    className="h-2 w-2 flex-shrink-0 rounded-full"
+                    className="size-2 flex-shrink-0 rounded-full"
                     style={{ backgroundColor: p.color }}
                   />
                 )}
