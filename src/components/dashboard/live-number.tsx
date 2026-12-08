@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { LiveNumber as Flow } from "@/components/number-flow/LiveNumber";
 import { motionScale } from "@/lib/anime";
 
@@ -28,11 +28,18 @@ function asNumber(value: string | number): number | null {
   return Number(trimmed);
 }
 
-/** False once mounted when the person turned motion off. */
+const noSubscribe = () => () => {};
+
+/**
+ * False when the person turned motion off. The server snapshot is true, so
+ * hydration matches; the client read replaces it without an effect.
+ */
 export function useNumberMotion(): boolean {
-  const [animated, setAnimated] = useState(true);
-  useEffect(() => setAnimated(motionScale() > 0), []);
-  return animated;
+  return useSyncExternalStore(
+    noSubscribe,
+    () => motionScale() > 0,
+    () => true,
+  );
 }
 
 export function LiveNumber({

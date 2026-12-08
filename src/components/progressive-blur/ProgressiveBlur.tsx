@@ -18,6 +18,7 @@
  */
 
 import type { CSSProperties } from "react";
+import { cn } from "@/lib/utils";
 
 export type ProgressiveBlurEdges = "both" | "top" | "bottom";
 
@@ -28,12 +29,24 @@ export type ProgressiveBlurProps = {
 };
 
 const LAYERS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+// Operate: the design lint wants classes composed with cn(), so the eight
+// layer names are spelled out rather than built from a template.
+const BLUR_CLASS = [
+  "blur-1",
+  "blur-2",
+  "blur-3",
+  "blur-4",
+  "blur-5",
+  "blur-6",
+  "blur-7",
+  "blur-8",
+] as const;
 
 function Edge({ side, style }: { side: "top" | "bottom"; style?: CSSProperties }) {
   return (
-    <div className={`progressive-blur ${side}-blur`} aria-hidden="true" style={style}>
+    <div className={cn("progressive-blur", side === "top" ? "top-blur" : "bottom-blur")} aria-hidden="true" style={style}>
       {LAYERS.map((n) => (
-        <div key={n} className={`layer blur-${n}`} />
+        <div key={n} className={cn("layer", BLUR_CLASS[n - 1])} />
       ))}
     </div>
   );

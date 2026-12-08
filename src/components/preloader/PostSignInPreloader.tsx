@@ -79,6 +79,12 @@ export function PostSignInPreloader({
     if (play) clearPreloaderFlag();
   }, [play]);
 
+  // Operate adaptation: "out" is derived from the hold rather than set from an
+  // effect (react-hooks/set-state-in-effect); the out timer below then moves
+  // the stored phase straight to "done".
+  const shown: Phase =
+    phase === "hold" && (ready || holdTimedOut) ? "out" : phase;
+
   // Fixed part of the timeline.
   useEffect(() => {
     if (phase === "logo") {
@@ -89,11 +95,11 @@ export function PostSignInPreloader({
       const t = setTimeout(() => setPhase("hold"), reduced ? 0 : CROSSFADE_MS);
       return () => clearTimeout(t);
     }
-    if (phase === "out") {
+    if (shown === "out") {
       const t = setTimeout(() => setPhase("done"), reduced ? REDUCED_OUT_MS : OUT_MS);
       return () => clearTimeout(t);
     }
-  }, [phase, reduced]);
+  }, [phase, shown, reduced]);
 
   // Hold: wait for the dashboard, at most 6 s.
   useEffect(() => {
@@ -101,9 +107,6 @@ export function PostSignInPreloader({
     const t = setTimeout(() => setHoldTimedOut(true), HOLD_MAX_MS);
     return () => clearTimeout(t);
   }, [phase]);
-  useEffect(() => {
-    if (phase === "hold" && (ready || holdTimedOut)) setPhase("out");
-  }, [phase, ready, holdTimedOut]);
 
   useEffect(() => {
     if (phase === "done" && play) onDone?.();
@@ -131,7 +134,7 @@ export function PostSignInPreloader({
   return (
     <div
       className="pl"
-      data-phase={phase}
+      data-phase={shown}
       data-reduced={reduced || undefined}
       style={vars}
       role="status"
@@ -143,6 +146,7 @@ export function PostSignInPreloader({
         </div>
         <div className="pl-lockup">
           <span className="pl-by">by</span>
+          {/* eslint-disable-next-line @next/next/no-img-element -- a 15px static mark painted before the app loads */}
           <img className="pl-mark" src={admetosMarkSrc} width={15} height={15} alt="" decoding="async" />
           <span className="pl-name">Admetos</span>
         </div>
