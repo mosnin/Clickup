@@ -1,13 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
-import {
-  motion,
-  useReducedMotion,
-  useSpring,
-  useTransform,
-} from "motion/react";
+import { motion } from "motion/react";
 import { useAppearance } from "@/components/appearance/appearance-provider";
+import { LiveNumber } from "@/components/dashboard/live-number";
 
 // Motion primitives for the brand's animation language. One easing, one
 // spring, used everywhere so the whole app moves as a single object:
@@ -119,8 +114,9 @@ export function StaggerItem({
   );
 }
 
-// Springy count-up for stat tiles. Only animates plain numbers — pass
-// strings straight through.
+// A stat tile's figure. It rolls to a new value through the one number
+// primitive (NumberFlow, `dashboard/live-number.tsx`); strings pass straight
+// through. Kept under its old name so every call site follows the swap.
 export function AnimatedNumber({
   value,
   className,
@@ -128,22 +124,7 @@ export function AnimatedNumber({
   value: number | string;
   className?: string;
 }) {
-  const reduced = useReducedMotion();
-  const numeric = typeof value === "number" ? value : null;
-  const spring = useSpring(0, { stiffness: 90, damping: 24 });
-  const display = useTransform(spring, (v) =>
-    Math.round(v).toLocaleString(),
-  );
-
-  useEffect(() => {
-    if (numeric !== null) {
-      if (reduced) spring.jump(numeric);
-      else spring.set(numeric);
-    }
-  }, [numeric, reduced, spring]);
-
-  if (numeric === null) return <span className={className}>{value}</span>;
-  return <motion.span className={className}>{display}</motion.span>;
+  return <LiveNumber value={value} className={className} />;
 }
 
 // A value against a target, whose fill springs to its new width.

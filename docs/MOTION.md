@@ -170,7 +170,7 @@ the mark still renders correctly with JS disabled.
 
 **Where:** page titles on route change, run narration, empty states.
 
-`scrambleText` is the only text effect wired, and only on `LiveNumber`.
+No text effect is wired: `LiveNumber` rolls its digits with NumberFlow instead of scrambling them.
 `text.split({ chars: true, words: true, accessible: true })` gives real
 per-glyph targets with automatic staggers.
 
