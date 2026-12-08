@@ -49,6 +49,8 @@ export const EVENT_LABEL: Record<string, string> = {
   "agent.stopped": "was stopped by a teammate",
   "agent.resumed": "was cleared to work again",
   "agent.paused": "was paused",
+  "agent.created": "was added",
+  "agent.removed": "was removed",
   // A person's footing in the workspace changed in Admetos and Operate
   // followed (convex/admetosInbound.ts): the record of who lost access.
   "member.removed": "removed from the workspace",

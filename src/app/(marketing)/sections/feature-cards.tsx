@@ -190,7 +190,7 @@ function MissionControlCard({ armed, beat }: Live) {
       index={0}
       label={
         <span className="inline-flex items-center gap-2">
-          <span className="nf-led" /> Fleet — mission control
+          Fleet — mission control
         </span>
       }
       tag="LIVE"
@@ -285,7 +285,7 @@ function ApprovalsCard({ armed }: Live) {
       index={3}
       label={
         <span className="inline-flex items-center gap-2">
-          <span className="nf-led red" /> Approvals
+          Approvals
         </span>
       }
       tag="GATED"

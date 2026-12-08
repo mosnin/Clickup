@@ -9,6 +9,7 @@
  */
 
 import type * as _admetosBus from "../_admetosBus.js";
+import type * as _admetosDrive from "../_admetosDrive.js";
 import type * as _adminAuth from "../_adminAuth.js";
 import type * as _agentAuth from "../_agentAuth.js";
 import type * as _authz from "../_authz.js";
@@ -78,6 +79,7 @@ import type * as contextPackets from "../contextPackets.js";
 import type * as crons from "../crons.js";
 import type * as customFields from "../customFields.js";
 import type * as dataExport from "../dataExport.js";
+import type * as drive from "../drive.js";
 import type * as dataStream from "../dataStream.js";
 import type * as decisions from "../decisions.js";
 import type * as docs from "../docs.js";
@@ -169,6 +171,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   _admetosBus: typeof _admetosBus;
+  _admetosDrive: typeof _admetosDrive;
   _adminAuth: typeof _adminAuth;
   _agentAuth: typeof _agentAuth;
   _authz: typeof _authz;
@@ -238,6 +241,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   customFields: typeof customFields;
   dataExport: typeof dataExport;
+  drive: typeof drive;
   dataStream: typeof dataStream;
   decisions: typeof decisions;
   docs: typeof docs;

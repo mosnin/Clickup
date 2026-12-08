@@ -14,6 +14,8 @@ import {
   admetosConsumerConfig,
   agentAction,
   checkSignature,
+  holdAction,
+  holdNoticeApplies,
   governStatusStopsAgent,
   openSecret,
   parseEnvelope,
@@ -63,6 +65,9 @@ import { erasePerson } from "./_admetosErasure";
 //     registered gateway tokens, and gives up ownership Operate derived.
 //   - member.role_changed sets the mirrored role (and ownership), only for a
 //     membership Operate already holds: it never adds anyone.
+//   - member.teams_changed (ADR 0042) is the same footing with the person's
+//     teams: role and teams replace what is held, under the same version
+//     rule; team.updated and team.deleted keep the teams' names.
 //   - installation.removed (of Operate) and agent.revoked pause the agents
 //     involved and delete their Admetos tokens, and the former deletes every
 //     person token in the workspace, so nothing Admetos minted works here.
@@ -121,7 +126,10 @@ export const apply = internalMutation({
           userId: v.string(),
           role: v.union(v.literal("owner"), v.literal("admin"), v.literal("member")),
           membershipVersion: v.optional(v.number()),
+          teams: v.optional(v.array(v.string())),
         }),
+        v.object({ kind: v.literal("team_updated"), teamId: v.string(), name: v.string() }),
+        v.object({ kind: v.literal("team_deleted"), teamId: v.string() }),
         v.object({
           kind: v.literal("person_erased"),
           userId: v.string(),
@@ -139,6 +147,7 @@ export const apply = internalMutation({
         due: v.optional(v.number()),
         description: v.string(),
         approvalsRequired: v.optional(v.number()),
+        approverTeamId: v.optional(v.string()),
         links: v.array(
           v.object({
             rel: v.string(),
@@ -162,6 +171,15 @@ export const apply = internalMutation({
         ),
       }),
     ),
+    // A hold the Admetos agent registry put on, or took off, one of Operate's agents (ADR 0055).
+    hold: v.optional(
+      v.object({
+        kind: v.union(v.literal("held"), v.literal("released")),
+        agentId: v.string(),
+        seq: v.number(),
+        hold: v.optional(v.union(v.literal("pause"), v.literal("stop"))),
+      }),
+    ),
     // signing_key.retired: the kid to refuse from now on, whichever org's
     // subscription delivered it.
     retiredKid: v.optional(v.string()),
@@ -179,6 +197,7 @@ export const apply = internalMutation({
       accounts,
       actionItem: item,
       heldCall,
+      hold,
       retiredKid,
       traceId,
     },
@@ -201,7 +220,7 @@ export const apply = internalMutation({
       await retireSigningKey(ctx, retiredKid);
       return { outcome: "applied" as const, paused: 0 };
     }
-    if (!action && !item && !accounts && !heldCall) {
+    if (!action && !item && !accounts && !heldCall && !hold) {
       return { outcome: "ignored" as const, paused: 0 };
     }
 
@@ -240,6 +259,10 @@ export const apply = internalMutation({
     if (heldCall) {
       await settleHeldCall(ctx, workspace._id, heldCall);
       return { outcome: "applied" as const, paused: 0 };
+    }
+    if (hold) {
+      const paused = await applyHold(ctx, workspace._id, hold);
+      return { outcome: "applied" as const, paused };
     }
     if (accounts) {
       const paused = await applyAccounts(ctx, workspace, orgId, accounts);
@@ -346,6 +369,69 @@ async function stopAgents(
   return paused;
 }
 
+/**
+ * A registry hold (ADR 0055) on one of this workspace's agents. A pause is
+ * the agent page's pause; a stop is the agent page's stop as well, so its
+ * writes are refused and its runtime is told. A release lifts only what a
+ * hold did: an agent a person paused here stays paused. Only a notice newer
+ * than the last one applied changes anything.
+ */
+async function applyHold(
+  ctx: MutationCtx,
+  workspaceId: Id<"workspaces">,
+  hold: { kind: "held" | "released"; agentId: string; seq: number; hold?: "pause" | "stop" },
+): Promise<number> {
+  const id = ctx.db.normalizeId("agents", hold.agentId);
+  const agent = id ? await ctx.db.get(id) : null;
+  if (!agent || agent.parentType !== "workspace" || agent.parentId !== workspaceId) return 0;
+  if (!holdNoticeApplies(agent.admetosHoldSeq, hold.seq)) return 0;
+  const event = (type: "agent.paused" | "agent.resumed" | "agent.stopped") =>
+    emitEvent(ctx, {
+      scopeType: "workspace",
+      scopeId: workspaceId,
+      type,
+      actor: ADMETOS_ACTOR,
+      entityType: "agent",
+      entityId: agent._id,
+      entityTitle: agent.name,
+      payload: { source: "admetos", hold: hold.hold ?? "release", seq: hold.seq },
+    });
+  if (hold.kind === "released") {
+    const lifts = agent.admetosHold !== undefined;
+    await ctx.db.patch(agent._id, {
+      admetosHoldSeq: hold.seq,
+      admetosHold: undefined,
+      ...(lifts && agent.admetosHold === "pause" ? { status: "active" as const } : {}),
+    });
+    if (lifts && agent.admetosHold === "pause" && agent.status === "paused") await event("agent.resumed");
+    return 0;
+  }
+  if (hold.hold === "stop") {
+    await ctx.db.patch(agent._id, {
+      admetosHoldSeq: hold.seq,
+      admetosHold: "stop",
+      status: "paused",
+      stopRequestedAt: Date.now(),
+      stopReason: "Stopped in Admetos",
+      stopRequestedBy: "admetos",
+    });
+    await revokeAdmetosAgentTokens(ctx, agent._id);
+    await event("agent.stopped");
+    return agent.status === "active" ? 1 : 0;
+  }
+  // A pause on an agent a person already paused records the hold and changes nothing else:
+  // its release must not start an agent somebody here stopped.
+  await ctx.db.patch(agent._id, {
+    admetosHoldSeq: hold.seq,
+    ...(agent.status === "active" ? { admetosHold: "pause" as const, status: "paused" as const } : {}),
+  });
+  if (agent.status === "active") {
+    await event("agent.paused");
+    return 1;
+  }
+  return 0;
+}
+
 /** Delete a person's registered gateway tokens for one workspace. */
 async function revokePersonTokens(
   ctx: MutationCtx,
@@ -364,6 +450,10 @@ async function revokePersonTokens(
   for (const row of rows) {
     if (row.workspaceId === workspaceId) await ctx.db.delete(row._id);
   }
+}
+
+function sameTeams(a: string[] | undefined, b: string[]): boolean {
+  return a !== undefined && a.length === b.length && a.every((t, i) => t === b[i]);
 }
 
 async function applyAccounts(
@@ -428,10 +518,41 @@ async function applyAccounts(
         previousRole: membership.role,
       });
     }
+    // The footing is whole (ADR 0042): the teams it names replace those held.
+    if (action.teams && !sameTeams(membership.admetosTeams, action.teams)) {
+      await ctx.db.patch(membership._id, { admetosTeams: action.teams });
+      await audit("member.teams_changed", { teams: action.teams.length });
+    }
     if (action.role === "owner" && workspace.ownerClerkId === unowned) {
       await ctx.db.patch(workspaceId, { ownerClerkId: action.userId });
     } else if (action.role !== "owner" && workspace.ownerClerkId === action.userId) {
       await ctx.db.patch(workspaceId, { ownerClerkId: unowned });
+    }
+    return 0;
+  }
+
+  if (action.kind === "team_updated" || action.kind === "team_deleted") {
+    const row = await ctx.db
+      .query("admetosTeams")
+      .withIndex("by_workspace_team", (q) =>
+        q.eq("workspaceId", workspaceId).eq("teamId", action.teamId),
+      )
+      .first();
+    const now = Date.now();
+    if (action.kind === "team_deleted") {
+      if (!row) {
+        await ctx.db.insert("admetosTeams", { workspaceId, teamId: action.teamId, name: "", deletedAt: now, updatedAt: now });
+      } else if (row.deletedAt === undefined) {
+        await ctx.db.patch(row._id, { deletedAt: now, updatedAt: now });
+      }
+      return 0;
+    }
+    // A rename that arrives after the deletion does not bring the team back.
+    if (row?.deletedAt !== undefined) return 0;
+    if (!row) {
+      await ctx.db.insert("admetosTeams", { workspaceId, teamId: action.teamId, name: action.name, updatedAt: now });
+    } else if (row.name !== action.name) {
+      await ctx.db.patch(row._id, { name: action.name, updatedAt: now });
     }
     return 0;
   }
@@ -552,6 +673,7 @@ async function receiveOn(
     accounts: accountsAction(envelope) ?? undefined,
     actionItem: actionItem(envelope) ?? callApproval(envelope) ?? undefined,
     heldCall: callApprovalUpdate(envelope) ?? undefined,
+    hold: holdAction(envelope) ?? undefined,
     retiredKid: retiredSigningKey(envelope) ?? undefined,
     traceId,
   });

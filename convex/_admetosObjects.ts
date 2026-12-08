@@ -60,6 +60,16 @@ export type ObjectCard =
   | { is: "document"; title: string }
   | { is: "message"; title: string; author?: Ref; at?: string }
   | {
+      // ADR 0055: what a source says about its agent, for the registry.
+      is: "agent";
+      title: string;
+      status?: "active" | "paused" | "stopped";
+      health?: "ok" | "degraded" | "failing" | "unknown";
+      lastActiveAt?: string;
+      platform?: string;
+      spend?: { period: string; micros: number; currency: string };
+    }
+  | {
       is: "claim";
       title: string;
       state: "open" | "graded";

@@ -5,6 +5,8 @@ import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import {
   CONSUMED_EVENT_TYPES,
+  EVENTS_AGENT_HELD,
+  EVENTS_AGENT_RELEASED,
   GOVERN_AGENT_DELETED,
   GOVERN_AGENT_STATUS_CHANGED,
   PODIUM_ACTION_ITEM_CREATED,
@@ -15,6 +17,9 @@ import {
   ACCOUNTS_INSTALLATION_REMOVED,
   ACCOUNTS_MEMBER_REMOVED,
   ACCOUNTS_MEMBER_ROLE_CHANGED,
+  ACCOUNTS_MEMBER_TEAMS_CHANGED,
+  ACCOUNTS_TEAM_DELETED,
+  ACCOUNTS_TEAM_UPDATED,
   ACCOUNTS_ORGANIZATION_DELETED,
   ACCOUNTS_PERSON_ERASED,
   ACCOUNTS_SIGNING_KEY_RETIRED,
@@ -377,7 +382,11 @@ describe("subscription registration", () => {
       created: CONSUMED_EVENT_TYPES.map((_, i) => `sub_new${i + 1}`),
     });
 
-    const token = calls.find((c) => c.url.endsWith("/oauth2/token"))!;
+    // An agent.paused publish an earlier test scheduled can still be in
+    // flight (agent events reach the bus since ADR 0055): find this run's token.
+    const token = calls.find(
+      (c) => c.url.endsWith("/oauth2/token") && new URLSearchParams(c.body).get("scope") !== "events:publish",
+    )!;
     const form = new URLSearchParams(token.body);
     expect(form.get("grant_type")).toBe("client_credentials");
     expect(form.get("org")).toBe(ORG);
@@ -1088,6 +1097,9 @@ describe("Accounts lifecycle events", () => {
     for (const type of [
       ACCOUNTS_MEMBER_REMOVED,
       ACCOUNTS_MEMBER_ROLE_CHANGED,
+      ACCOUNTS_MEMBER_TEAMS_CHANGED,
+      ACCOUNTS_TEAM_UPDATED,
+      ACCOUNTS_TEAM_DELETED,
       ACCOUNTS_ORGANIZATION_DELETED,
       ACCOUNTS_INSTALLATION_REMOVED,
       ACCOUNTS_AGENT_REVOKED,
@@ -1978,5 +1990,183 @@ describe("Accounts lifecycle events", () => {
       expect(await memberships(ws)).toHaveLength(1);
       expect((await pagesIn(ws))[0].createdByName).toBe("Ada Lovelace");
     });
+  });
+});
+
+describe("registry holds (Admetos ADR 0055)", () => {
+  const held = (agentId: Id<"agents">, seq: number, kind: "pause" | "stop" = "pause") => {
+    const urn = `urn:admetos:operate:agent:${agentId}`;
+    return {
+      ...envelope(EVENTS_AGENT_HELD, { hold: { urn, kind, reason: "admin", by: "usr_admin", at: new Date().toISOString(), seq } }),
+      source: "adm://events",
+      actorid: "events",
+      subject: urn,
+    };
+  };
+  const released = (agentId: Id<"agents">, seq: number) => {
+    const urn = `urn:admetos:operate:agent:${agentId}`;
+    return { ...envelope(EVENTS_AGENT_RELEASED, { urn, by: "usr_admin", at: new Date().toISOString(), seq }), source: "adm://events", actorid: "events", subject: urn };
+  };
+
+  it("pauses on a hold, ignores an older notice, and a release lifts only what the hold did", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    const id = await seedAgent(ws);
+    expect((await deliver(held(id, 1))).status).toBe(204);
+    expect(await agent(id)).toMatchObject({ status: "paused", admetosHold: "pause", admetosHoldSeq: 1 });
+    expect(await events("agent.paused")).toHaveLength(1);
+    // An older release changes nothing; the newer one resumes it.
+    await deliver(released(id, 1));
+    expect((await agent(id))!.status).toBe("paused");
+    await deliver(released(id, 2));
+    expect(await agent(id)).toMatchObject({ status: "active", admetosHoldSeq: 2 });
+    expect((await agent(id))!.admetosHold).toBeUndefined();
+    // Paused by a person here: a hold and its release leave it paused.
+    await t.run(async (ctx) => ctx.db.patch(id, { status: "paused" }));
+    await deliver(held(id, 3));
+    await deliver(released(id, 4));
+    expect((await agent(id))!.status).toBe("paused");
+  });
+
+  it("a stop pauses it, marks the stop and revokes its Admetos tokens", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    const id = await seedAgent(ws);
+    await t.run(async (ctx) => ctx.db.insert("admetosAgentTokens", { tokenHash: "h1", agentId: id, scopes: ["context:read"], expiresAt: Date.now() + 60_000, createdAt: Date.now() }));
+    await deliver(held(id, 1, "stop"));
+    expect(await agent(id)).toMatchObject({ status: "paused", admetosHold: "stop", stopRequestedBy: "admetos" });
+    expect(await t.run(async (ctx) => ctx.db.query("admetosAgentTokens").collect())).toEqual([]);
+  });
+
+  it("touches no agent in another org's workspace, and nothing for a malformed notice", async () => {
+    const ws = await seedWorkspace(ORG);
+    const other = await seedWorkspace(OTHER_ORG);
+    await seedSubscription(ORG);
+    await seedSubscription(OTHER_ORG);
+    const theirs = await seedAgent(other);
+    await deliver(held(theirs, 1));
+    expect((await agent(theirs))!.status).toBe("active");
+    const mine = await seedAgent(ws);
+    const bad = held(mine, 1);
+    (bad.data as { hold: { urn: string } }).hold.urn = "urn:admetos:operate:agent:someone_else";
+    await deliver(bad);
+    expect((await agent(mine))!.status).toBe("active");
+  });
+});
+
+describe("Admetos teams (ADR 0042, 0044)", () => {
+  const ADA = "usr_ada000001";
+  const BOB = "usr_bob000001";
+  const DESIGN = `tem_${"d".repeat(26)}`;
+  const SUPPORT = `tem_${"s".repeat(26)}`;
+  const HANDLE = "apr_00000000000000000000000002";
+  const CALL_URN = `urn:admetos:govern:call_approval:${HANDLE}`;
+  const accounts = (type: string, data: Record<string, unknown>) => ({
+    ...envelope(type, { org: ORG, by: "usr_admin0001", ...data }),
+    source: "adm://accounts",
+    actorid: "accounts",
+  });
+  const footing = (userId: string, teams: string[], membershipVersion: number, role = "member") =>
+    accounts(ACCOUNTS_MEMBER_TEAMS_CHANGED, { userId, role, teams, membershipVersion });
+  const teamsOf = (ws: Id<"workspaces">, userId: string) =>
+    t.run(async (ctx) =>
+      (await ctx.db.query("memberships").collect()).find((m) => m.workspaceId === ws && m.userClerkId === userId)?.admetosTeams,
+    );
+
+  async function seedPeople(ws: Id<"workspaces">) {
+    await t.run(async (ctx) => {
+      for (const id of [ADA, BOB]) {
+        await ctx.db.insert("users", { clerkId: id, email: `${id}@example.com`, name: id });
+        await ctx.db.insert("memberships", { workspaceId: ws, userClerkId: id, role: "member", joinedAt: Date.now() });
+      }
+    });
+  }
+
+  it("takes a person's whole footing in any order, never adds anyone, and keeps team names", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    await seedPeople(ws);
+    const v2 = footing(ADA, [DESIGN], 2);
+    const v3 = footing(ADA, [DESIGN, SUPPORT].sort(), 3);
+    const v4 = accounts(ACCOUNTS_MEMBER_ROLE_CHANGED, { memberId: "mem_1", userId: ADA, role: "admin", previousRole: "member", teams: [SUPPORT], membershipVersion: 4 });
+    for (const e of [v3, v2, v4, v3, v2]) expect((await deliver(e)).status).toBe(204);
+    expect(await teamsOf(ws, ADA)).toEqual([SUPPORT]);
+    // A footing for someone Operate does not hold adds no one.
+    await deliver(footing("usr_stranger1", [DESIGN], 1));
+    expect(await t.run(async (ctx) => (await ctx.db.query("memberships").collect()).length)).toBe(2);
+    // An unreadable list is refused whole, not read as "no teams".
+    await deliver(footing(ADA, ["tem_BAD"], 9));
+    expect(await teamsOf(ws, ADA)).toEqual([SUPPORT]);
+
+    await deliver(accounts(ACCOUNTS_TEAM_UPDATED, { teamId: DESIGN, name: "Design" }));
+    await deliver(accounts(ACCOUNTS_TEAM_DELETED, { teamId: SUPPORT }));
+    // A rename delivered after the deletion does not bring it back.
+    await deliver(accounts(ACCOUNTS_TEAM_UPDATED, { teamId: SUPPORT, name: "Support" }));
+    const names = await t.run(async (ctx) => (await ctx.db.query("admetosTeams").collect()).map((r) => [r.teamId, r.name, r.deletedAt !== undefined]));
+    expect(names.sort()).toEqual([[DESIGN, "Design", false], [SUPPORT, "", true]].sort());
+  });
+
+  it("a stamped token states the teams, none when the claim is absent; an unstamped one leaves them", async () => {
+    const ws = await seedWorkspace(ORG);
+    const signIn = (org: Record<string, unknown>) =>
+      t
+        .withIdentity({ subject: ADA, issuer: ENV.ADMETOS_ISSUER, email: "ada@acme.test", emailVerified: true, name: "Ada", org: { id: ORG, slug: "acme", name: "Acme", role: "member", ...org } })
+        .mutation(api.users.ensureCurrent, {});
+    await signIn({ membershipVersion: 2, teams: [DESIGN] });
+    expect(await teamsOf(ws, ADA)).toEqual([DESIGN]);
+    await signIn({});
+    expect(await teamsOf(ws, ADA)).toEqual([DESIGN]);
+    await signIn({ membershipVersion: 3 });
+    expect(await teamsOf(ws, ADA)).toEqual([]);
+  });
+
+  it("a call held for a team waits on that team's people: nobody else approves or completes it", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    await seedPeople(ws);
+    await deliver(accounts(ACCOUNTS_TEAM_UPDATED, { teamId: DESIGN, name: "Design" }));
+    await deliver(footing(BOB, [DESIGN], 2));
+    const held = envelope(GOVERN_CALL_APPROVAL_REQUESTED, {
+      handle: HANDLE,
+      app: "warehouse",
+      tool: "drop_table",
+      effect: "destructive",
+      argumentsHash: `sha256:${"a".repeat(64)}`,
+      requester: { kind: "agent", id: "agt_builder01" },
+      approvalsRequired: 1,
+      approverTeam: DESIGN,
+      expiresAt: "2026-12-08T10:00:00.000Z",
+      object: { is: "work", title: "Approve drop_table in warehouse", state: "open" },
+    });
+    expect((await deliver({ ...held, subject: CALL_URN })).status).toBe(204);
+    const task = (await t.run(async (ctx) => (await ctx.db.query("tasks").collect()).find((x) => x.sourceUrn === CALL_URN)))!;
+    expect(task).toMatchObject({ requiresApproval: true, approverTeamId: DESIGN });
+    expect(task.description).toContain("someone in Design approves");
+
+    const done = await t.run(async (ctx) =>
+      (await ctx.db.query("listStatuses").collect()).find((st) => st.listId === task.listId && st.category === "complete")!._id,
+    );
+    const ada = t.withIdentity({ subject: ADA });
+    await expect(ada.mutation(api.tasks.approve, { taskId: task._id })).rejects.toThrow(/Only people in Design/);
+    await expect(ada.mutation(api.tasks.update, { taskId: task._id, statusId: done })).rejects.toThrow(/Only people in Design/);
+    expect((await t.run(async (ctx) => ctx.db.get(task._id)))!.approvedAt).toBeUndefined();
+
+    await t.withIdentity({ subject: BOB }).mutation(api.tasks.approve, { taskId: task._id });
+    expect((await t.run(async (ctx) => ctx.db.get(task._id)))!).toMatchObject({ approvedByClerkId: BOB });
+    expect((await events("task.approved")).map((e) => e.actorId)).toEqual([BOB]);
+  });
+
+  it("refuses a held call whose team it cannot read, rather than letting anyone approve", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    await seedPeople(ws);
+    const held = envelope(GOVERN_CALL_APPROVAL_REQUESTED, {
+      handle: HANDLE,
+      approvalsRequired: 1,
+      approverTeam: "design",
+      object: { is: "work", title: "Approve drop_table in warehouse", state: "open" },
+    });
+    expect((await deliver({ ...held, subject: CALL_URN })).status).toBe(204);
+    expect(await t.run(async (ctx) => (await ctx.db.query("tasks").collect()).length)).toBe(0);
   });
 });
