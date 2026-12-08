@@ -161,8 +161,8 @@ export function TableBlock({ columns, rows, caption }: { columns: unknown; rows:
       </div>
       {(caption || all.length > shown.length) && (
         <figcaption className="mt-1.5 text-xs text-muted-foreground">
-          {caption && clip(caption, 200)}
-          {all.length > shown.length && `${caption ? " · " : ""}First ${shown.length} of ${all.length} rows`}
+          {caption && <span className="block">{clip(caption, 200)}</span>}
+          {all.length > shown.length && <span className="block">{`First ${shown.length} of ${all.length} rows`}</span>}
         </figcaption>
       )}
     </figure>
@@ -215,7 +215,7 @@ export function CheckBlock({ text, done, owner }: { text: string; done: boolean;
       <span className="sr-only">{done ? "Done:" : "To do:"}</span>
       <span className="min-w-0 break-words">
         <span className={cn(done && "text-muted-foreground line-through")}>{clip(text, 300)}</span>
-        {owner && <span className="text-muted-foreground"> · {clip(owner, 40)}</span>}
+        {owner && <span className="block text-xs text-muted-foreground">{clip(owner, 40)}</span>}
       </span>
     </li>
   );
@@ -307,10 +307,8 @@ export function LinkBlock({ title, url, description }: { title: string; url: str
   return (
     <a href={href} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer" className="-mx-2 block rounded-lg px-2 py-2 transition-colors hover:bg-muted">
       <div className="truncate text-sm font-medium underline decoration-muted-foreground underline-offset-2">{clip(title, 120)}</div>
-      <div className="truncate text-xs text-muted-foreground">
-        {host}
-        {description && ` · ${clip(description, 160)}`}
-      </div>
+      {description && <div className="truncate text-xs text-muted-foreground">{clip(description, 160)}</div>}
+      <div className="truncate text-xs text-muted-foreground">{host}</div>
     </a>
   );
 }

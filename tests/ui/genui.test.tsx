@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queryResults, resetHarness, toastCalls } from "./harness";
 import { MessageBody } from "@/components/dashboard/message-body";
 import { renderers } from "@/components/genui/render";
-import { TableBlock } from "@/components/genui/blocks";
+import { CheckBlock, TableBlock } from "@/components/genui/blocks";
 import { build, CORE_NAMES, OPERATE_COMPONENTS } from "@/lib/genui/client";
 
 // Cards under an agent's words (Podium's docs/GENUI.md). jsdom can't say whether a card reads
@@ -35,6 +35,15 @@ describe("a table in a narrow card", () => {
     const wide = container.querySelector("table")!.parentElement!;
     expect(wide.className).toContain("@lg:block");
     expect([...container.querySelectorAll("th")].map((t) => t.textContent)).toEqual(["Ticket", "Owner", "Hits"]);
+  });
+});
+
+describe("separators", () => {
+  it("puts a check's owner on its own muted line, and never joins parts with a dot", () => {
+    render(<CheckBlock text="Patch retry backoff" done={false} owner="Scout" />);
+    const owner = screen.getByText("Scout");
+    expect(owner.className).toMatch(/\bblock\b.*text-muted-foreground/);
+    expect(src("src/components/genui/blocks.tsx")).not.toContain("·");
   });
 });
 
