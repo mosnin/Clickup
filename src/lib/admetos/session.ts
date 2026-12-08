@@ -73,8 +73,8 @@ function fromB64url(value: string): Uint8Array<ArrayBuffer> {
 }
 
 /** `<iv>.<ciphertext>`: authenticated encryption of the payload and its expiry. */
-export async function seal(
-  payload: AdmetosSession | PendingAuth,
+export async function seal<T>(
+  payload: T,
   secret: string,
   maxAgeS: number,
 ): Promise<string> {
@@ -89,7 +89,8 @@ export async function seal(
   return `${toB64url(iv)}.${toB64url(new Uint8Array(ciphertext))}`;
 }
 
-async function open<T>(
+/** The payload `seal` wrapped, or null when it is tampered, malformed or expired. */
+export async function openSealed<T>(
   value: string | undefined,
   secret: string,
 ): Promise<T | null> {
@@ -122,7 +123,7 @@ export async function openSession(
   secret: string | undefined,
 ): Promise<AdmetosSession | null> {
   if (!secret) return null;
-  const session = await open<AdmetosSession>(value, secret);
+  const session = await openSealed<AdmetosSession>(value, secret);
   return session && typeof session.sub === "string" ? session : null;
 }
 
@@ -130,7 +131,7 @@ export async function openPendingAuth(
   value: string | undefined,
   secret: string,
 ): Promise<PendingAuth | null> {
-  const pending = await open<PendingAuth>(value, secret);
+  const pending = await openSealed<PendingAuth>(value, secret);
   return pending && typeof pending.state === "string" ? pending : null;
 }
 

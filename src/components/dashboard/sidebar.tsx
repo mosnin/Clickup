@@ -33,6 +33,7 @@ import {
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
+import { SpecialistDock } from "@/components/dashboard/specialist-dock";
 import { useCustomize } from "@/components/appearance/customize-provider";
 import {
   Branch,
@@ -297,6 +298,15 @@ function SidebarContentBody() {
     [ctx, currentClerkId],
   );
   const { items: navItems } = useNav(navScope);
+  // The Admetos orgs the person's workspaces mirror: the dock serves the one
+  // they signed in to, and only if it is one of these.
+  const dockOrgs = useMemo(
+    () =>
+      (tree?.workspaces ?? []).flatMap((w) =>
+        typeof w.admetosOrgId === "string" ? [w.admetosOrgId] : [],
+      ),
+    [tree],
+  );
 
   return (
     <SidebarContent>
@@ -333,6 +343,8 @@ function SidebarContentBody() {
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
+
+      <SpecialistDock orgIds={dockOrgs} />
 
       {/* The tree folds away, and the rail opens SPARSE.
 

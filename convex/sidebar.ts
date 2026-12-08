@@ -159,6 +159,9 @@ export const tree = query({
             name: workspace.name,
             slug: workspace.slug,
             role: membership?.role ?? "member",
+            // The Admetos org this workspace mirrors, if any: the sidebar's
+            // specialist dock shows only for a workspace that stands for one.
+            admetosOrgId: workspace.admetosOrgId ?? null,
             spaces: spaceNodes,
           };
         }),

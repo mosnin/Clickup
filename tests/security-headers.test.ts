@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  agentsOrigin,
   clerkFrontendOrigin,
   convexSiteOrigin,
   contentSecurityPolicy,
@@ -47,6 +48,17 @@ describe("security headers", () => {
     expect(csp.has("upgrade-insecure-requests")).toBe(true);
     // The OAuth consent form redirects to the client's own origin.
     expect(csp.has("form-action")).toBe(false);
+  });
+
+  it("lets the browser reach the Admetos agent layer only when the dock is on", () => {
+    const off = directives(contentSecurityPolicy(ENV)).get("connect-src")!;
+    expect(off.some((v) => v.includes("agents."))).toBe(false);
+    const on = directives(
+      contentSecurityPolicy({ ...ENV, AGENTS_PUBLIC_URL: "https://agents.example.org/base/" }),
+    ).get("connect-src")!;
+    expect(on).toContain("https://agents.example.org");
+    expect(agentsOrigin({ AGENTS_PUBLIC_URL: "not a url" })).toBeNull();
+    expect(agentsOrigin({ AGENTS_PUBLIC_URL: "javascript:alert(1)" })).toBeNull();
   });
 
   it("allows eval only in development", () => {

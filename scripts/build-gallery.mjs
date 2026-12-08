@@ -128,6 +128,9 @@ await build({
         // be built separately is a calibration step somebody will skip.
         broken: join(SRC, "broken.html"),
         collab: join(SRC, "collab.html"),
+        // The specialist dock, connected for real to the fake agent layer
+        // scripts/verify-dock.mjs serves.
+        dock: join(SRC, "dock.html"),
       },
     },
   },
@@ -146,6 +149,7 @@ for (const page of [
   "panels.html",
   "broken.html",
   "collab.html",
+  "dock.html",
 ]) {
   const html = join(OUT, page);
   writeFileSync(

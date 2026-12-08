@@ -15,6 +15,8 @@
 //   - The marketing hero (Unicorn Studio from jsDelivr) and the support widget
 //     (Chatbase), which only the logged-out site loads.
 //   - tldraw's asset CDN (fonts, icons, translations) for whiteboards.
+//   - The Admetos agent layer (AGENTS_PUBLIC_URL), which the specialist dock
+//     reads and streams from in the browser (src/lib/admetos/dock.ts).
 //
 // 'unsafe-inline' stays on script-src: the theme pre-paint script and Next's
 // own bootstrap are inline, and a nonce would force every page dynamic.
@@ -39,6 +41,20 @@ export function clerkFrontendOrigin(env) {
     const host = Buffer.from(match[1], "base64").toString("utf8").replace(/\$$/, "");
     if (!/^[a-z0-9.-]+$/i.test(host)) return null;
     return `https://${host}`;
+  } catch {
+    return null;
+  }
+}
+
+/** The Admetos agent layer's origin, when the specialist dock is on. */
+export function agentsOrigin(env) {
+  const url = env.AGENTS_PUBLIC_URL;
+  if (!url) return null;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:"
+      ? parsed.origin
+      : null;
   } catch {
     return null;
   }
@@ -110,6 +126,7 @@ export function contentSecurityPolicy(env, { dev = false } = {}) {
       "https://storage.googleapis.com",
       ...CHATBASE,
       ...TLDRAW,
+      agentsOrigin(env),
       dev ? "ws:" : null,
     ]),
     "frame-src": unique([...clerk, ...CHATBASE]),

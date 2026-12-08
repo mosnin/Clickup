@@ -1,8 +1,16 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
+import {
+  DOCK_COOKIE,
+  DOCK_COOKIE_PATH,
+  dockUrl,
+  revoke,
+  type DockHold,
+} from "@/lib/admetos/dock";
 import { admetosConfig, discover } from "@/lib/admetos/oidc";
 import {
   SESSION_COOKIE,
   cookieOptions,
+  openSealed,
   openSession,
 } from "@/lib/admetos/session";
 
@@ -20,6 +28,14 @@ async function logout(req: NextRequest) {
       req.cookies.get(SESSION_COOKIE)?.value,
       config.sessionSecret,
     );
+    // The specialist dock's session ends with this one, at the agent layer
+    // too. After the response: signing out never waits on the agent layer.
+    const dock = await openSealed<DockHold>(
+      req.cookies.get(DOCK_COOKIE)?.value,
+      config.sessionSecret,
+    );
+    const base = dockUrl();
+    if (dock?.handle && base) after(() => revoke(base, dock.handle));
     try {
       const discovery = await discover(config);
       if (discovery.end_session_endpoint) {
@@ -34,6 +50,7 @@ async function logout(req: NextRequest) {
   }
   const res = NextResponse.redirect(target, 303);
   res.cookies.set(SESSION_COOKIE, "", cookieOptions(0));
+  res.cookies.set(DOCK_COOKIE, "", cookieOptions(0, DOCK_COOKIE_PATH));
   return res;
 }
 
