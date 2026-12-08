@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { Add, ChevronRight, Delete, Dismiss, DocumentText, Pin } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -19,6 +19,7 @@ import { PageHeader } from "@/components/dashboard/page-header";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { useToast } from "@/components/toast";
 import { errorMessage } from "@/lib/errors";
+import { sendParts } from "@/lib/drive-upload";
 import { timeAgo } from "@/lib/time";
 import { PageBodyEditor } from "@/components/dashboard/page-editor";
 import { Comments } from "@/components/dashboard/comments";
@@ -56,6 +57,10 @@ export function PageEditor({ pageId }: { pageId: string }) {
   const createPage = useMutation(api.pages.create);
   const getUploadUrl = useMutation(api.pages.generateUploadUrl);
   const urlForUpload = useMutation(api.pages.urlForUpload);
+  const onDrive = useQuery(api.drive.enabledForPage, { pageId: id });
+  const startDriveUpload = useAction(api.drive.startImageUpload);
+  const finishDriveUpload = useAction(api.drive.finishImageUpload);
+  const driveImageUrl = useAction(api.drive.imageUrl);
   const router = useRouter();
   const { toast } = useToast();
 
@@ -172,6 +177,14 @@ export function PageEditor({ pageId }: { pageId: string }) {
 
   async function uploadImage(file: File): Promise<string | null> {
     try {
+      // The workspace keeps its files in Admetos Drive: the markdown gets the file's URN.
+      const ticket = onDrive
+        ? await startDriveUpload({ pageId: id, name: file.name, bytes: file.size, mediaType: file.type })
+        : null;
+      if (ticket) {
+        await sendParts(file, ticket);
+        return await finishDriveUpload({ pageId: id, uploadId: ticket.uploadId, token: ticket.token });
+      }
       const uploadUrl = await getUploadUrl({});
       const res = await fetch(uploadUrl, {
         method: "POST",
@@ -349,6 +362,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
               pageTitles={titles ?? []}
               onOpenPageLink={openPageLink}
               uploadImage={uploadImage}
+              resolveImage={(urn) => driveImageUrl({ urn }).catch(() => null)}
               onChange={(next) => {
                 setDraft(next);
                 queueSave({ markdown: next });

@@ -3,10 +3,6 @@
 import { Calendar } from "@/components/jiggicons";
 import type { ParsedQuickAdd } from "@/lib/quick-add";
 import { AnimatePresence, motion } from "@/components/motion";
-import {
-  PriorityDot,
-  type TaskPriority,
-} from "@/components/dashboard/priority";
 
 // Live preview for natural-language quick add: as the user types
 // "tomorrow" or "!high", chips confirm what the parser understood before
@@ -30,14 +26,7 @@ export function QuickAddChips({ parsed }: { parsed: ParsedQuickAdd }) {
             >
               {m.kind === "due" ? (
                 <Calendar animate="none" className="size-3 text-muted-foreground" aria-hidden />
-              ) : (
-                parsed.priority && (
-                  <PriorityDot
-                    priority={parsed.priority as TaskPriority}
-                    className="size-1.5"
-                  />
-                )
-              )}
+              ) : null}
               {m.label}
             </span>
           ))}

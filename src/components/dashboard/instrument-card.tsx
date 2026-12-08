@@ -33,20 +33,6 @@ export const INSTRUMENT_META =
   "font-mono text-[0.6875rem] uppercase leading-none tracking-[0.1em]";
 const MONO = INSTRUMENT_META;
 
-type Led = "orange" | "red" | "lime";
-
-function LedDot({ led }: { led: Led }) {
-  return (
-    <span
-      className={cn(
-        "inst-led",
-        led === "orange" && "bg-[#f26522]",
-        led === "red" && "bg-[#d71921]",
-        led === "lime" && "bg-signal-lime",
-      )}
-    />
-  );
-}
 
 /** One arm-time shine, staggered by position, re-armable on demand. */
 function useShine(armed: boolean, index: number) {
@@ -67,12 +53,10 @@ function useShine(armed: boolean, index: number) {
  */
 export function InstrumentHeader({
   label,
-  led,
   tag,
   className,
 }: {
   label: React.ReactNode;
-  led?: Led;
   tag?: React.ReactNode;
   className?: string;
 }) {
@@ -86,7 +70,6 @@ export function InstrumentHeader({
       {/* div, not span: callers pass an <h3 className="contents"> for the
           landmark, and a heading inside a span is invalid nesting. */}
       <div className={cn(MONO, "flex items-center gap-2 text-muted-foreground")}>
-        {led && <LedDot led={led} />}
         {label}
       </div>
       {tag != null && tag !== "" && (
@@ -128,7 +111,6 @@ export function InstrumentShine({
 
 export function InstrumentCard({
   label,
-  led,
   tag,
   href,
   footer,
@@ -140,7 +122,6 @@ export function InstrumentCard({
 }: {
   label: React.ReactNode;
   /** A pulsing status dot beside the label — only when it MEANS something. */
-  led?: Led;
   tag?: string;
   /** Renders the card as a link when set. */
   href?: string;
@@ -171,8 +152,7 @@ export function InstrumentCard({
         <span
           className={cn(MONO, "flex items-center gap-2 text-muted-foreground")}
         >
-          {led && <LedDot led={led} />}
-          {label}
+            {label}
         </span>
         {tag && (
           <span className={cn(MONO, "font-bold tracking-[0.12em] text-muted-foreground")}>

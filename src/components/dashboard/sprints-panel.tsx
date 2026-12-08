@@ -585,18 +585,7 @@ function SprintCard({
                   )}
                   {summary.tasks.map((t) => (
                     <li key={t._id} className="flex items-center gap-2 text-sm">
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "size-1.5 flex-shrink-0 rounded-full",
-                          t.statusCategory === "complete" ||
-                            t.statusCategory === "closed"
-                            ? "bg-emerald-500"
-                            : t.statusCategory === "in_progress"
-                              ? "bg-blue-500"
-                              : "bg-muted-foreground",
-                        )}
-                      />
+                      
                       <Link
                         href={`/dashboard/l/${t.listId}/t/${t._id}`}
                         className="min-w-0 flex-1 truncate hover:underline"

@@ -23,6 +23,7 @@ export type PersonTokenRegistration = {
   orgId: string;
   subject: string;
   scopes: string[];
+  membershipVersion?: number;
 };
 
 function convex(): ConvexHttpClient {

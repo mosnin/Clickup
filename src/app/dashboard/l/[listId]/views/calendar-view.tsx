@@ -23,8 +23,6 @@ import { parseQuickAdd } from "@/lib/quick-add";
 import { taskPeekHref } from "@/components/dashboard/task-peek";
 import { useToast } from "@/components/toast";
 import {
-  PriorityDot,
-  type TaskPriority,
 } from "@/components/dashboard/priority";
 import { errorMessage } from "@/lib/errors";
 
@@ -268,12 +266,6 @@ function TaskChip({ task, pill }: { task: Doc<"tasks">; pill?: boolean }) {
         pill ? "px-2 py-1 text-xs" : "px-1.5 py-0.5",
       )}
     >
-      {task.priority && (
-        <PriorityDot
-          priority={task.priority as TaskPriority}
-          className="size-1.5"
-        />
-      )}
       <span className="truncate">{task.title}</span>
     </Link>
   );

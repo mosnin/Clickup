@@ -10,8 +10,6 @@ import type { Doc, Id } from "@convex/_generated/dataModel";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { taskPeekHref } from "@/components/dashboard/task-peek";
 import {
-  PriorityDot,
-  type TaskPriority,
 } from "@/components/dashboard/priority";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -328,9 +326,6 @@ function PersonRow({
               scroll={false}
               className="inline-flex max-w-52 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs text-foreground/80 hover:bg-muted/70"
             >
-              {task.priority && (
-                <PriorityDot priority={task.priority as TaskPriority} />
-              )}
               <span className="truncate">{task.title}</span>
               {mode === "points" && task.estimatePoints !== undefined && (
                 <span className="flex-shrink-0 rounded-full bg-background px-1.5 py-0.5 text-micro font-medium text-muted-foreground">

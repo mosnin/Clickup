@@ -118,9 +118,6 @@ function WaitingRow({ channel }: { channel: ChatChannelSummary }) {
       {mark.kind === "count" ? (
         <span className="chat-badge shrink-0">{mark.label}</span>
       ) : null}
-      {mark.kind === "dot" ? (
-        <span className="chat-dot shrink-0" aria-hidden />
-      ) : null}
     </Link>
   );
 }

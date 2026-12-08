@@ -239,11 +239,7 @@ function TaskEditor({
                 className="gap-1.5 border-transparent text-foreground/80"
                 style={{ backgroundColor: `${currentStatus.color}4d` }}
               >
-                <span
-                  aria-hidden
-                  className="inline-block size-1.5 rounded-full"
-                  style={{ backgroundColor: currentStatus.color }}
-                />
+                
                 {currentStatus.name}
               </Badge>
             )}

@@ -5,6 +5,7 @@ import type { Id } from "./_generated/dataModel";
 import { requireIdentity, requireProjectAccess, requireScopeAccess } from "./_authz";
 import { resolveEnvelope } from "./dataStream";
 import { emitEvent } from "./events";
+import { expectationVerdict, readClaim } from "./_admetosClaims";
 
 // Grading a decision against what it claimed.
 //
@@ -157,6 +158,11 @@ export const detach = mutation({
       // record of having been wrong is the entire point of the feature.
       throw new ConvexError("A claim that has been checked stays on the record");
     }
+    if (readClaim((decision.expectation as { claim?: unknown } | undefined)?.claim)) {
+      // An agent's claim already went out as claim.made: taking it back here
+      // would leave it open in Admetos with no verdict ever coming.
+      throw new ConvexError("An agent's claim stays on the record until it is checked");
+    }
     await ctx.db.patch(decisionId, {
       expectation: undefined,
       expectationDueAt: undefined,
@@ -213,6 +219,24 @@ export const gradeDue = internalMutation({
         // Out of the range for good.
         expectationDueAt: undefined,
       });
+
+      // An agent's claim gets its verdict on the bus, unevaluable included:
+      // a check that could not run is part of the record too. Graded by
+      // this measurement, never by the agent (convex/_admetosClaims.ts).
+      const claim = readClaim((decision.expectation as { claim?: unknown }).claim);
+      if (claim) {
+        const graded = expectationVerdict(claim, verdict, measured?.value, now);
+        await emitEvent(ctx, {
+          scopeType: decision.scopeType,
+          scopeId: decision.scopeId,
+          type: "claim.graded",
+          actor: { type: "system", id: "system", name: "operate" },
+          entityType: "project",
+          entityId: decision.projectId,
+          entityTitle: decision.body.slice(0, 120),
+          payload: { decisionId: decision._id, claim, verdict: graded },
+        });
+      }
 
       if (measured && verdict !== "unevaluable") {
         await emitEvent(ctx, {

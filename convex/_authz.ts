@@ -30,6 +30,9 @@ export async function requireIdentity(
   if (user?.suspendedAt) {
     throw new ConvexError("Account suspended");
   }
+  // ADR 0020: an erased person's id never signs in again, whatever token
+  // still carries it.
+  if (user?.erasedAt) throw new ConvexError("This account was deleted");
   return { subject: identity.subject };
 }
 
@@ -46,6 +49,7 @@ export async function assertNotSuspended(
     .withIndex("by_clerk_id", (q) => q.eq("clerkId", subject))
     .first();
   if (user?.suspendedAt) throw new ConvexError("Account suspended");
+  if (user?.erasedAt) throw new ConvexError("This account was deleted");
 }
 
 export async function canAccessSpace(

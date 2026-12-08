@@ -192,19 +192,6 @@ function SectionHeading({ label, unread }: { label: string; unread: number }) {
   );
 }
 
-/** The one unread indicator: a small dot. Never a row tint. */
-function UnreadDot({ visible }: { visible: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "inline-block size-1.5 flex-shrink-0 rounded-full",
-        visible ? "bg-unread" : "bg-transparent",
-      )}
-    />
-  );
-}
-
 // Gated tasks where agents finished (or are working) and a human needs to
 // sign off. Approve inline or click through to review first. The one focal
 // moment on this page — a quiet frame rather than an alarm colour, because a
@@ -529,7 +516,6 @@ function MentionItem({
           )}
         </div>
         <span className="flex flex-shrink-0 items-center gap-1.5">
-          <UnreadDot visible={unread} />
           <span className="ui-chip whitespace-nowrap px-2 py-0.5 text-tiny text-muted-foreground">
             {kind}
             {mention.contextLabel ? ` · ${mention.contextLabel}` : ""}
@@ -600,7 +586,6 @@ function UpdateItem({ n, index }: { n: Doc<"notifications">; index: number }) {
           )}
         </div>
         <span className="flex flex-shrink-0 items-center gap-1.5">
-          <UnreadDot visible={unread} />
           <span className="ui-chip ui-figure whitespace-nowrap px-2 py-0.5 text-tiny text-muted-foreground">
             {timeAgo(n.createdAt)}
           </span>

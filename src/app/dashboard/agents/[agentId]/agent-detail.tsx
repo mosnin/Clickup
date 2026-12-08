@@ -30,7 +30,6 @@ import {
 import {
   AnimatedBar,
   AnimatedNumber,
-  PresenceDot,
   Stagger,
   StaggerItem,
 } from "@/components/motion";
@@ -135,7 +134,6 @@ export function AgentDetail({ agentId }: { agentId: string }) {
               )}
               title={presence.detail}
             >
-              <PresenceDot online={presence.online} />
               {statusLabel}
             </Badge>
             <Badge variant="outline" className="uppercase tracking-wider">

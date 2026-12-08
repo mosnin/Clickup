@@ -541,7 +541,6 @@ function LabelsInput({ field, value, onCommit }: Props) {
               </li>
             )}
             {filtered.map((opt) => {
-              const idx = options.findIndex((o) => o.id === opt.id);
               const on = selected.includes(opt.id);
               return (
                 <li key={opt.id}>
@@ -550,11 +549,6 @@ function LabelsInput({ field, value, onCommit }: Props) {
                     onClick={() => toggle(opt.id)}
                     className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-accent"
                   >
-                    <span
-                      aria-hidden
-                      className="size-2.5 flex-shrink-0 rounded-full"
-                      style={{ backgroundColor: optionColor(idx, opt.color) }}
-                    />
                     <span className="min-w-0 flex-1 truncate">{opt.label}</span>
                     {on && <Checkmark animate="none" className="size-3.5 flex-shrink-0" />}
                   </button>

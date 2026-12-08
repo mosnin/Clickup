@@ -8,12 +8,14 @@ import {
   BusTokenCache,
   REFUSAL_TTL_MS,
   admetosBusConfig,
+  agentHealth,
   buildEnvelope,
   busEventId,
   publishToBus,
   type BusEventRow,
 } from "../convex/_admetosBus";
 import { OPERATE_OBJECTS } from "../convex/_admetosObjects";
+import { expectationClaim, expectationVerdict } from "../convex/_admetosClaims";
 import manifest from "../public/.well-known/admetos-app.json";
 import { internal } from "../convex/_generated/api";
 import { seedDefaultStatuses } from "../convex/listStatuses";
@@ -60,6 +62,7 @@ const OBJECT_URN_PATTERN =
   /^urn:admetos:([a-z][a-z0-9-]*[a-z0-9]):([a-z][a-z0-9_]{0,39}):([A-Za-z0-9._~-]{1,128})$/;
 const UniversalKind = z.enum([
   "person",
+  "organization",
   "agent",
   "work",
   "document",
@@ -68,6 +71,7 @@ const UniversalKind = z.enum([
   "meeting",
   "run",
   "file",
+  "claim",
 ]);
 const ObjectUrn = z.string().max(256).regex(OBJECT_URN_PATTERN);
 const Ref = z.object({
@@ -80,8 +84,24 @@ const Link = Ref.extend({
 });
 const isoTime = z.string().datetime({ offset: true });
 const ObjectCard = z.discriminatedUnion("is", [
-  z.object({ is: z.literal("person"), title: z.string().max(200), email: z.string().email().max(254).optional(), org: z.string().max(200).optional() }),
-  z.object({ is: z.literal("agent"), title: z.string().max(200), status: z.enum(["active", "paused", "stopped"]).optional() }),
+  z.object({ is: z.literal("person"), title: z.string().max(200), email: z.string().email().max(254).optional(), org: z.string().max(200).optional(), organization: Ref.optional() }),
+  z.object({ is: z.literal("organization"), title: z.string().max(200), domain: z.string().max(253).optional() }),
+  z.object({
+    is: z.literal("agent"),
+    title: z.string().max(200),
+    status: z.enum(["active", "paused", "stopped"]).optional(),
+    health: z.enum(["ok", "degraded", "failing", "unknown"]).optional(),
+    lastActiveAt: isoTime.optional(),
+    platform: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/).optional(),
+    owner: Ref.optional(),
+    spend: z
+      .object({
+        period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+        micros: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+        currency: z.string().regex(/^(credits|[A-Z]{3})$/),
+      })
+      .optional(),
+  }),
   z.object({
     is: z.literal("work"),
     title: z.string().max(200),
@@ -95,6 +115,9 @@ const ObjectCard = z.discriminatedUnion("is", [
   z.object({ is: z.literal("meeting"), title: z.string().max(200), starts: isoTime.optional(), ends: isoTime.optional() }),
   z.object({ is: z.literal("run"), title: z.string().max(200), state: z.enum(["queued", "running", "succeeded", "failed", "canceled"]) }),
   z.object({ is: z.literal("file"), title: z.string().max(200), mediaType: z.string().max(100).optional(), bytes: z.number().int().nonnegative().optional() }),
+  z
+    .object({ is: z.literal("claim"), title: z.string().max(200), state: z.enum(["open", "graded"]), due: isoTime.optional(), outcome: z.enum(["met", "missed", "refuted", "unevaluable"]).optional() })
+    .refine((c) => (c.state === "graded") === (c.outcome !== undefined)),
 ]);
 const EventObjectData = z.object({
   object: ObjectCard.optional(),
@@ -123,6 +146,27 @@ function expectContract(e: unknown) {
   expect(shared.error?.issues ?? []).toEqual([]);
   expect(env.data?.object).toBeDefined();
 }
+
+// A claim and its verdict as planExpect and gradeDue store them
+// (convex/_admetosClaims.ts); their own contract is checked by the vendored
+// kit in admetos-claims.test.ts.
+const CLAIM = expectationClaim({
+  decisionId: "pn_decision1",
+  admetosAgentId: "agt_ada_claims01",
+  direction: "down",
+  target: undefined,
+  baseline: 4,
+  madeAt: Date.UTC(2026, 11, 1),
+  dueAt: Date.UTC(2026, 11, 7),
+})!;
+const CLAIM_PAYLOADS: Record<string, unknown> = {
+  "claim.made": { decisionId: "pn_decision1", claim: CLAIM },
+  "claim.graded": {
+    decisionId: "pn_decision1",
+    claim: CLAIM,
+    verdict: expectationVerdict(CLAIM, "met", 2, Date.UTC(2026, 11, 7, 12)),
+  },
+};
 
 const DECIDED_PAYLOAD = {
   decision: "Ship it on Tuesday",
@@ -216,7 +260,9 @@ describe("envelope", () => {
             ? { entityId: "proj_1", payload: DECIDED_PAYLOAD }
             : type === "comment.created"
               ? { entityId: "msg_1", payload: { parentType: "task", parentId: "task_1" } }
-              : {}),
+              : type in CLAIM_PAYLOADS
+                ? { entityId: "proj_1", actorType: "agent", actorId: "agent_1", payload: CLAIM_PAYLOADS[type] }
+                : {}),
         }),
         ORG,
       );
@@ -712,5 +758,58 @@ describe("emitEvent scheduling", () => {
     expect(await scheduled({})).toEqual([]);
     expect(await scheduled({ orgId: ORG, personal: true })).toEqual([]);
     expect(await scheduled({ orgId: ORG, type: "task.updated" })).toEqual([]);
+  });
+});
+
+describe("agents in the registry (Admetos ADR 0055)", () => {
+  const AGENT = {
+    status: "active" as const,
+    stopped: false,
+    lastSeenAt: Date.UTC(2026, 11, 7, 11),
+    admetosAgentId: "agt_research01",
+    recentRuns: ["succeeded", "failed", "succeeded"] as ("succeeded" | "failed")[],
+    monthSpendMicros: 1_250_000,
+    period: "2026-12",
+  };
+  const agentRow = (type: string) =>
+    row({ type, entityId: "agent_1", entityTitle: "research-bot", listId: undefined, actorType: "user" });
+
+  it("publishes a card with status, health, last activity and its own month's spend, the same agent as Govern's", async () => {
+    const e = await buildEnvelope(agentRow("agent.connected"), ORG, { agent: AGENT });
+    expectContract(e);
+    expect(e?.type).toBe("com.admetos.operate.agent.updated");
+    expect(e?.subject).toBe("urn:admetos:operate:agent:agent_1");
+    expect(e?.data?.object).toEqual({
+      is: "agent",
+      title: "research-bot",
+      status: "active",
+      platform: "mcp",
+      health: "degraded",
+      lastActiveAt: "2026-12-07T11:00:00.000Z",
+      spend: { period: "2026-12", micros: 1_250_000, currency: "USD" },
+    });
+    expect(e?.data?.links).toEqual([{ rel: "same_as", urn: "urn:admetos:govern:agent:agt_research01", is: "agent" }]);
+  });
+
+  it("a stopped agent reads paused; a removed one reads stopped, and an Operate-only agent links nothing", async () => {
+    const stopped = await buildEnvelope(agentRow("agent.stopped"), ORG, { agent: { ...AGENT, stopped: true } });
+    expect((stopped?.data?.object as { status: string }).status).toBe("paused");
+    const removed = await buildEnvelope(agentRow("agent.removed"), ORG, {});
+    expectContract(removed);
+    expect(removed?.type).toBe("com.admetos.operate.agent.deleted");
+    expect(removed?.data?.object).toEqual({ is: "agent", title: "research-bot", status: "stopped", platform: "mcp" });
+    const local = await buildEnvelope(agentRow("agent.created"), ORG, { agent: { ...AGENT, admetosAgentId: undefined, monthSpendMicros: 0 } });
+    expect(local?.type).toBe("com.admetos.operate.agent.created");
+    expect(local?.data?.links ?? []).toEqual([]);
+    expect((local?.data?.object as { spend?: unknown }).spend).toBeUndefined();
+  });
+
+  it("health is the runs' own record", () => {
+    expect(agentHealth([])).toBe("unknown");
+    expect(agentHealth(["running"])).toBe("unknown");
+    expect(agentHealth(["succeeded", "succeeded"])).toBe("ok");
+    expect(agentHealth(["failed", "abandoned", "failed", "succeeded"])).toBe("failing");
+    expect(agentHealth(["succeeded", "succeeded", "succeeded", "succeeded", "failed", "failed"])).toBe("degraded");
+    expect(agentHealth(["succeeded", "succeeded", "succeeded", "succeeded", "succeeded", "failed"])).toBe("ok");
   });
 });

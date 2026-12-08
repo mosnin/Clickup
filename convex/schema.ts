@@ -101,6 +101,10 @@ export default defineSchema({
       v.literal("member"),
     ),
     joinedAt: v.number(),
+    // Admetos ADR 0042: the team ids Accounts last gave this person in the
+    // mirrored org (a footing event or their token, ordered by
+    // admetosMembershipMarks). Absent until Accounts has said.
+    admetosTeams: v.optional(v.array(v.string())),
   })
     .index("by_workspace", ["workspaceId"])
     .index("by_user", ["userClerkId"])
@@ -569,6 +573,9 @@ export default defineSchema({
     // Admetos ADR 0026), and who has so far. Absent means one, as before.
     approvalsRequired: v.optional(v.number()),
     approverIds: v.optional(v.array(v.string())),
+    // Admetos ADR 0044: only people in this team (membership admetosTeams)
+    // may approve or complete it. Set from Govern's approverTeam.
+    approverTeamId: v.optional(v.string()),
     // Where the held tool call behind this task ended up, as Govern reported
     // it (call_approval.decided, then .executed; src/lib/call-approval.ts).
     // Absent while it waits, and for every task that is not a held call.
@@ -1319,6 +1326,21 @@ export default defineSchema({
   // pageAttachments, so the same architecture note can hang off the project,
   // the list it mostly concerns, and the three tasks that implement it,
   // without being copied.
+  // Page images kept in Admetos Drive (convex/drive.ts): which page each
+  // upload belongs to, so only that page's readers get a URL for it. The
+  // file id is filled in from Drive's own answer, never from the browser.
+  driveImages: defineTable({
+    uploadId: v.string(),
+    fileId: v.optional(v.string()),
+    pageId: v.id("pages"),
+    orgId: v.string(),
+    uploadedBy: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_upload", ["uploadId"])
+    .index("by_file", ["fileId"])
+    .index("by_page", ["pageId"]),
+
   pages: defineTable({
     title: v.string(),
     markdown: v.string(),
@@ -2018,6 +2040,11 @@ export default defineSchema({
     // Admetos agent token rather than an Operate key. Provisioned on first
     // use (convex/admetosAgents.ts); unset for every other agent.
     admetosAgentId: v.optional(v.string()),
+    // A hold the Admetos agent registry put on this agent (ADR 0055), and the
+    // seq of the newest hold notice applied, so a redelivered or older notice
+    // changes nothing. A release lifts only what the hold did.
+    admetosHold: v.optional(v.union(v.literal("pause"), v.literal("stop"))),
+    admetosHoldSeq: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_parent", ["parentType", "parentId"])
@@ -2114,6 +2141,31 @@ export default defineSchema({
   })
     .index("by_workspace_source", ["workspaceId", "sourceUrn"])
     .index("by_received", ["receivedAt"]),
+
+  // The newest Accounts membership version Operate applied per (org, person):
+  // from a lifecycle event or a person's sign-in token. Kept apart from
+  // memberships because it has to outlive them: after member.removed, a
+  // token minted before it must not add the person back, and two role
+  // changes delivered out of order must leave the newer one
+  // (convex/_admetos.ts admitMembershipChange). Never deleted, erasure
+  // included: it holds an opaque id and a number, and dropping it would let
+  // an older event apply again.
+  // Teams of a mirrored org, by name (Admetos ADR 0042): team.updated names
+  // one, team.deleted marks it gone so a late rename cannot bring it back.
+  admetosTeams: defineTable({
+    workspaceId: v.id("workspaces"),
+    teamId: v.string(),
+    name: v.string(),
+    deletedAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  }).index("by_workspace_team", ["workspaceId", "teamId"]),
+
+  admetosMembershipMarks: defineTable({
+    admetosOrgId: v.string(),
+    userClerkId: v.string(),
+    version: v.number(),
+    updatedAt: v.number(),
+  }).index("by_org_user", ["admetosOrgId", "userClerkId"]),
 
   // Govern agents a workspace removed. Without a row here, the next Admetos
   // agent token for that Govern id would provision the agent again

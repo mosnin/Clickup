@@ -18,7 +18,6 @@ import { EASE, SPRING } from "@/components/motion";
 import { createAnimatable, scaled, type AnimatableObject } from "@/lib/anime";
 import { hoveredIndex, normalizeLayout } from "@/lib/screen-layout";
 import { cn } from "@/lib/utils";
-import { useNow } from "@/lib/use-now";
 import { ReOrderDotsVertical } from "@/components/jiggicons";
 
 // The dock.
@@ -283,12 +282,6 @@ export function AppDock() {
                     {badge > 9 ? "9+" : badge}
                   </span>
                 )}
-                {active && (
-                  <span
-                    aria-hidden
-                    className="absolute -bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-foreground"
-                  />
-                )}
               </>
             );
 
@@ -403,7 +396,6 @@ function InboxPanel({ onClose }: { onClose: () => void }) {
 
 function AgentsPanel({ onClose }: { onClose: () => void }) {
   const agents = useQuery(api.agents.listForCurrentUser, {});
-  const now = useNow(15_000);
   const all = agents
     ? [...agents.personal, ...agents.workspaces.flatMap((w) => w.agents)]
     : [];
@@ -418,15 +410,6 @@ function AgentsPanel({ onClose }: { onClose: () => void }) {
         <ul className="mt-3 space-y-2">
           {all.slice(0, 10).map((a) => (
             <li key={a._id} className="flex items-center gap-2 text-xs">
-              <span
-                aria-hidden
-                className={cn(
-                  "size-1.5 flex-shrink-0 rounded-full",
-                  a.lastSeenAt && now - a.lastSeenAt < 120_000
-                    ? "bg-foreground"
-                    : "bg-muted-foreground/40",
-                )}
-              />
               <Link
                 href={`/dashboard/agents/${a._id}`}
                 onClick={onClose}

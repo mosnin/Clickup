@@ -10,7 +10,6 @@ import { useToast } from "@/components/toast";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/dashboard/empty-state";
-import { PriorityDot } from "@/components/dashboard/priority";
 import type { TaskPriority } from "@/components/dashboard/priority";
 import {
   AnimatedBar,
@@ -261,7 +260,6 @@ function Row({
           <ArrowLeft className="size-3.5" />
         )}
       </button>
-      {task.priority && <PriorityDot priority={task.priority} />}
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm">{task.title}</p>
         <p className="truncate text-tiny text-muted-foreground">

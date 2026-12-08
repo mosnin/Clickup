@@ -20,6 +20,9 @@ export const EVENT_LABEL: Record<string, string> = {
   "question.decided": "settled",
   "question.claim_held": "was right about",
   "question.claim_missed": "was wrong about",
+  // The same claim as the bus sees it (convex/_admetosClaims.ts).
+  "claim.made": "made a claim about",
+  "claim.graded": "checked a claim on",
   "sprint.created": "created sprint",
   "sprint.started": "started sprint",
   "sprint.completed": "completed sprint",
@@ -38,6 +41,8 @@ export const EVENT_LABEL: Record<string, string> = {
   "agent.stopped": "was stopped by a teammate",
   "agent.resumed": "was cleared to work again",
   "agent.paused": "was paused",
+  "agent.created": "was added",
+  "agent.removed": "was removed",
   // A person's footing in the workspace changed in Admetos and Operate
   // followed (convex/admetosInbound.ts): the record of who lost access.
   "member.removed": "removed from the workspace",

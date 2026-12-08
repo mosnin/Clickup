@@ -122,10 +122,7 @@ export function ModeSwitcher({
               anything". The exact count is one click away, and one hover away
               through the label. */}
           {countFor(other.mode) > 0 ? (
-            <span
-              aria-hidden
-              className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-foreground"
-            />
+            null
           ) : null}
         </Link>
       ) : null}

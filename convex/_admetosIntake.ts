@@ -3,7 +3,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { Actor } from "./_agentAuth";
 import { createTaskCore, updateTaskCore } from "./tasks";
 import { seedDefaultStatuses } from "./listStatuses";
-import type { ActionItem } from "./_admetosInbound";
+import { heldDescription, type ActionItem } from "./_admetosInbound";
+import { teamName, workspaceOfTask } from "./_admetosTeams";
 import {
   callApprovalGranted,
   mergeCallApproval,
@@ -77,23 +78,6 @@ export async function findOrCreateInboxList(
   return listId;
 }
 
-/** The workspace a task lives in, or null for personal space and orphans. */
-async function workspaceOfTask(
-  ctx: MutationCtx,
-  task: Doc<"tasks">,
-): Promise<string | null> {
-  const list = await ctx.db.get(task.listId);
-  if (!list) return null;
-  let spaceId: Id<"spaces"> | null = null;
-  if (list.parentType === "space") spaceId = list.parentId as Id<"spaces">;
-  else if (list.parentType === "project") {
-    const project = await ctx.db.get(list.parentId as Id<"projects">);
-    spaceId = project?.spaceId ?? null;
-  }
-  const space = spaceId ? await ctx.db.get(spaceId) : null;
-  return space?.parentType === "workspace" ? space.parentId : null;
-}
-
 /**
  * One action item, one task per workspace. A second delivery (a new event id
  * for the same item, which per-event dedupe cannot catch) finds the first
@@ -120,12 +104,21 @@ export async function createTaskFromActionItem(
   }
   const listId = await findOrCreateInboxList(ctx, workspaceId);
   const held = item.approvalsRequired !== undefined;
+  // Only people in a named team may approve (ADR 0044); the description says which.
+  let description = item.description;
+  if (held && item.approverTeamId) {
+    description = heldDescription(
+      item.approvalsRequired!,
+      item.sourceUrn,
+      await teamName(ctx, workspaceId, item.approverTeamId),
+    );
+  }
   const taskId = await createTaskCore(
     ctx,
     {
       listId,
       title: item.title,
-      description: item.description,
+      description,
       dueDate: item.due,
       source: { urn: item.sourceUrn, links: item.links },
       ...(held ? { requiresApproval: true } : {}),
@@ -134,6 +127,9 @@ export async function createTaskFromActionItem(
   );
   if (held && item.approvalsRequired! > 1) {
     await ctx.db.patch(taskId, { approvalsRequired: item.approvalsRequired });
+  }
+  if (held && item.approverTeamId) {
+    await ctx.db.patch(taskId, { approverTeamId: item.approverTeamId });
   }
   if (held) {
     // Govern settled the call before its request reached us: settle the

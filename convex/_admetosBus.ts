@@ -9,6 +9,7 @@ import {
   type Link,
   type ObjectCard,
 } from "./_admetosObjects";
+import { readClaim, type OperateClaim, type OperateVerdict } from "./_admetosClaims";
 
 // Publishing to the Admetos event bus. Pure: no Convex context, every network
 // call goes through an injected fetch, so the whole path runs offline in a
@@ -46,7 +47,26 @@ export const ADMETOS_EVENT_TYPES: Readonly<Record<string, string>> = {
   "task.approved": `com.admetos.${ADMETOS_APP_ID}.task.approved`,
   "comment.created": `com.admetos.${ADMETOS_APP_ID}.comment.created`,
   "question.decided": `com.admetos.${ADMETOS_APP_ID}.question.decided`,
+  // An agent's expectation on a decision, and calibration's verdict on it
+  // (ADR 0030; convex/_admetosClaims.ts). Only claims an agent Admetos knows
+  // made through planExpect are ever emitted under these types.
+  "claim.made": `com.admetos.${ADMETOS_APP_ID}.claim.made`,
+  "claim.graded": `com.admetos.${ADMETOS_APP_ID}.claim.graded`,
+  // Operate's agents, for the Admetos agent registry (ADR 0055): one record
+  // per agent, its card refreshed when it is made, paused, resumed, stopped
+  // or first connects, and a tombstone when a person removes it.
+  "agent.created": `com.admetos.${ADMETOS_APP_ID}.agent.created`,
+  "agent.connected": `com.admetos.${ADMETOS_APP_ID}.agent.updated`,
+  "agent.paused": `com.admetos.${ADMETOS_APP_ID}.agent.updated`,
+  "agent.resumed": `com.admetos.${ADMETOS_APP_ID}.agent.updated`,
+  "agent.stopped": `com.admetos.${ADMETOS_APP_ID}.agent.updated`,
+  "agent.removed": `com.admetos.${ADMETOS_APP_ID}.agent.deleted`,
 };
+
+/** Operate event types that describe one of its agents. */
+export const AGENT_EVENT_TYPES = new Set(
+  Object.keys(ADMETOS_EVENT_TYPES).filter((t) => t.startsWith("agent.")),
+);
 
 export type AdmetosBusConfig = {
   eventsUrl: string;
@@ -178,7 +198,65 @@ export type BusFacts = {
   };
   /** For a comment on a task: that task's title, the one title allowed out. */
   parentTaskTitle?: string;
+  /**
+   * For an agent event: the agent as it is when the action publishes
+   * (ADR 0055). Absent when it has been removed since.
+   */
+  agent?: {
+    status: "active" | "paused";
+    /** A person pulled a stop that has not been cleared. */
+    stopped: boolean;
+    lastSeenAt?: number;
+    /** Its Govern id, when Govern vouches for it. */
+    admetosAgentId?: string;
+    /** Outcomes of its latest runs, newest first. */
+    recentRuns: ("running" | "succeeded" | "failed" | "abandoned")[];
+    /** What its runs cost this calendar month (UTC), in micro-dollars, as the runtime reported it. */
+    monthSpendMicros: number;
+    /** That month, `YYYY-MM`. */
+    period: string;
+  };
 };
+
+/**
+ * An agent's health, from its runs: the source's own judgement that the
+ * registry shows as given. Failing when its last three runs failed or were
+ * abandoned, degraded when any of its last five did, unknown with no runs.
+ */
+export function agentHealth(
+  runs: readonly ("running" | "succeeded" | "failed" | "abandoned")[],
+): "ok" | "degraded" | "failing" | "unknown" {
+  const done = runs.filter((r) => r !== "running");
+  if (done.length === 0) return "unknown";
+  const bad = (r: string) => r === "failed" || r === "abandoned";
+  if (done.length >= 3 && done.slice(0, 3).every(bad)) return "failing";
+  return done.slice(0, 5).some(bad) ? "degraded" : "ok";
+}
+
+function agentCard(row: BusEventRow, facts: BusFacts): ObjectCard {
+  const a = facts.agent;
+  // Removed, or gone before the publish: the record is over.
+  const status =
+    row.type === "agent.removed" || !a
+      ? "stopped"
+      : a.status === "paused" || a.stopped
+        ? "paused"
+        : "active";
+  return {
+    is: "agent",
+    // An agent's name is the one name that leaves: it is what the workspace
+    // calls a principal, not a person's data (ADR 0055).
+    title: clip(row.entityTitle || "Agent"),
+    status,
+    // It runs wherever its runtime is and reaches Operate over MCP.
+    platform: "mcp",
+    ...(a ? { health: agentHealth(a.recentRuns) } : {}),
+    ...(a?.lastSeenAt ? { lastActiveAt: new Date(a.lastSeenAt).toISOString() } : {}),
+    ...(a && a.monthSpendMicros > 0
+      ? { spend: { period: a.period, micros: a.monthSpendMicros, currency: "USD" } }
+      : {}),
+  };
+}
 
 const MESSAGE_PARENTS = {
   task: "task",
@@ -285,9 +363,63 @@ export function busObject(
         ],
       };
     }
+    case "agent.created":
+    case "agent.connected":
+    case "agent.paused":
+    case "agent.resumed":
+    case "agent.stopped":
+    case "agent.removed": {
+      const govern = facts.agent?.admetosAgentId;
+      return {
+        subject: operateUrn("agent", row.entityId),
+        object: agentCard(row, facts),
+        // The same agent as Govern's record, when Govern vouches for it:
+        // what lets the registry show the two as one.
+        links:
+          govern && /^agt_[A-Za-z0-9]+$/.test(govern)
+            ? [{ rel: "same_as", urn: `urn:admetos:govern:agent:${govern}`, is: "agent" }]
+            : [],
+      };
+    }
+    case "claim.made":
+    case "claim.graded": {
+      const c = claimPayload(row);
+      if (!c) return null;
+      return {
+        subject: c.claim.id,
+        // The title is the generated statement, never anything typed.
+        object: {
+          is: "claim",
+          title: clip(c.claim.statement),
+          due: c.claim.dueAt,
+          ...(c.verdict ? { state: "graded", outcome: c.verdict.outcome } : { state: "open" }),
+        },
+        links: [
+          { rel: "about", ...operateRef("decision", c.decisionId) },
+          { rel: "part_of", ...operateRef("project", row.entityId) },
+        ],
+      };
+    }
     default:
       return null;
   }
+}
+
+/** A claim event's stored payload, or null when it is not one this app wrote. */
+function claimPayload(
+  row: BusEventRow,
+): { decisionId: string; claim: OperateClaim; verdict?: OperateVerdict } | null {
+  const p =
+    row.payload && typeof row.payload === "object"
+      ? (row.payload as Record<string, unknown>)
+      : {};
+  const decisionId = str(p.decisionId);
+  const claim = readClaim(p.claim);
+  if (!decisionId || !claim) return null;
+  if (row.type === "claim.made") return { decisionId, claim };
+  const verdict = p.verdict as OperateVerdict | undefined;
+  if (!verdict || typeof verdict !== "object" || verdict.claim !== claim.id) return null;
+  return { decisionId, claim, verdict };
 }
 
 /**
@@ -341,6 +473,23 @@ export function busData(
         questionId: str(p.questionId),
         projectId: row.entityId,
         ...base,
+      };
+    }
+    case "agent.created":
+    case "agent.connected":
+    case "agent.paused":
+    case "agent.resumed":
+    case "agent.stopped":
+    case "agent.removed":
+      return { agentId: row.entityId, ...base };
+    case "claim.made":
+    case "claim.graded": {
+      // ClaimMadeData / ClaimGradedData: the claim whole, and the verdict.
+      const c = claimPayload(row)!;
+      return {
+        ...base,
+        claim: c.claim,
+        ...(c.verdict ? { verdict: c.verdict } : {}),
       };
     }
     default:
@@ -547,7 +696,7 @@ export async function admetosFetch(
 }
 
 /** RFC 6749 2.3.1: form-encode each part before Basic encoding. */
-function basicAuth(clientId: string, clientSecret: string): string {
+export function basicAuth(clientId: string, clientSecret: string): string {
   const enc = (v: string) => encodeURIComponent(v).replace(/%20/g, "+");
   return `Basic ${btoa(`${enc(clientId)}:${enc(clientSecret)}`)}`;
 }

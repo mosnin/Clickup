@@ -44,11 +44,26 @@ export const GOVERN_CALL_APPROVAL_EXECUTED = "com.admetos.govern.call_approval.e
 /** ACCOUNTS_EVENT_TYPES in @admetos/contracts: a footing in a workspace changed or ended. */
 export const ACCOUNTS_MEMBER_REMOVED = "com.admetos.accounts.member.removed";
 export const ACCOUNTS_MEMBER_ROLE_CHANGED = "com.admetos.accounts.member.role_changed";
+/**
+ * Admetos ADR 0042: a person's teams in a workspace changed. Carries their
+ * whole footing (role and teams) at a membershipVersion, so it is ordered and
+ * applied like a role change.
+ */
+export const ACCOUNTS_MEMBER_TEAMS_CHANGED = "com.admetos.accounts.member.teams_changed";
+/** A team was made or renamed: its name, the one name Accounts publishes. */
+export const ACCOUNTS_TEAM_UPDATED = "com.admetos.accounts.team.updated";
+/** A team was deleted, after each member's new footing. */
+export const ACCOUNTS_TEAM_DELETED = "com.admetos.accounts.team.deleted";
 export const ACCOUNTS_ORGANIZATION_DELETED = "com.admetos.accounts.organization.deleted";
 export const ACCOUNTS_INSTALLATION_REMOVED = "com.admetos.accounts.installation.removed";
 export const ACCOUNTS_AGENT_REVOKED = "com.admetos.accounts.agent.revoked";
 /** ADR 0020: the person deleted their Admetos account. Sent per workspace, after member.removed. */
 export const ACCOUNTS_PERSON_ERASED = "com.admetos.accounts.person.erased";
+/**
+ * ADR 0028: an operator retired an Accounts signing key at once because it
+ * may be stolen. Sent in every workspace, with `data.kid` and no `data.org`.
+ */
+export const ACCOUNTS_SIGNING_KEY_RETIRED = "com.admetos.accounts.signing_key.retired";
 
 /** What an erased person is called wherever their work stays behind. */
 export const FORMER_MEMBER = "Former member";
@@ -56,8 +71,45 @@ export const FORMER_MEMBER = "Former member";
 /** Operate's app id in Admetos (ADMETOS_APP_ID in _admetosBus.ts). */
 const OPERATE_APP_ID = "operate";
 
+/**
+ * Where retired signing key ids are kept (a `platformSettings` row, value: the
+ * kids, newest last). One list for the deployment: a key is the issuer's, not
+ * a workspace's. Every Admetos token the Next side verifies is checked
+ * against it (src/lib/admetos/oidc.ts).
+ */
+export const RETIRED_SIGNING_KEYS_SETTING = "admetos.retiredSigningKeys";
+/** Retirements are rare; past this many the oldest is dropped. */
+export const RETIRED_SIGNING_KEYS_MAX = 64;
+const KID = /^[A-Za-z0-9_.:-]{1,128}$/;
+
+/** The kid a `signing_key.retired` event retires, or null for anything else. */
+export function retiredSigningKey(e: InboundEnvelope): string | null {
+  if (e.type !== ACCOUNTS_SIGNING_KEY_RETIRED) return null;
+  return typeof e.data.kid === "string" && KID.test(e.data.kid) ? e.data.kid : null;
+}
+
+/** The retired list after adding `kid`: once, newest last, capped. */
+export function withRetiredKey(list: unknown, kid: string): string[] {
+  const kids = Array.isArray(list)
+    ? list.filter((k): k is string => typeof k === "string" && k !== kid)
+    : [];
+  kids.push(kid);
+  return kids.slice(-RETIRED_SIGNING_KEYS_MAX);
+}
+
 /** What Operate subscribes to, one subscription per type. */
+/**
+ * Holds the Admetos agent registry puts on an Operate agent (ADR 0055).
+ * Published by the bus itself (only the events service may publish
+ * `com.admetos.events.*`), subject the held record's URN, with a seq that
+ * says which change is newer.
+ */
+export const EVENTS_AGENT_HELD = "com.admetos.events.agent.held";
+export const EVENTS_AGENT_RELEASED = "com.admetos.events.agent.released";
+
 export const CONSUMED_EVENT_TYPES = [
+  EVENTS_AGENT_HELD,
+  EVENTS_AGENT_RELEASED,
   GOVERN_AGENT_STATUS_CHANGED,
   GOVERN_AGENT_DELETED,
   PODIUM_ACTION_ITEM_CREATED,
@@ -66,11 +118,41 @@ export const CONSUMED_EVENT_TYPES = [
   GOVERN_CALL_APPROVAL_EXECUTED,
   ACCOUNTS_MEMBER_REMOVED,
   ACCOUNTS_MEMBER_ROLE_CHANGED,
+  ACCOUNTS_MEMBER_TEAMS_CHANGED,
+  ACCOUNTS_TEAM_UPDATED,
+  ACCOUNTS_TEAM_DELETED,
   ACCOUNTS_ORGANIZATION_DELETED,
   ACCOUNTS_INSTALLATION_REMOVED,
   ACCOUNTS_AGENT_REVOKED,
   ACCOUNTS_PERSON_ERASED,
+  ACCOUNTS_SIGNING_KEY_RETIRED,
 ] as const;
+
+/** TeamId in @admetos/contracts: `tem_` and 26 lowercase base-36 characters. */
+export const ADMETOS_TEAM_ID = /^tem_[0-9a-z]{26}$/;
+/** MAX_TEAMS_PER_MEMBER in @admetos/contracts. */
+const MAX_TEAMS_PER_MEMBER = 32;
+
+/**
+ * A footing's teams (contracts TeamIds): distinct, sorted, bounded team ids.
+ * Anything else is unreadable, and an unreadable list is never "no teams".
+ */
+export function readTeams(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || value.length > MAX_TEAMS_PER_MEMBER) return undefined;
+  for (let i = 0; i < value.length; i += 1) {
+    const id = value[i];
+    if (typeof id !== "string" || !ADMETOS_TEAM_ID.test(id)) return undefined;
+    if (i > 0 && !((value[i - 1] as string) < id)) return undefined;
+  }
+  return [...(value as string[])];
+}
+
+/** TeamName in @admetos/contracts, read defensively: what is shown, not trusted. */
+function readTeamName(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const name = value.trim();
+  return name && name.length <= 80 && !/[\u0000-\u001f\u007f<>@]/.test(name) ? name : undefined;
+}
 
 /** Govern's agent id, the same id Admetos agent tokens carry as `agent.id`. */
 export const GOVERN_AGENT_ID = /^agt_[A-Za-z0-9_]{8,64}$/;
@@ -285,6 +367,46 @@ export function agentAction(e: InboundEnvelope): AgentAction | null {
   return { kind: "status_changed", admetosAgentId: id, status };
 }
 
+/** A registry hold on one of Operate's agents. Null: not one, or not well formed. */
+export type HoldAction = {
+  kind: "held" | "released";
+  /** Operate's own agent id, from the subject URN. */
+  agentId: string;
+  seq: number;
+  /** For `held`: pause, or stop. */
+  hold?: "pause" | "stop";
+};
+
+const OPERATE_AGENT_URN = /^urn:admetos:operate:agent:([A-Za-z0-9._~-]{1,128})$/;
+
+export function holdAction(e: InboundEnvelope): HoldAction | null {
+  if (e.type !== EVENTS_AGENT_HELD && e.type !== EVENTS_AGENT_RELEASED) return null;
+  const m = OPERATE_AGENT_URN.exec(e.subject ?? "");
+  if (!m) return null;
+  if (e.type === EVENTS_AGENT_RELEASED) {
+    const seq = e.data.seq;
+    if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1) return null;
+    if (e.data.urn !== e.subject) return null;
+    return { kind: "released", agentId: m[1]!, seq };
+  }
+  const hold = e.data.hold as Record<string, unknown> | undefined;
+  if (!hold || typeof hold !== "object" || hold.urn !== e.subject) return null;
+  const seq = hold.seq;
+  if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1) return null;
+  if (hold.kind !== "pause" && hold.kind !== "stop") return null;
+  return { kind: "held", agentId: m[1]!, seq, hold: hold.kind };
+}
+
+/**
+ * Whether a hold notice changes anything: only one newer than the last one
+ * applied. The registry raises seq on every change, so a redelivery, or an
+ * older notice arriving after a newer one, is ignored (`holdNoticeApplies`
+ * in @admetos/contracts).
+ */
+export function holdNoticeApplies(applied: number | undefined, seq: number): boolean {
+  return seq > (applied ?? 0);
+}
+
 /**
  * Whether a Govern status means the agent may not work. Anything but
  * `active`: Govern only vouches for active agents (paused, needs_review,
@@ -316,6 +438,11 @@ export type ActionItem = {
    * different people. Absent for ordinary work.
    */
   approvalsRequired?: number;
+  /**
+   * Admetos ADR 0044: only people in this team may approve it (Govern's
+   * `data.approverTeam`). Never an agent, never the requester.
+   */
+  approverTeamId?: string;
 };
 
 /**
@@ -397,14 +524,27 @@ export function callApproval(e: InboundEnvelope): ActionItem | null {
     typeof raw === "number" && Number.isInteger(raw)
       ? Math.min(Math.max(raw, 1), MAX_APPROVALS)
       : 1;
+  // A team that is named but unreadable is refused whole: read as "anyone",
+  // it would let people outside the team approve.
+  const team = e.data.approverTeam;
+  if (team !== undefined && (typeof team !== "string" || !ADMETOS_TEAM_ID.test(team))) return null;
   return {
     sourceUrn: e.subject!,
     title,
     ...(Number.isFinite(dueMs) ? { due: dueMs } : {}),
     links: [{ rel: "from", urn: e.subject!, is: "work", title }],
-    description: `Held until ${approvalsRequired === 1 ? "someone approves" : `${approvalsRequired} people approve`} it. Details: ${ADMETOS_LINK_BASE}${e.subject}`,
+    description: heldDescription(approvalsRequired, e.subject!, team === undefined ? undefined : "the team"),
     approvalsRequired,
+    ...(team === undefined ? {} : { approverTeamId: team }),
   };
+}
+
+/** A held call's task description: who it waits on, and a link to its details. `team` names the team when there is one. */
+export function heldDescription(approvalsRequired: number, subject: string, team?: string): string {
+  const who = team === undefined
+    ? approvalsRequired === 1 ? "someone approves" : `${approvalsRequired} people approve`
+    : approvalsRequired === 1 ? `someone in ${team} approves` : `${approvalsRequired} people in ${team} approve`;
+  return `Held until ${who} it. Details: ${ADMETOS_LINK_BASE}${subject}`;
 }
 
 /** ApprovalHandle in @admetos/contracts: `apr_` and 26 base32 characters. */
@@ -456,11 +596,46 @@ const ADMETOS_USER_ID = /^usr_[A-Za-z0-9]{8,64}$/;
 const ROLES = ["owner", "admin", "member"] as const;
 type Role = (typeof ROLES)[number];
 
+/** A membership version as Accounts stamps it: a whole number from 1. Anything else reads as unstamped. */
+export function readMembershipVersion(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1
+    ? value
+    : undefined;
+}
+
+/**
+ * The contracts rule, copied because Operate does not depend on the Admetos
+ * packages (the vendored conformance kit checks it): a change applies when it
+ * is not older than the newest one applied; an unstamped change applies only
+ * while nothing stamped has been.
+ */
+export function membershipChangeApplies(
+  mark: number | undefined,
+  version: number | undefined,
+): boolean {
+  if (version === undefined) return mark === undefined;
+  return mark === undefined || version >= mark;
+}
+
 /** What one Accounts event asks of the workspace mirroring its org. */
 export type AccountsAction =
-  | { kind: "member_removed"; userId: string; reason: "removed" | "left" }
-  | { kind: "member_role_changed"; userId: string; role: Role }
-  | { kind: "person_erased"; userId: string }
+  | {
+      kind: "member_removed";
+      userId: string;
+      reason: "removed" | "left";
+      membershipVersion?: number;
+    }
+  | {
+      kind: "member_role_changed";
+      userId: string;
+      role: Role;
+      membershipVersion?: number;
+      /** The person's teams at that version (ADR 0042); absent from a role change sent before teams. */
+      teams?: string[];
+    }
+  | { kind: "team_updated"; teamId: string; name: string }
+  | { kind: "team_deleted"; teamId: string }
+  | { kind: "person_erased"; userId: string; membershipVersion?: number }
   | { kind: "organization_deleted" }
   | { kind: "installation_removed" }
   | { kind: "agent_revoked"; admetosAgentId: string };
@@ -474,6 +649,10 @@ export type AccountsAction =
 export function accountsAction(e: InboundEnvelope): AccountsAction | null {
   if (e.data.org !== e.orgid) return null;
   const userId = typeof e.data.userId === "string" ? e.data.userId : "";
+  // Accounts' version of the membership (contracts MembershipVersion); a
+  // product applies nothing older than what it already applied.
+  const version = readMembershipVersion(e.data.membershipVersion);
+  const stamped = version === undefined ? {} : { membershipVersion: version };
   switch (e.type) {
     case ACCOUNTS_MEMBER_REMOVED:
       return ADMETOS_USER_ID.test(userId)
@@ -481,18 +660,43 @@ export function accountsAction(e: InboundEnvelope): AccountsAction | null {
             kind: "member_removed",
             userId,
             reason: e.data.reason === "left" ? "left" : "removed",
+            ...stamped,
           }
         : null;
     case ACCOUNTS_MEMBER_ROLE_CHANGED: {
       const role = (ROLES as readonly unknown[]).includes(e.data.role)
         ? (e.data.role as Role)
         : null;
+      const teams = e.data.teams === undefined ? undefined : readTeams(e.data.teams);
+      // A list that is there but unreadable is refused whole, rather than read as no teams.
+      if (e.data.teams !== undefined && !teams) return null;
       return ADMETOS_USER_ID.test(userId) && role
-        ? { kind: "member_role_changed", userId, role }
+        ? { kind: "member_role_changed", userId, role, ...stamped, ...(teams ? { teams } : {}) }
         : null;
     }
+    case ACCOUNTS_MEMBER_TEAMS_CHANGED: {
+      // A whole footing: role, teams and a version, or nothing.
+      const role = (ROLES as readonly unknown[]).includes(e.data.role)
+        ? (e.data.role as Role)
+        : null;
+      const teams = readTeams(e.data.teams);
+      return ADMETOS_USER_ID.test(userId) && role && teams && version !== undefined
+        ? { kind: "member_role_changed", userId, role, membershipVersion: version, teams }
+        : null;
+    }
+    case ACCOUNTS_TEAM_UPDATED: {
+      const teamId = typeof e.data.teamId === "string" ? e.data.teamId : "";
+      const name = readTeamName(e.data.name);
+      return ADMETOS_TEAM_ID.test(teamId) && name ? { kind: "team_updated", teamId, name } : null;
+    }
+    case ACCOUNTS_TEAM_DELETED: {
+      const teamId = typeof e.data.teamId === "string" ? e.data.teamId : "";
+      return ADMETOS_TEAM_ID.test(teamId) ? { kind: "team_deleted", teamId } : null;
+    }
     case ACCOUNTS_PERSON_ERASED:
-      return ADMETOS_USER_ID.test(userId) ? { kind: "person_erased", userId } : null;
+      return ADMETOS_USER_ID.test(userId)
+        ? { kind: "person_erased", userId, ...stamped }
+        : null;
     case ACCOUNTS_ORGANIZATION_DELETED:
       return { kind: "organization_deleted" };
     case ACCOUNTS_INSTALLATION_REMOVED:
@@ -504,4 +708,63 @@ export function accountsAction(e: InboundEnvelope): AccountsAction | null {
     default:
       return null;
   }
+}
+
+// ── Erasure (ADR 0020) ──────────────────────────────────────────────────
+
+/** `@[Name](actorId)`, the mention token (_markdown.ts MENTION). */
+const MENTION_TOKEN = /@\[([^\]\n]+)\]\(([^)\s]+)\)/g;
+
+/**
+ * `text` with every mention token pointing at `userId` renamed to Former
+ * member, and the names those tokens carried, so the copies that hold only a
+ * name can be found by them. Tokens for anyone else stay as written.
+ */
+export function eraseMentionTokens(
+  text: string,
+  userId: string,
+): { text: string; names: string[] } {
+  const names: string[] = [];
+  const out = text.replace(MENTION_TOKEN, (whole, name: string, id: string) => {
+    if (id.trim() !== userId) return whole;
+    const n = name.trim();
+    if (n && n !== FORMER_MEMBER) names.push(n);
+    return `@[${FORMER_MEMBER}](${id})`;
+  });
+  return { text: out, names };
+}
+
+function erasable(names: Iterable<string>): string[] {
+  return [...new Set(names)]
+    .filter((n) => n && n !== FORMER_MEMBER)
+    .sort((a, b) => b.length - a.length);
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * A preview with the token already flattened (`@Ada Lovelace`, as inbox
+ * snippets and notification bodies hold it): each of `names` written as a
+ * whole `@name` becomes `@Former member`. Longest first, so a full name is
+ * not half-replaced by its first word.
+ */
+export function eraseMentionNames(text: string, names: Iterable<string>): string {
+  let out = text;
+  for (const name of erasable(names)) {
+    out = out.replace(
+      new RegExp(`@${escapeRegExp(name)}(?![\\p{L}\\p{N}_])`, "gu"),
+      `@${FORMER_MEMBER}`,
+    );
+  }
+  return out;
+}
+
+/** "Ada mentioned you": a notification title that opens with one of `names`. */
+export function eraseLeadingName(title: string, names: Iterable<string>): string {
+  for (const name of erasable(names)) {
+    if (title.startsWith(`${name} `)) {
+      return `${FORMER_MEMBER}${title.slice(name.length)}`;
+    }
+  }
+  return title;
 }

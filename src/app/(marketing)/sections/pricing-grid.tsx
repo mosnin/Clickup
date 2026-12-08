@@ -91,12 +91,6 @@ export function PricingGrid() {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
             {INCLUDED.map((item, i) => (
               <span key={item} className="flex items-center gap-4">
-                {i > 0 && (
-                  <span
-                    aria-hidden
-                    className="size-1 rounded-full bg-white/25"
-                  />
-                )}
                 {item}
               </span>
             ))}

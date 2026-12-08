@@ -437,7 +437,7 @@ function HealthChip({ status }: { status: ProjectRow["projectStatus"] }) {
   if (!chip) return null;
   return (
     <span className="ui-chip inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-tiny font-medium">
-      <span aria-hidden className={cn("size-1.5 rounded-full", chip.dot)} />
+      
       {chip.label}
     </span>
   );
@@ -524,13 +524,6 @@ function ProjectCard({
           {/* Clears the notch: the title starts below the scoop's reach so a
               long name never runs under the favorite control. */}
           <div className="flex items-center gap-1.5 pr-10">
-            {project.color && (
-              <span
-                aria-hidden
-                className="size-2 flex-shrink-0 rounded-full"
-                style={{ backgroundColor: project.color }}
-              />
-            )}
             <p className="line-clamp-2 font-title text-base font-bold leading-snug">
               {project.name}
             </p>

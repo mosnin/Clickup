@@ -1250,11 +1250,7 @@ function DefaultStatusesCard({
               key={`${s.name}-${i}`}
               className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-sm"
             >
-              <span
-                aria-hidden
-                className="inline-block size-2.5 flex-shrink-0 rounded-full"
-                style={{ backgroundColor: s.color }}
-              />
+              
               <span className="flex-1 truncate">{s.name}</span>
               <span className="flex-shrink-0 text-micro uppercase tracking-wider text-muted-foreground">
                 {CATEGORY_LABEL[s.category]}

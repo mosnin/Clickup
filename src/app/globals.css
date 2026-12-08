@@ -3219,13 +3219,6 @@ a:hover > .message-ref {
   padding: 0 0.2rem;
   font-size: 0.625rem;
 }
-.chat-dot {
-  display: block;
-  height: 0.5rem;
-  width: 0.5rem;
-  border-radius: 9999px;
-  background: var(--chat-accent);
-}
 
 /* Hover-only scrollbar. At rest the sidebar has no visible furniture; the
    thumb appears when the pointer is over the thing it scrolls. */
@@ -4064,30 +4057,6 @@ html {
 .nf-dim {
   color: var(--nf-disabled);
 }
-.nf-led {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--nf-orange);
-  animation: nf-pulse 2.4s var(--nf-ease) infinite;
-  flex: none;
-}
-.nf-led.red {
-  background: var(--nf-red);
-  width: 7px;
-  height: 7px;
-  animation-duration: 1.6s;
-}
-@keyframes nf-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.18;
-  }
-}
 .nf-hero {
   grid-column: 1 / 3;
   grid-row: 1 / 3;
@@ -4347,7 +4316,6 @@ html {
 }
 @media (prefers-reduced-motion: reduce) {
   .nf-shine.play,
-  .nf-led,
   [data-nf-live] .nf-segbar i,
   [data-nf-live] .nf-contrib-grid i {
     animation: none;
@@ -4383,14 +4351,6 @@ html {
 .inst-shine.play {
   animation: nf-shimmer 1.05s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
-.inst-led {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  animation: nf-pulse 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  flex: none;
-}
 .inst-segbar {
   display: flex;
   gap: 3px;
@@ -4415,7 +4375,6 @@ html {
 }
 @media (prefers-reduced-motion: reduce) {
   .inst-shine.play,
-  .inst-led,
   .inst-segbar i.on {
     animation: none;
   }

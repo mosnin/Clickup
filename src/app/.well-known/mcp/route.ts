@@ -4,7 +4,7 @@ import {
   oauthIssuer,
   oauthJson,
   oauthOptions,
-  oauthResource,
+  publishedMcpResource,
   protectedResourceMetadataUrl,
 } from "@/lib/oauth-server";
 
@@ -13,7 +13,7 @@ export function GET(request: Request) {
   return oauthJson(
     {
       url: servingMcpUrl(issuer),
-      resource: oauthResource(request),
+      resource: publishedMcpResource(request),
       resource_metadata: protectedResourceMetadataUrl(issuer),
       as_uri: authorizationServerMetadataUrl(issuer),
     },

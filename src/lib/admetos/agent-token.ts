@@ -5,7 +5,7 @@ import {
   ADMETOS_APP_AUDIENCE,
   MIN_AGENT_TOKEN_SECRET_LENGTH,
 } from "@convex/_admetos";
-import { discover, keySet } from "./oidc";
+import { discover, issuerKeys } from "./oidc";
 import { registerAgentToken, registerPersonToken } from "./agent-registry";
 
 // Admetos access tokens on /api/mcp. Two kinds arrive, both 5-minute ES256
@@ -90,6 +90,8 @@ export type VerifiedPersonToken = {
   subject: string;
   scopes: string[];
   expiresAt: number;
+  /** Accounts' version of the membership when the token was minted (contracts MembershipVersion). */
+  membershipVersion?: number;
 };
 
 export type VerifiedAdmetosToken =
@@ -142,19 +144,10 @@ async function verifySignature(
       typ: "at+jwt",
       clockTolerance: 30,
     };
-    try {
-      return (
-        await jwtVerify(token, await keySet(discovery, false, traceId), options)
-      ).payload;
-    } catch (err) {
-      // One reload covers a key rotation inside the cache window.
-      if ((err as { code?: string }).code !== "ERR_JWKS_NO_MATCHING_KEY") {
-        throw err;
-      }
-      return (
-        await jwtVerify(token, await keySet(discovery, true, traceId), options)
-      ).payload;
-    }
+    // The sign-in's key set (oidc.ts): one cache, one cooldown, and a key
+    // Admetos retired is refused here as everywhere.
+    return (await jwtVerify(token, issuerKeys(discovery, traceId), options))
+      .payload;
   } catch (err) {
     const code = (err as { code?: string }).code;
     if (typeof code === "string" && code.startsWith("ERR_")) {
@@ -230,7 +223,7 @@ function agentShape(payload: JWTPayload): VerifiedAgentToken {
  */
 function personShape(payload: JWTPayload): VerifiedPersonToken {
   const org = (payload as { org?: unknown }).org as
-    | { id?: unknown; role?: unknown }
+    | { id?: unknown; role?: unknown; membershipVersion?: unknown }
     | undefined;
   if (
     typeof payload.sub !== "string" ||
@@ -255,6 +248,11 @@ function personShape(payload: JWTPayload): VerifiedPersonToken {
     subject: payload.sub,
     scopes: operateScopes((payload as { scope?: unknown }).scope),
     expiresAt: payload.exp! * 1000,
+    ...(typeof org.membershipVersion === "number" &&
+    Number.isSafeInteger(org.membershipVersion) &&
+    org.membershipVersion >= 1
+      ? { membershipVersion: org.membershipVersion }
+      : {}),
   };
 }
 
@@ -312,6 +310,9 @@ export async function registerVerifiedToken(
         orgId: claims.orgId,
         subject: claims.subject,
         scopes: claims.scopes,
+        ...(claims.membershipVersion === undefined
+          ? {}
+          : { membershipVersion: claims.membershipVersion }),
       });
     }
   } catch (err) {
