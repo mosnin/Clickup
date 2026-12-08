@@ -111,9 +111,31 @@ export function TableBlock({ columns, rows, caption }: { columns: unknown; rows:
   const all = list<unknown[]>(rows).filter(Array.isArray);
   const shown = all.slice(0, LIMITS.tableRows);
   const numeric = cols.map((_, ci) => shown.length > 0 && shown.every((r) => r[ci] == null || r[ci] === "" || isNum(r[ci])));
+  const cell = (v: unknown) => (v == null || v === "" ? <span className="text-muted-foreground">–</span> : clip(v, 200));
+  const label = caption ? clip(caption, 80) : "Table";
+  // A narrow card never hides a column: below the card's own width for a table, each row becomes a record
+  // (the first field as its title, the rest as label and value pairs). A container query, so the answer is
+  // about the card, never the viewport.
   return (
-    <figure className="min-w-0">
-      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={caption ? clip(caption, 80) : "Table"}>
+    <figure className="@container min-w-0">
+      <ul className="divide-y divide-border @lg:hidden" aria-label={label}>
+        {shown.map((r, ri) => (
+          <li key={ri} className="py-2.5 first:pt-0 last:pb-0">
+            <div className="break-words text-sm font-medium">{cell(r[0])}</div>
+            {cols.length > 1 && (
+              <dl className="mt-1 grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-0.5 text-sm">
+                {cols.slice(1).map((c, i) => (
+                  <div key={i} className="contents">
+                    <dt className="max-w-[14ch] truncate text-muted-foreground">{c}</dt>
+                    <dd className={cn("min-w-0 break-words", numeric[i + 1] && "tabular-nums")}>{cell(r[i + 1])}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto @lg:block" tabIndex={0} role="region" aria-label={label}>
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="border-b border-border">
@@ -129,7 +151,7 @@ export function TableBlock({ columns, rows, caption }: { columns: unknown; rows:
               <tr key={ri}>
                 {cols.map((_, ci) => (
                   <td key={ci} className={cn("max-w-[28ch] px-3 py-2 align-top first:pl-0 last:pr-0", numeric[ci] ? "whitespace-nowrap text-right tabular-nums" : "min-w-24 break-words")}>
-                    {r[ci] == null || r[ci] === "" ? <span className="text-muted-foreground">–</span> : clip(r[ci], 200)}
+                    {cell(r[ci])}
                   </td>
                 ))}
               </tr>
@@ -139,8 +161,8 @@ export function TableBlock({ columns, rows, caption }: { columns: unknown; rows:
       </div>
       {(caption || all.length > shown.length) && (
         <figcaption className="mt-1.5 text-xs text-muted-foreground">
-          {caption && clip(caption, 200)}
-          {all.length > shown.length && `${caption ? " · " : ""}First ${shown.length} of ${all.length} rows`}
+          {caption && <span className="block">{clip(caption, 200)}</span>}
+          {all.length > shown.length && <span className="block">{`First ${shown.length} of ${all.length} rows`}</span>}
         </figcaption>
       )}
     </figure>
@@ -193,7 +215,7 @@ export function CheckBlock({ text, done, owner }: { text: string; done: boolean;
       <span className="sr-only">{done ? "Done:" : "To do:"}</span>
       <span className="min-w-0 break-words">
         <span className={cn(done && "text-muted-foreground line-through")}>{clip(text, 300)}</span>
-        {owner && <span className="text-muted-foreground"> · {clip(owner, 40)}</span>}
+        {owner && <span className="block text-xs text-muted-foreground">{clip(owner, 40)}</span>}
       </span>
     </li>
   );
@@ -285,10 +307,8 @@ export function LinkBlock({ title, url, description }: { title: string; url: str
   return (
     <a href={href} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer" className="-mx-2 block rounded-lg px-2 py-2 transition-colors hover:bg-muted">
       <div className="truncate text-sm font-medium underline decoration-muted-foreground underline-offset-2">{clip(title, 120)}</div>
-      <div className="truncate text-xs text-muted-foreground">
-        {host}
-        {description && ` · ${clip(description, 160)}`}
-      </div>
+      {description && <div className="truncate text-xs text-muted-foreground">{clip(description, 160)}</div>}
+      <div className="truncate text-xs text-muted-foreground">{host}</div>
     </a>
   );
 }

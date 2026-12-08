@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queryResults, resetHarness, toastCalls } from "./harness";
 import { MessageBody } from "@/components/dashboard/message-body";
 import { renderers } from "@/components/genui/render";
+import { CheckBlock, TableBlock } from "@/components/genui/blocks";
 import { build, CORE_NAMES, OPERATE_COMPONENTS } from "@/lib/genui/client";
 
 // Cards under an agent's words (Podium's docs/GENUI.md). jsdom can't say whether a card reads
@@ -18,6 +19,33 @@ const src = (p: string) => readFileSync(join(ROOT, p), "utf8");
 const card = (program: string) => ({ type: "genui" as const, v: 1 as const, program });
 
 beforeEach(() => resetHarness());
+
+describe("a table in a narrow card", () => {
+  it("draws each row as a record (title, then label and value pairs) and keeps the table for a wide card", () => {
+    const { container } = render(
+      <TableBlock columns={["Ticket", "Owner", "Hits"]} rows={[["Retry storm on /v2/orders", "Scout", 1840], ["Stale cache headers", null, 312]]} />,
+    );
+    const records = container.querySelector("ul")!;
+    expect(records.className).toContain("@lg:hidden");
+    const items = [...records.querySelectorAll("li")].map((li) => [...li.querySelectorAll("div, dt, dd")].filter((e) => !e.classList.contains("contents")).map((e) => e.textContent));
+    expect(items).toEqual([
+      ["Retry storm on /v2/orders", "Owner", "Scout", "Hits", "1840"],
+      ["Stale cache headers", "Owner", "–", "Hits", "312"],
+    ]);
+    const wide = container.querySelector("table")!.parentElement!;
+    expect(wide.className).toContain("@lg:block");
+    expect([...container.querySelectorAll("th")].map((t) => t.textContent)).toEqual(["Ticket", "Owner", "Hits"]);
+  });
+});
+
+describe("separators", () => {
+  it("puts a check's owner on its own muted line, and never joins parts with a dot", () => {
+    render(<CheckBlock text="Patch retry backoff" done={false} owner="Scout" />);
+    const owner = screen.getByText("Scout");
+    expect(owner.className).toMatch(/\bblock\b.*text-muted-foreground/);
+    expect(src("src/components/genui/blocks.tsx")).not.toContain("·");
+  });
+});
 
 describe("a card under a message", () => {
   it("draws the card under the words, and replies post as the viewer", async () => {
