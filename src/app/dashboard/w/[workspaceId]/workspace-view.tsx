@@ -215,11 +215,7 @@ export function WorkspaceView({ workspaceId }: { workspaceId: string }) {
                   <StaggerItem key={space._id}>
                     <div id={space._id} className="rounded-2xl panel p-5">
                       <div className="flex items-center gap-2">
-                        <span
-                          aria-hidden
-                          className="inline-block size-3 rounded-full"
-                          style={{ backgroundColor: space.color ?? "#a9c6f2" }}
-                        />
+                        
                         <span className="font-medium">{space.name}</span>
                       </div>
                       {lists.length === 0 ? (

@@ -50,7 +50,6 @@ import {
   AnimatePresence,
   EASE,
   motion,
-  PresenceDot,
   Stagger,
   StaggerItem,
 } from "@/components/motion";
@@ -120,7 +119,6 @@ export function AgentsView() {
         context={
           totalCount > 0 && (
             <span className="inline-flex items-center gap-1.5">
-              <PresenceDot online={onlineCount > 0} />
               {onlineCount} online
             </span>
           )
@@ -936,7 +934,6 @@ function AgentRow({
               className="ui-chip inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-0.5 text-tiny text-muted-foreground"
               title={presence.detail}
             >
-              <PresenceDot online={presence.online} />
               {statusLabel}
             </span>
           </div>

@@ -214,10 +214,7 @@ function RecordingPanel({ onStop }: { onStop: () => void }) {
   return (
     <div className="flex items-center gap-3">
       <span className="inline-flex items-center gap-2 text-sm">
-        <span
-          aria-hidden
-          className="inline-block size-2 animate-pulse rounded-full bg-red-500"
-        />
+        
         Recording, {formatDuration(now - startedAt)}
       </span>
       <Button

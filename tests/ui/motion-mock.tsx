@@ -24,6 +24,5 @@ export const Reveal = ({ children }: { children: ReactNode }) => (
 );
 export const AnimatedNumber = ({ value }: { value: number }) => <span>{value}</span>;
 export const AnimatedBar = () => <div />;
-export const PresenceDot = () => <span />;
 export const EASE = [0, 0, 1, 1];
 export const SPRING = {};

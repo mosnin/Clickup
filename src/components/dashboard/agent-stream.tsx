@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
@@ -55,8 +54,6 @@ export function AgentStream({
     .filter((e) => e.actorType === "agent")
     .map((e) => ({ ...e, id: e._id as string }));
 
-  const live = useJustChanged(rows[0]?.id);
-
   if (events === undefined) {
     return (
       <div className={cn("space-y-2", className)}>
@@ -70,13 +67,6 @@ export function AgentStream({
   return (
     <div className={cn("flex h-full min-h-0 flex-col", className)}>
       <div className="mb-3 flex items-center gap-2">
-        <span
-          aria-hidden
-          className={cn(
-            "size-1.5 rounded-full bg-muted-foreground/40 transition-all duration-300",
-            live && "scale-150 bg-[var(--color-pastel-green)]",
-          )}
-        />
         <span className="text-tiny font-medium uppercase tracking-wider text-muted-foreground">
           Agents, live
         </span>
@@ -141,28 +131,3 @@ function Row({
   );
 }
 
-/**
- * True for a moment after `value` changes, false on first sight.
- *
- * First sight is excluded on purpose: a card that announces itself as live the
- * instant it mounts is announcing that it rendered, which is not news. It goes
- * off by itself so nothing has to remember to turn it off.
- */
-function useJustChanged(value: string | undefined, ms = 1400): boolean {
-  const [on, setOn] = useState(false);
-  const seen = useRef<string | undefined>(undefined);
-  const first = useRef(true);
-
-  useEffect(() => {
-    if (value === undefined || value === seen.current) return;
-    const wasFirst = first.current;
-    seen.current = value;
-    first.current = false;
-    if (wasFirst) return;
-    setOn(true);
-    const timer = setTimeout(() => setOn(false), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-
-  return on;
-}

@@ -71,11 +71,7 @@ export function TaskChip({
       title={`${card.title} — ${line}`}
       className="mx-0.5 inline-flex max-w-full items-baseline gap-1.5 rounded px-1 align-baseline hover:bg-[var(--chat-hover)]"
     >
-      <span
-        aria-hidden
-        className="inline-block size-2 shrink-0 translate-y-px rounded-full"
-        style={{ background: card.statusColor }}
-      />
+      
       <span className={cn("truncate font-medium", done && "line-through opacity-70")}>
         {card.title}
       </span>

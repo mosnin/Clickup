@@ -20,7 +20,6 @@ import {
   AnimatePresence,
   EASE,
   motion,
-  PresenceDot,
   Stagger,
   StaggerItem,
 } from "@/components/motion";
@@ -36,7 +35,6 @@ import {
 import { PageHeader } from "@/components/dashboard/page-header";
 import { InviteCards } from "@/components/dashboard/invite-cards";
 import { EmptyState } from "@/components/dashboard/empty-state";
-import { PriorityDot } from "@/components/dashboard/priority";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import GradientText from "@/components/gradient-text";
@@ -601,12 +599,6 @@ export default function DashboardHome() {
             >
               <span className="relative inline-flex size-12 flex-shrink-0" aria-hidden>
                 <ActorGlyph seed={waiting[0]._id} name={waiting[0].name} size="lg" isAgent />
-                {/* Small pending dot — the "dot" the copy references, which
-                    turns green on first heartbeat. A gentle pulse signals
-                    waiting without the whole avatar strobing. */}
-                <span className="absolute -bottom-0.5 -right-0.5 flex size-3.5 items-center justify-center rounded-full bg-card">
-                  <span className="size-2.5 animate-pulse rounded-full bg-signal-yellow" />
-                </span>
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">
@@ -914,7 +906,6 @@ function StatsCards({
           label="Due today"
           // The LED earns its light: it pulses only while something is
           // actually past its date.
-          led={me.overdue > 0 ? "orange" : undefined}
           tag={me.overdue > 0 ? "LATE" : "ON TIME"}
           armed={armed}
           index={1}
@@ -1089,7 +1080,6 @@ function TodaysTasks({ rows }: { rows: MyWorkRows | undefined }) {
                       <span className="ui-chip whitespace-nowrap px-2 py-0.5 text-tiny text-muted-foreground">
                         {row.listName}
                       </span>
-                      {row.priority && <PriorityDot priority={row.priority} />}
                       {row.dueDate !== undefined && (
                         <span
                           className={cn(
@@ -1193,7 +1183,7 @@ function PulsePanel({
               <span key={label} className="inline-flex items-center gap-1">
                 <span
                   aria-hidden
-                  className="size-2 rounded-full"
+                  className="size-2 rounded-[2px]"
                   style={{ backgroundColor: color }}
                 />
                 {label}
@@ -1210,7 +1200,7 @@ function HealthChip({ status }: { status: Project["projectStatus"] }) {
   if (!chip) return <span className="text-sm text-muted-foreground">—</span>;
   return (
     <span className="ui-chip inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-micro font-medium uppercase tracking-[0.08em]">
-      <span aria-hidden className={cn("size-1.5 rounded-full", chip.dot)} />
+      
       {chip.label}
     </span>
   );
@@ -1451,7 +1441,6 @@ function LiveFeed({ ticker }: { ticker: TickerItem[] }) {
           pulses only while there is actually activity to read. */}
       <InstrumentHeader
         label={<h3 className="contents">Live</h3>}
-        led={visible.length > 0 ? "lime" : undefined}
       />
       {/* Fills the tile and scrolls when shrunk — the same contract as every
           other block, so a resized tile never shows a dead band below rows. */}
@@ -1539,7 +1528,6 @@ function AgentsCard({ agents }: { agents: Overview["agents"] }) {
     <div className="flex h-full min-w-0 flex-col">
       <InstrumentHeader
         label={<h3 className="contents">Agents</h3>}
-        led={online > 0 ? "lime" : undefined}
         tag={agents.length > 0 ? `${online} online` : undefined}
       />
       {/* Own scroll region + bottom padding clearing the resize grip's
@@ -1573,7 +1561,6 @@ function AgentsCard({ agents }: { agents: Overview["agents"] }) {
                       <span className="truncate text-sm font-medium">
                         {a.name}
                       </span>
-                      <PresenceDot online={a.online} />
                     </span>
                     {a.statusText && (
                       <span className="block truncate text-xs italic text-muted-foreground">
