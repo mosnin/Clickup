@@ -1183,7 +1183,7 @@ function PulsePanel({
               <span key={label} className="inline-flex items-center gap-1">
                 <span
                   aria-hidden
-                  className="size-2 rounded-[2px]"
+                  className="size-2 rounded-xs"
                   style={{ backgroundColor: color }}
                 />
                 {label}
