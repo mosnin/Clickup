@@ -5,6 +5,7 @@ import {
   admetosConsumerConfig,
   membershipChangeApplies,
   readMembershipVersion,
+  readTeams,
 } from "./_admetosInbound";
 
 // Admetos is an OIDC issuer Convex trusts beside Clerk (auth.config.ts). Its
@@ -20,6 +21,9 @@ export type AdmetosOrgClaim = {
   // Accounts' version of this membership when the token was minted. Absent on
   // tokens from before Accounts stamped it.
   membershipVersion?: number;
+  // Admetos ADR 0042: the teams the person is in there. Accounts leaves the
+  // claim out when there are none, so a stamped token without it means none.
+  teams?: string[];
 };
 
 /** True when this identity came from the configured Admetos issuer. */
@@ -43,12 +47,16 @@ export function orgClaim(identity: UserIdentity): AdmetosOrgClaim | null {
     return null;
   }
   const version = readMembershipVersion(o.membershipVersion);
+  // An unreadable teams claim is a token Operate cannot read whole.
+  const teams = o.teams === undefined ? undefined : readTeams(o.teams);
+  if (o.teams !== undefined && !teams) return null;
   return {
     id: o.id,
     slug: o.slug,
     name: o.name,
     role: o.role,
     ...(version === undefined ? {} : { membershipVersion: version }),
+    ...(teams ? { teams } : {}),
   };
 }
 
@@ -184,15 +192,23 @@ export async function syncAdmetosOrg(
       q.eq("userClerkId", subject).eq("workspaceId", workspace._id),
     )
     .first();
+  // A stamped token states the person's whole footing, teams included
+  // (none when the claim is absent); an unstamped one says nothing of teams.
+  const teams = org.membershipVersion === undefined ? undefined : (org.teams ?? []);
   if (!membership) {
     await ctx.db.insert("memberships", {
       workspaceId: workspace._id,
       userClerkId: subject,
       role: org.role,
       joinedAt: now,
+      ...(teams ? { admetosTeams: teams } : {}),
     });
-  } else if (membership.role !== org.role) {
-    await ctx.db.patch(membership._id, { role: org.role });
+  } else {
+    const patch: { role?: typeof org.role; admetosTeams?: string[] } = {};
+    if (membership.role !== org.role) patch.role = org.role;
+    if (teams && (membership.admetosTeams ?? []).join() !== teams.join()) patch.admetosTeams = teams;
+    if (membership.admetosTeams === undefined && teams) patch.admetosTeams = teams;
+    if (Object.keys(patch).length) await ctx.db.patch(membership._id, patch);
   }
   return workspace._id;
 }

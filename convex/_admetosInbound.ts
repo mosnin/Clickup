@@ -44,6 +44,16 @@ export const GOVERN_CALL_APPROVAL_EXECUTED = "com.admetos.govern.call_approval.e
 /** ACCOUNTS_EVENT_TYPES in @admetos/contracts: a footing in a workspace changed or ended. */
 export const ACCOUNTS_MEMBER_REMOVED = "com.admetos.accounts.member.removed";
 export const ACCOUNTS_MEMBER_ROLE_CHANGED = "com.admetos.accounts.member.role_changed";
+/**
+ * Admetos ADR 0042: a person's teams in a workspace changed. Carries their
+ * whole footing (role and teams) at a membershipVersion, so it is ordered and
+ * applied like a role change.
+ */
+export const ACCOUNTS_MEMBER_TEAMS_CHANGED = "com.admetos.accounts.member.teams_changed";
+/** A team was made or renamed: its name, the one name Accounts publishes. */
+export const ACCOUNTS_TEAM_UPDATED = "com.admetos.accounts.team.updated";
+/** A team was deleted, after each member's new footing. */
+export const ACCOUNTS_TEAM_DELETED = "com.admetos.accounts.team.deleted";
 export const ACCOUNTS_ORGANIZATION_DELETED = "com.admetos.accounts.organization.deleted";
 export const ACCOUNTS_INSTALLATION_REMOVED = "com.admetos.accounts.installation.removed";
 export const ACCOUNTS_AGENT_REVOKED = "com.admetos.accounts.agent.revoked";
@@ -97,12 +107,41 @@ export const CONSUMED_EVENT_TYPES = [
   GOVERN_CALL_APPROVAL_EXECUTED,
   ACCOUNTS_MEMBER_REMOVED,
   ACCOUNTS_MEMBER_ROLE_CHANGED,
+  ACCOUNTS_MEMBER_TEAMS_CHANGED,
+  ACCOUNTS_TEAM_UPDATED,
+  ACCOUNTS_TEAM_DELETED,
   ACCOUNTS_ORGANIZATION_DELETED,
   ACCOUNTS_INSTALLATION_REMOVED,
   ACCOUNTS_AGENT_REVOKED,
   ACCOUNTS_PERSON_ERASED,
   ACCOUNTS_SIGNING_KEY_RETIRED,
 ] as const;
+
+/** TeamId in @admetos/contracts: `tem_` and 26 lowercase base-36 characters. */
+export const ADMETOS_TEAM_ID = /^tem_[0-9a-z]{26}$/;
+/** MAX_TEAMS_PER_MEMBER in @admetos/contracts. */
+const MAX_TEAMS_PER_MEMBER = 32;
+
+/**
+ * A footing's teams (contracts TeamIds): distinct, sorted, bounded team ids.
+ * Anything else is unreadable, and an unreadable list is never "no teams".
+ */
+export function readTeams(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || value.length > MAX_TEAMS_PER_MEMBER) return undefined;
+  for (let i = 0; i < value.length; i += 1) {
+    const id = value[i];
+    if (typeof id !== "string" || !ADMETOS_TEAM_ID.test(id)) return undefined;
+    if (i > 0 && !((value[i - 1] as string) < id)) return undefined;
+  }
+  return [...(value as string[])];
+}
+
+/** TeamName in @admetos/contracts, read defensively: what is shown, not trusted. */
+function readTeamName(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const name = value.trim();
+  return name && name.length <= 80 && !/[\u0000-\u001f\u007f<>@]/.test(name) ? name : undefined;
+}
 
 /** Govern's agent id, the same id Admetos agent tokens carry as `agent.id`. */
 export const GOVERN_AGENT_ID = /^agt_[A-Za-z0-9_]{8,64}$/;
@@ -348,6 +387,11 @@ export type ActionItem = {
    * different people. Absent for ordinary work.
    */
   approvalsRequired?: number;
+  /**
+   * Admetos ADR 0044: only people in this team may approve it (Govern's
+   * `data.approverTeam`). Never an agent, never the requester.
+   */
+  approverTeamId?: string;
 };
 
 /**
@@ -429,14 +473,27 @@ export function callApproval(e: InboundEnvelope): ActionItem | null {
     typeof raw === "number" && Number.isInteger(raw)
       ? Math.min(Math.max(raw, 1), MAX_APPROVALS)
       : 1;
+  // A team that is named but unreadable is refused whole: read as "anyone",
+  // it would let people outside the team approve.
+  const team = e.data.approverTeam;
+  if (team !== undefined && (typeof team !== "string" || !ADMETOS_TEAM_ID.test(team))) return null;
   return {
     sourceUrn: e.subject!,
     title,
     ...(Number.isFinite(dueMs) ? { due: dueMs } : {}),
     links: [{ rel: "from", urn: e.subject!, is: "work", title }],
-    description: `Held until ${approvalsRequired === 1 ? "someone approves" : `${approvalsRequired} people approve`} it. Details: ${ADMETOS_LINK_BASE}${e.subject}`,
+    description: heldDescription(approvalsRequired, e.subject!, team === undefined ? undefined : "the team"),
     approvalsRequired,
+    ...(team === undefined ? {} : { approverTeamId: team }),
   };
+}
+
+/** A held call's task description: who it waits on, and a link to its details. `team` names the team when there is one. */
+export function heldDescription(approvalsRequired: number, subject: string, team?: string): string {
+  const who = team === undefined
+    ? approvalsRequired === 1 ? "someone approves" : `${approvalsRequired} people approve`
+    : approvalsRequired === 1 ? `someone in ${team} approves` : `${approvalsRequired} people in ${team} approve`;
+  return `Held until ${who} it. Details: ${ADMETOS_LINK_BASE}${subject}`;
 }
 
 /** ApprovalHandle in @admetos/contracts: `apr_` and 26 base32 characters. */
@@ -522,7 +579,11 @@ export type AccountsAction =
       userId: string;
       role: Role;
       membershipVersion?: number;
+      /** The person's teams at that version (ADR 0042); absent from a role change sent before teams. */
+      teams?: string[];
     }
+  | { kind: "team_updated"; teamId: string; name: string }
+  | { kind: "team_deleted"; teamId: string }
   | { kind: "person_erased"; userId: string; membershipVersion?: number }
   | { kind: "organization_deleted" }
   | { kind: "installation_removed" }
@@ -555,9 +616,31 @@ export function accountsAction(e: InboundEnvelope): AccountsAction | null {
       const role = (ROLES as readonly unknown[]).includes(e.data.role)
         ? (e.data.role as Role)
         : null;
+      const teams = e.data.teams === undefined ? undefined : readTeams(e.data.teams);
+      // A list that is there but unreadable is refused whole, rather than read as no teams.
+      if (e.data.teams !== undefined && !teams) return null;
       return ADMETOS_USER_ID.test(userId) && role
-        ? { kind: "member_role_changed", userId, role, ...stamped }
+        ? { kind: "member_role_changed", userId, role, ...stamped, ...(teams ? { teams } : {}) }
         : null;
+    }
+    case ACCOUNTS_MEMBER_TEAMS_CHANGED: {
+      // A whole footing: role, teams and a version, or nothing.
+      const role = (ROLES as readonly unknown[]).includes(e.data.role)
+        ? (e.data.role as Role)
+        : null;
+      const teams = readTeams(e.data.teams);
+      return ADMETOS_USER_ID.test(userId) && role && teams && version !== undefined
+        ? { kind: "member_role_changed", userId, role, membershipVersion: version, teams }
+        : null;
+    }
+    case ACCOUNTS_TEAM_UPDATED: {
+      const teamId = typeof e.data.teamId === "string" ? e.data.teamId : "";
+      const name = readTeamName(e.data.name);
+      return ADMETOS_TEAM_ID.test(teamId) && name ? { kind: "team_updated", teamId, name } : null;
+    }
+    case ACCOUNTS_TEAM_DELETED: {
+      const teamId = typeof e.data.teamId === "string" ? e.data.teamId : "";
+      return ADMETOS_TEAM_ID.test(teamId) ? { kind: "team_deleted", teamId } : null;
     }
     case ACCOUNTS_PERSON_ERASED:
       return ADMETOS_USER_ID.test(userId)

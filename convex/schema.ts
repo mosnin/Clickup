@@ -101,6 +101,10 @@ export default defineSchema({
       v.literal("member"),
     ),
     joinedAt: v.number(),
+    // Admetos ADR 0042: the team ids Accounts last gave this person in the
+    // mirrored org (a footing event or their token, ordered by
+    // admetosMembershipMarks). Absent until Accounts has said.
+    admetosTeams: v.optional(v.array(v.string())),
   })
     .index("by_workspace", ["workspaceId"])
     .index("by_user", ["userClerkId"])
@@ -569,6 +573,9 @@ export default defineSchema({
     // Admetos ADR 0026), and who has so far. Absent means one, as before.
     approvalsRequired: v.optional(v.number()),
     approverIds: v.optional(v.array(v.string())),
+    // Admetos ADR 0044: only people in this team (membership admetosTeams)
+    // may approve or complete it. Set from Govern's approverTeam.
+    approverTeamId: v.optional(v.string()),
     // Where the held tool call behind this task ended up, as Govern reported
     // it (call_approval.decided, then .executed; src/lib/call-approval.ts).
     // Absent while it waits, and for every task that is not a held call.
@@ -2123,6 +2130,16 @@ export default defineSchema({
   // (convex/_admetos.ts admitMembershipChange). Never deleted, erasure
   // included: it holds an opaque id and a number, and dropping it would let
   // an older event apply again.
+  // Teams of a mirrored org, by name (Admetos ADR 0042): team.updated names
+  // one, team.deleted marks it gone so a late rename cannot bring it back.
+  admetosTeams: defineTable({
+    workspaceId: v.id("workspaces"),
+    teamId: v.string(),
+    name: v.string(),
+    deletedAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  }).index("by_workspace_team", ["workspaceId", "teamId"]),
+
   admetosMembershipMarks: defineTable({
     admetosOrgId: v.string(),
     userClerkId: v.string(),

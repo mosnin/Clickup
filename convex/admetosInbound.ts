@@ -63,6 +63,9 @@ import { erasePerson } from "./_admetosErasure";
 //     registered gateway tokens, and gives up ownership Operate derived.
 //   - member.role_changed sets the mirrored role (and ownership), only for a
 //     membership Operate already holds: it never adds anyone.
+//   - member.teams_changed (ADR 0042) is the same footing with the person's
+//     teams: role and teams replace what is held, under the same version
+//     rule; team.updated and team.deleted keep the teams' names.
 //   - installation.removed (of Operate) and agent.revoked pause the agents
 //     involved and delete their Admetos tokens, and the former deletes every
 //     person token in the workspace, so nothing Admetos minted works here.
@@ -121,7 +124,10 @@ export const apply = internalMutation({
           userId: v.string(),
           role: v.union(v.literal("owner"), v.literal("admin"), v.literal("member")),
           membershipVersion: v.optional(v.number()),
+          teams: v.optional(v.array(v.string())),
         }),
+        v.object({ kind: v.literal("team_updated"), teamId: v.string(), name: v.string() }),
+        v.object({ kind: v.literal("team_deleted"), teamId: v.string() }),
         v.object({
           kind: v.literal("person_erased"),
           userId: v.string(),
@@ -139,6 +145,7 @@ export const apply = internalMutation({
         due: v.optional(v.number()),
         description: v.string(),
         approvalsRequired: v.optional(v.number()),
+        approverTeamId: v.optional(v.string()),
         links: v.array(
           v.object({
             rel: v.string(),
@@ -366,6 +373,10 @@ async function revokePersonTokens(
   }
 }
 
+function sameTeams(a: string[] | undefined, b: string[]): boolean {
+  return a !== undefined && a.length === b.length && a.every((t, i) => t === b[i]);
+}
+
 async function applyAccounts(
   ctx: MutationCtx,
   workspace: Doc<"workspaces">,
@@ -428,10 +439,41 @@ async function applyAccounts(
         previousRole: membership.role,
       });
     }
+    // The footing is whole (ADR 0042): the teams it names replace those held.
+    if (action.teams && !sameTeams(membership.admetosTeams, action.teams)) {
+      await ctx.db.patch(membership._id, { admetosTeams: action.teams });
+      await audit("member.teams_changed", { teams: action.teams.length });
+    }
     if (action.role === "owner" && workspace.ownerClerkId === unowned) {
       await ctx.db.patch(workspaceId, { ownerClerkId: action.userId });
     } else if (action.role !== "owner" && workspace.ownerClerkId === action.userId) {
       await ctx.db.patch(workspaceId, { ownerClerkId: unowned });
+    }
+    return 0;
+  }
+
+  if (action.kind === "team_updated" || action.kind === "team_deleted") {
+    const row = await ctx.db
+      .query("admetosTeams")
+      .withIndex("by_workspace_team", (q) =>
+        q.eq("workspaceId", workspaceId).eq("teamId", action.teamId),
+      )
+      .first();
+    const now = Date.now();
+    if (action.kind === "team_deleted") {
+      if (!row) {
+        await ctx.db.insert("admetosTeams", { workspaceId, teamId: action.teamId, name: "", deletedAt: now, updatedAt: now });
+      } else if (row.deletedAt === undefined) {
+        await ctx.db.patch(row._id, { deletedAt: now, updatedAt: now });
+      }
+      return 0;
+    }
+    // A rename that arrives after the deletion does not bring the team back.
+    if (row?.deletedAt !== undefined) return 0;
+    if (!row) {
+      await ctx.db.insert("admetosTeams", { workspaceId, teamId: action.teamId, name: action.name, updatedAt: now });
+    } else if (row.name !== action.name) {
+      await ctx.db.patch(row._id, { name: action.name, updatedAt: now });
     }
     return 0;
   }
