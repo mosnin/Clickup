@@ -4,20 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
-import {
-  Boxes,
-  ChevronDown,
-  ChevronRight,
-  ChevronUp,
-  FileText,
-  FolderInput,
-  LayoutGrid,
-  LayoutTemplate,
-  Lock,
-  MoreHorizontal,
-  Plus,
-  X,
-} from "lucide-react";
+import { Add, BoxMultiple, ChevronDown, ChevronRight, ChevronUp, Dismiss, DocumentText, FolderArrowRight, Grid, LayoutMasonry, Lock, More } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -138,14 +125,14 @@ export function SpaceView({ spaceId }: { spaceId: string }) {
       <PageHeader
         eyebrow={"Space"}
         description={space.description || "The projects, lists and pages inside this space."}
-        icon={Boxes}
+        icon={BoxMultiple}
         title={space.name}
         context={
           (space.private || space.archivedAt) && (
             <>
               {space.private && (
                 <Badge variant="outline" className="gap-1">
-                  <Lock className="size-3" /> Private
+                  <Lock animate="none" className="size-3" /> Private
                 </Badge>
               )}
               {space.archivedAt && (
@@ -169,7 +156,7 @@ export function SpaceView({ spaceId }: { spaceId: string }) {
                 variant="outline"
                 onClick={() => setTemplateOpen(true)}
               >
-                <LayoutTemplate className="size-4" />
+                <LayoutMasonry className="size-4" />
                 Use template
               </Button>
             </div>
@@ -582,7 +569,7 @@ function ProjectSection({
                   aria-label={`Project actions for ${project.name}`}
                   className="tap-target flex size-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-100 transition-opacity hover:bg-muted hover:text-foreground sm:opacity-0 sm:group-focus-within/project:opacity-100 sm:group-hover/project:opacity-100 data-[state=open]:opacity-100"
                 >
-                  <MoreHorizontal className="size-3.5" />
+                  <More className="size-3.5" />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-48">
@@ -662,7 +649,7 @@ function NewProjectControl({ spaceId }: { spaceId: Id<"spaces"> }) {
       onClick={() => setAdding(true)}
       className="inline-flex min-h-9 items-center gap-1 rounded-full border border-dashed border-border px-3 text-sm text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
     >
-      <Plus className="size-3.5" /> New project
+      <Add className="size-3.5" /> New project
     </button>
   );
 }
@@ -738,7 +725,7 @@ function ProjectCard({
                   }}
                   className="tap-target rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
-                  <FolderInput className="size-3.5" />
+                  <FolderArrowRight className="size-3.5" />
                 </button>
               )}
               <button
@@ -875,7 +862,7 @@ function NewListControl({
       onClick={() => setAdding(true)}
       className="inline-flex min-h-9 items-center gap-1 rounded-full bg-foreground px-4 text-sm font-medium text-background"
     >
-      <Plus className="size-3.5" /> New list
+      <Add className="size-3.5" /> New list
     </button>
   );
 }
@@ -924,7 +911,7 @@ function NewListCard({
       onClick={() => setAdding(true)}
       className="lift flex min-h-[152px] size-full flex-col items-center justify-center gap-2 rounded-2xl bento-tile p-5 text-sm font-medium text-muted-foreground hover:text-foreground"
     >
-      <Plus className="size-4" />
+      <Add className="size-4" />
       New list
     </button>
   );
@@ -958,7 +945,7 @@ function PageList({
               href={`/dashboard/pages/${d.pageId}`}
               className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted"
             >
-              <FileText
+              <DocumentText animate="none"
                 className="size-3.5 flex-shrink-0 text-muted-foreground"
                 aria-hidden
               />
@@ -1008,7 +995,7 @@ function PageList({
           onClick={() => setAdding(true)}
           className="mt-1.5 flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <Plus className="size-3" /> New page
+          <Add className="size-3" /> New page
         </button>
       )}
     </div>
@@ -1039,7 +1026,7 @@ function WhiteboardList({
               href={`/dashboard/wb/${w.whiteboardId}`}
               className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted"
             >
-              <LayoutGrid
+              <Grid animate="none"
                 className="size-3.5 flex-shrink-0 text-muted-foreground"
                 aria-hidden
               />
@@ -1081,7 +1068,7 @@ function WhiteboardList({
           onClick={() => setAdding(true)}
           className="mt-1.5 flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <Plus className="size-3" /> New whiteboard
+          <Add className="size-3" /> New whiteboard
         </button>
       )}
     </div>
@@ -1274,7 +1261,7 @@ function DefaultStatusesCard({
                 onClick={() => removeAt(i)}
                 className="flex-shrink-0 text-muted-foreground hover:text-foreground"
               >
-                <X className="size-3.5" />
+                <Dismiss className="size-3.5" />
               </button>
             </li>
           ))}
@@ -1313,7 +1300,7 @@ function DefaultStatusesCard({
           disabled={!draftName.trim()}
           className="inline-flex h-9 flex-shrink-0 items-center justify-center gap-1 rounded-full bg-foreground px-3 text-sm font-medium text-background disabled:opacity-40"
         >
-          <Plus className="size-4" /> Add
+          <Add className="size-4" /> Add
         </button>
       </div>
 
@@ -1484,7 +1471,7 @@ function PrivacyCard({
                     }
                     className="flex-shrink-0 text-muted-foreground hover:text-foreground"
                   >
-                    <X className="size-3.5" />
+                    <Dismiss className="size-3.5" />
                   </button>
                 )}
               </li>

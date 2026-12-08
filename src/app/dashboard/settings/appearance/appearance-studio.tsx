@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Bot, PanelBottom, PanelLeft, PanelRight, Square } from "lucide-react";
+import { Bot, PanelBottom, PanelLeft, PanelRight, Square } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { ActorGlyph } from "@/components/appearance/actor-glyph";
 import { AnimatedBar } from "@/components/motion";
@@ -19,6 +20,7 @@ import {
   displayStackFor,
   fontStackFor,
   matchingPresetId,
+  lookOf,
   type AgentIconStyle,
   type Appearance,
   type AppearanceKey,
@@ -241,7 +243,7 @@ export function AppearanceStudio() {
                 // out — run it through anime.js so it reads as one movement
                 // rather than a cut. At a space scope the provider keeps only
                 // the part a space is allowed to set.
-                morphLayout("body", () => commit(p.settings, scope));
+                morphLayout("body", () => commit(lookOf(p.settings), scope));
               }}
               className={cn(
                 "panel lift block rounded-2xl p-4 text-left",
@@ -439,6 +441,14 @@ export function AppearanceStudio() {
             onInput={(v) => preview({ motionScale: v }, scope)}
             onCommit={(v) => commit({ motionScale: v }, scope)}
           />
+
+          <Field label="Sounds" {...field("sounds")}>
+            <Switch
+              label="Sounds"
+              checked={appearance.sounds === "on"}
+              onCheckedChange={(on) => commit({ sounds: on ? "on" : "off" }, scope)}
+            />
+          </Field>
         </Chapter>
       )}
 
@@ -886,7 +896,7 @@ function GlyphSpecimen({ style }: { style: AgentIconStyle }) {
         style={fill}
         className="flex size-8 items-center justify-center rounded-full text-white"
       >
-        <Bot className="size-4" />
+        <Bot animate="none" className="size-4" />
       </span>
     );
   }

@@ -50,9 +50,24 @@ export function AgentStream({
     limit: 60,
   });
 
+  // The orb is seeded by an agent's Admetos id when it has one, which the
+  // event does not carry; the visible-agents list (already subscribed on the
+  // screens this panel sits on) supplies it.
+  const visible = useQuery(api.agents.listForCurrentUser);
+  const admetosIds = new Map<string, string>();
+  for (const a of visible
+    ? [...visible.personal, ...visible.workspaces.flatMap((w) => w.agents)]
+    : []) {
+    if (a.admetosAgentId) admetosIds.set(a._id, a.admetosAgentId);
+  }
+
   const rows = (events ?? [])
     .filter((e) => e.actorType === "agent")
-    .map((e) => ({ ...e, id: e._id as string }));
+    .map((e) => ({
+      ...e,
+      id: e._id as string,
+      admetosAgentId: admetosIds.get(e.actorId),
+    }));
 
   if (events === undefined) {
     return (
@@ -104,6 +119,7 @@ function Row({
     scopeId: string;
     actorName: string;
     actorId: string;
+    admetosAgentId?: string;
     createdAt: number;
   };
 }) {
@@ -112,7 +128,13 @@ function Row({
 
   return (
     <div className="bento-tile flex items-center gap-2.5 rounded-xl px-2.5 py-2">
-      <ActorGlyph isAgent name={event.actorName} seed={event.actorId} size="sm" />
+      <ActorGlyph
+        isAgent
+        name={event.actorName}
+        seed={event.actorId}
+        admetosAgentId={event.admetosAgentId}
+        size="sm"
+      />
       <span className="min-w-0 flex-1 truncate text-mini">
         <span className="font-medium">{event.actorName}</span>{" "}
         <span className="text-muted-foreground">{eventLabel(event.type)}</span>{" "}

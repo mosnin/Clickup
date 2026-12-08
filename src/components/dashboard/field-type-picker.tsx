@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { Checkmark, Search, Star } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { Stagger, StaggerItem } from "@/components/motion";
 import {
@@ -187,17 +187,15 @@ function MiniStars({ filled, total }: { filled: number; total: number }) {
   return (
     <span aria-hidden className="flex items-center gap-0.5">
       {Array.from({ length: total }, (_, i) => (
-        <svg
+        <Star
           key={i}
-          viewBox="0 0 20 20"
+          animate="none"
+          variant={i < filled ? "solid" : "outline"}
           className={cn(
             "size-3.5",
-            i < filled ? "text-foreground" : "text-muted-foreground/35",
+            i < filled ? "text-foreground" : "text-muted-foreground/50",
           )}
-          fill="currentColor"
-        >
-          <path d="M10 1.6l2.47 5.29 5.53.74-4.06 3.9 1.02 5.67L10 14.5l-4.96 2.7 1.02-5.67L2 7.63l5.53-.74z" />
-        </svg>
+        />
       ))}
     </span>
   );
@@ -240,16 +238,7 @@ function FieldMiniature({ type }: { type: FieldType }) {
             aria-hidden
             className="grid size-4 place-items-center rounded border border-foreground bg-foreground"
           >
-            <svg viewBox="0 0 16 16" className="size-3 text-background">
-              <path
-                d="M3.5 8.5l3 3 6-7"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            <Checkmark animate="none" className="size-3 text-background" />
           </span>
           <span className="text-xs text-muted-foreground">Signed off</span>
         </span>

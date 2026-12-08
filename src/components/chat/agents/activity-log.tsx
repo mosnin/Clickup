@@ -26,7 +26,7 @@
 // reports none they never are.
 
 import { useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { AnimatePresence, motion } from "@/components/motion";
 import {

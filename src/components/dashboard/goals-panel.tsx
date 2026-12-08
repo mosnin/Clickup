@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Plus, Trash2, X } from "lucide-react";
+import { Add, Delete, Dismiss } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -103,7 +103,7 @@ export function GoalsPanel({
           variant="outline"
           onClick={() => setShowForm((v) => !v)}
         >
-          <Plus className="size-3.5" /> New goal
+          <Add className="size-3.5" /> New goal
         </Button>
       </div>
 
@@ -288,7 +288,7 @@ function TracksChip({
         onClick={onClear}
         className="tap-target inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground"
       >
-        <X className="size-3" />
+        <Dismiss className="size-3" />
       </button>
     </span>
   );
@@ -393,7 +393,7 @@ function GoalRow({
             }}
             className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <Trash2 className="size-3.5" />
+            <Delete className="size-3.5" />
           </button>
         </div>
       </div>

@@ -10,7 +10,8 @@
 
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Check, Circle, CircleDot, Ellipsis, X } from "lucide-react";
+import { Checkmark, Circle, Dismiss, More, RadioButton } from "@/components/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -52,11 +53,11 @@ export function TaskGates({ taskId }: { taskId: Id<"tasks"> }) {
   );
 }
 
-const STATE_GLYPH: Record<CriterionState, typeof Check> = {
-  verified: Check,
-  claimed: CircleDot,
-  failed: X,
-  stale: CircleDot,
+const STATE_GLYPH: Record<CriterionState, JiggiconComponent> = {
+  verified: Checkmark,
+  claimed: RadioButton,
+  failed: Dismiss,
+  stale: RadioButton,
   missing: Circle,
 };
 
@@ -178,6 +179,7 @@ function CriterionRow({
     <li className="text-sm">
       <div className="flex items-start gap-2">
         <Glyph
+          animate="none"
           aria-hidden
           className={cn(
             "mt-0.5 size-3.5 flex-shrink-0",
@@ -319,7 +321,7 @@ function Decide({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="icon-sm" variant="ghost" aria-label="More verdicts">
-            <Ellipsis />
+            <More />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">

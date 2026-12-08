@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 
 // The studio's own shell.

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Download, FileText, Image as ImageIcon, Paperclip, Trash2, Upload } from "lucide-react";
+import { Attach, Delete, DocumentText, Download, Image as ImageIcon, Upload } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -97,7 +97,7 @@ export function Attachments({ taskId }: { taskId: Id<"tasks"> }) {
           </>
         ) : (
           <>
-            <Paperclip className="size-3.5" /> Attach files
+            <Attach className="size-3.5" /> Attach files
           </>
         )}
       </Button>
@@ -147,9 +147,9 @@ function AttachmentCard({ row }: { row: AttachmentRow }) {
       ) : (
         <span className="icon-tile size-10">
           {isImage ? (
-            <ImageIcon className="size-4" />
+            <ImageIcon animate="none" className="size-4" />
           ) : (
-            <FileText className="size-4" />
+            <DocumentText animate="none" className="size-4" />
           )}
         </span>
       )}
@@ -198,7 +198,7 @@ function AttachmentCard({ row }: { row: AttachmentRow }) {
         }}
         className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
       >
-        <Trash2 className="size-4" />
+        <Delete className="size-4" />
       </button>
     </div>
   );

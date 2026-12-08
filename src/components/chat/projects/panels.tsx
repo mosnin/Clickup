@@ -17,7 +17,7 @@
 // pastel tokens, and green stays reserved for the positive reading.
 
 import Link from "next/link";
-import { GitBranch, GitMerge } from "lucide-react";
+import { Branch, Merge } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/time";
 import { truncatePubkey, type TimelineActor } from "@/lib/buzz/timeline";
@@ -121,7 +121,7 @@ export function BranchRow({
       className="panel lift block rounded-2xl p-4 no-underline"
     >
       <div className="flex items-start gap-2">
-        <GitBranch aria-hidden className="chat-quiet mt-0.5 size-4 shrink-0" />
+        <Branch aria-hidden className="chat-quiet mt-0.5 size-4 shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">
             {binding ? binding.title || binding.branch : "Unbound room"}
@@ -158,7 +158,7 @@ export function BranchRow({
 
       {room.merge ? (
         <p className="chat-quiet mt-2 flex items-center gap-1.5 text-xs">
-          <GitMerge aria-hidden className="size-3.5 shrink-0" />
+          <Merge aria-hidden className="size-3.5 shrink-0" />
           Merged by {labelOf(actors, room.merge.by)}
           {room.merge.mergeCommit ? ` as ${shortCommit(room.merge.mergeCommit)}` : ""}
         </p>

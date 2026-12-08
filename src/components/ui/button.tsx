@@ -41,6 +41,10 @@ const buttonVariants = cva(
         // which shows it again).
         "inline-link":
           "text-inherit [font:inherit] underline-offset-4 hover:text-foreground hover:underline",
+        // A word that acts inside a quiet line of small type (a fact's
+        // action): the line's size, set apart by weight and ink.
+        "inline-action":
+          "text-[length:inherit] text-foreground underline-offset-2 hover:underline",
         // A small glyph control that stays out of the way until wanted.
         quiet: "text-muted-foreground hover:bg-muted hover:text-foreground",
       },

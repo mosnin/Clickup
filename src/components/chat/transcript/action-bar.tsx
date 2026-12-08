@@ -30,7 +30,7 @@
 // numbering below keeps the order auditable when they arrive.
 
 import { useRef, useState } from "react";
-import { CornerUpLeft, EllipsisVertical, SmilePlus } from "lucide-react";
+import { ArrowHookUpLeft, EmojiAdd, MoreVertical } from "@/components/jiggicons";
 import type { ChatMessage } from "@/lib/buzz/message-types";
 import { cn } from "@/lib/utils";
 import { MenuItem, MenuSeparator, Popover } from "./popover";
@@ -153,7 +153,7 @@ export function MessageActionBar({
             onClick={() => setTrayOpen((open) => !open)}
             className="chat-icon-button tap-target"
           >
-            <SmilePlus aria-hidden className="size-4" />
+            <EmojiAdd aria-hidden className="size-4" />
           </button>
         </>
       ) : null}
@@ -166,7 +166,7 @@ export function MessageActionBar({
           onClick={onReply}
           className="chat-icon-button tap-target"
         >
-          <CornerUpLeft aria-hidden className="size-4" />
+          <ArrowHookUpLeft aria-hidden className="size-4" />
         </button>
       ) : null}
 
@@ -181,7 +181,7 @@ export function MessageActionBar({
           onClick={() => setMenuOpen((open) => !open)}
           className="chat-icon-button tap-target"
         >
-          <EllipsisVertical aria-hidden className="size-4" />
+          <MoreVertical aria-hidden className="size-4" />
         </button>
       ) : null}
 

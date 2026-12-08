@@ -1,7 +1,7 @@
 "use client";
 
 import gsap from "gsap";
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search } from "@/components/jiggicons";
 import { Container, Eyebrow } from "@/components/marketing/ui";
 import { DUR, EASE_OUT, useGsap } from "@/components/marketing/gsap";
 import GradientText from "@/components/gradient-text";
@@ -137,16 +137,16 @@ export function CalendarShowcase() {
           <div className="flex items-center gap-3 border-b border-white/[0.07] px-4 py-3">
             <div className="flex items-center gap-1" aria-hidden>
               <span className="grid size-6 place-items-center rounded-md bg-white/[0.06] text-white/45">
-                <ChevronLeft className="size-3.5" />
+                <ChevronLeft animate="none" className="size-3.5" />
               </span>
               <span className="grid size-6 place-items-center rounded-md bg-white/[0.06] text-white/45">
-                <ChevronRight className="size-3.5" />
+                <ChevronRight animate="none" className="size-3.5" />
               </span>
             </div>
             <p className="text-sm font-medium text-white">July 14 – 18</p>
             <div className="ml-auto flex items-center gap-2">
               <span className="hidden items-center gap-2 rounded-full bg-white/[0.06] px-3 py-1.5 text-tiny text-white/45 sm:flex">
-                <Search className="size-3" aria-hidden />
+                <Search animate="none" className="size-3" aria-hidden />
                 Search tasks
               </span>
               <span className="rounded-full bg-white/[0.06] px-2.5 py-1.5 text-tiny text-white/70">

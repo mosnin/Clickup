@@ -5,7 +5,7 @@
 // bento grammar (rounded-card-lg mk-panel cards, asset-free covers).
 
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/jiggicons";
 import gsap from "gsap";
 import { USE_CASES } from "@/lib/use-cases";
 import {

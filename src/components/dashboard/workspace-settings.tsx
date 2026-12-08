@@ -4,17 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useIdentity } from "@/lib/identity";
 import { useConvex, useMutation, useQuery } from "convex/react";
-import {
-  Bot,
-  Copy,
-  Download,
-  LogOut,
-  ShieldCheck,
-  Trash2,
-  Upload,
-  UserPlus,
-  Users,
-} from "lucide-react";
+import { Bot, Copy, Delete, Download, People, PersonAdd, ShieldCheckmark, SignOut, Upload } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -214,7 +204,7 @@ function ExecutionPolicyForm({
         >
           <span className="flex items-center gap-3">
             <span className="flex size-9 items-center justify-center rounded-full bg-pastel-blue text-neutral-900">
-              <Users className="size-4" />
+              <People className="size-4" />
             </span>
             <span>
               <span className="block text-sm font-semibold">Supervised</span>
@@ -254,7 +244,7 @@ function ExecutionPolicyForm({
 
       <Card className="mt-3 p-5">
         <div className="flex items-start gap-3">
-          <ShieldCheck className="mt-0.5 size-4 flex-shrink-0 text-brand-600 dark:text-brand-500" />
+          <ShieldCheckmark animate="none" className="mt-0.5 size-4 flex-shrink-0 text-brand-600 dark:text-brand-500" />
           <div>
             <p className="text-sm font-medium">Non-negotiable safety gates</p>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
@@ -553,7 +543,7 @@ function MembersSection({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
                               onClick={onLeave}
                               className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                             >
-                              <LogOut className="size-4" />
+                              <SignOut className="size-4" />
                             </button>
                           ) : (
                             canEditThisRole && (
@@ -571,7 +561,7 @@ function MembersSection({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
                                 }
                                 className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                               >
-                                <Trash2 className="size-4" />
+                                <Delete className="size-4" />
                               </button>
                             )
                           )}
@@ -667,7 +657,7 @@ function InviteForm({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
         <option value="admin">Admin</option>
       </select>
       <Button type="submit" size="sm" disabled={!email.trim() || pending}>
-        <UserPlus className="size-3.5" />
+        <PersonAdd className="size-3.5" />
         {pending ? "Sending…" : "Invite"}
       </Button>
     </form>
@@ -729,7 +719,7 @@ function PendingInviteRow({
             }}
             className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <Trash2 className="size-4" />
+            <Delete className="size-4" />
           </button>
         </div>
       </TableCell>
@@ -880,7 +870,7 @@ function SlackIntegration({
             }}
             className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <Trash2 className="size-4" />
+            <Delete className="size-4" />
           </button>
         )}
       </div>

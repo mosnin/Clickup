@@ -26,15 +26,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MessagesSquare, SquareKanban } from "lucide-react";
+import { BoardSplit, ChatMultiple } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { ModeBadge, useModeBadges } from "@/components/chat/bridge";
 import { useModeTransition } from "@/components/chat/mode-transition";
 import { type Mode, modeOf } from "@/lib/mode-transition";
 
-const MODES: { mode: Mode; label: string; href: string; Icon: typeof MessagesSquare }[] = [
-  { mode: "work", label: "Work", href: "/dashboard", Icon: SquareKanban },
-  { mode: "chat", label: "Chat", href: "/chat", Icon: MessagesSquare },
+const MODES: { mode: Mode; label: string; href: string; Icon: typeof ChatMultiple }[] = [
+  { mode: "work", label: "Work", href: "/dashboard", Icon: BoardSplit },
+  { mode: "chat", label: "Chat", href: "/chat", Icon: ChatMultiple },
 ];
 
 /**
@@ -92,7 +92,7 @@ export function ModeSwitcher({
                 active === mode && "segmented-on",
               )}
             >
-              <Icon aria-hidden className="size-3.5 shrink-0" />
+              <Icon aria-hidden variant={active === mode ? "solid" : "outline"} className="size-3.5 shrink-0" />
               <span className="truncate">{label}</span>
               {/* Only ever on the side you are not standing in: a count of what
                   is waiting on the screen you are already looking at is a number

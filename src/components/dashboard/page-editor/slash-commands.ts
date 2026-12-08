@@ -4,26 +4,8 @@ import { Extension } from "@tiptap/core";
 import Suggestion from "@tiptap/suggestion";
 import { PluginKey } from "@tiptap/pm/state";
 import type { Editor, Range } from "@tiptap/core";
-import type { LucideIcon } from "lucide-react";
-import {
-  AlertTriangle,
-  CheckSquare,
-  ChevronRight,
-  Code2,
-  FileText,
-  Heading1,
-  Heading2,
-  Heading3,
-  Image as ImageIcon,
-  Link2,
-  List,
-  ListOrdered,
-  Minus,
-  Quote,
-  Info,
-  Table as TableIcon,
-  Type,
-} from "lucide-react";
+import { CheckboxChecked, ChevronRight, Code, DocumentText, Image as ImageIcon, Info, Link, List, Subtract, Table, Text as TextIcon, TextHeader1, TextHeader2, TextHeader3, TextNumberList, TextQuote, Warning } from "@/components/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 
 // The `/` menu.
 //
@@ -38,7 +20,7 @@ export type SlashItem = {
   group: string;
   /** Extra words the filter should match, so "bullet" finds "Bulleted list". */
   keywords: string;
-  icon: LucideIcon;
+  icon: JiggiconComponent;
   /** Shown right-aligned: the markdown you could have typed instead. */
   hint?: string;
   run: (editor: Editor, range: Range) => void;
@@ -81,7 +63,7 @@ export const SLASH_ITEMS: SlashItem[] = [
     title: "Text",
     group: "Basic blocks",
     keywords: "paragraph plain body",
-    icon: Type,
+    icon: TextIcon,
     run: (editor, range) =>
       editor.chain().focus().deleteRange(range).setParagraph().run(),
   },
@@ -89,7 +71,7 @@ export const SLASH_ITEMS: SlashItem[] = [
     title: "Heading 1",
     group: "Basic blocks",
     keywords: "title h1 big",
-    icon: Heading1,
+    icon: TextHeader1,
     hint: "#",
     run: (editor, range) =>
       editor
@@ -103,7 +85,7 @@ export const SLASH_ITEMS: SlashItem[] = [
     title: "Heading 2",
     group: "Basic blocks",
     keywords: "subtitle h2 section",
-    icon: Heading2,
+    icon: TextHeader2,
     hint: "##",
     run: (editor, range) =>
       editor
@@ -117,7 +99,7 @@ export const SLASH_ITEMS: SlashItem[] = [
     title: "Heading 3",
     group: "Basic blocks",
     keywords: "h3 subsection",
-    icon: Heading3,
+    icon: TextHeader3,
     hint: "###",
     run: (editor, range) =>
       editor
@@ -131,7 +113,7 @@ export const SLASH_ITEMS: SlashItem[] = [
     title: "Quote",
     group: "Basic blocks",
     keywords: "blockquote callout cite",
-    icon: Quote,
+    icon: TextQuote,
     hint: ">",
     run: (editor, range) =>
       editor.chain().focus().deleteRange(range).toggleBlockquote().run(),
@@ -140,7 +122,7 @@ export const SLASH_ITEMS: SlashItem[] = [
     title: "Divider",
     group: "Basic blocks",
     keywords: "hr rule separator line",
-    icon: Minus,
+    icon: Subtract,
     hint: "---",
     run: (editor, range) =>
       editor.chain().focus().deleteRange(range).setHorizontalRule().run(),
@@ -186,7 +168,7 @@ export const SLASH_ITEMS: SlashItem[] = [
     title: "Warning",
     group: "Basic blocks",
     keywords: "callout caution danger alert important",
-    icon: AlertTriangle,
+    icon: Warning,
     run: (editor, range) =>
       editor
         .chain()
@@ -213,7 +195,7 @@ export const SLASH_ITEMS: SlashItem[] = [
     title: "Numbered list",
     group: "Lists",
     keywords: "ordered ol steps",
-    icon: ListOrdered,
+    icon: TextNumberList,
     hint: "1.",
     run: (editor, range) =>
       editor.chain().focus().deleteRange(range).toggleOrderedList().run(),
@@ -222,7 +204,7 @@ export const SLASH_ITEMS: SlashItem[] = [
     title: "To-do list",
     group: "Lists",
     keywords: "checkbox task check tick",
-    icon: CheckSquare,
+    icon: CheckboxChecked,
     hint: "[ ]",
     run: (editor, range) =>
       editor.chain().focus().deleteRange(range).toggleTaskList().run(),
@@ -232,7 +214,7 @@ export const SLASH_ITEMS: SlashItem[] = [
     title: "Table",
     group: "Insert",
     keywords: "grid rows columns spreadsheet",
-    icon: TableIcon,
+    icon: Table,
     run: (editor, range) =>
       editor
         .chain()
@@ -245,7 +227,7 @@ export const SLASH_ITEMS: SlashItem[] = [
     title: "Code",
     group: "Insert",
     keywords: "snippet monospace pre",
-    icon: Code2,
+    icon: Code,
     hint: "```",
     run: (editor, range) =>
       editor.chain().focus().deleteRange(range).toggleCodeBlock().run(),
@@ -254,7 +236,7 @@ export const SLASH_ITEMS: SlashItem[] = [
     title: "Link to page",
     group: "Insert",
     keywords: "wikilink reference doc internal",
-    icon: FileText,
+    icon: DocumentText,
     // Leaves the cursor between the brackets so the next keystroke starts
     // naming the page — the same shape as typing [[ by hand.
     run: (editor, range) =>
@@ -267,7 +249,7 @@ export const SLASH_ITEMS: SlashItem[] = [
     title: "Link",
     group: "Insert",
     keywords: "url href external",
-    icon: Link2,
+    icon: Link,
     run: (editor, range) =>
       editor
         .chain()

@@ -1,16 +1,7 @@
 "use client";
 
 import * as React from "react";
-import {
-  Folder,
-  FolderOpen,
-  File,
-  FileText,
-  FileCode,
-  FileJson,
-  FileImage,
-  FileCog,
-} from "lucide-react";
+import { Document as DocumentIcon, DocumentCode, DocumentImage, DocumentJson, DocumentSettings, DocumentText, Folder, FolderOpen } from "@/components/jiggicons";
 import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/lib/utils";
 
@@ -94,23 +85,23 @@ function useFolder() {
 // ─── Icon resolution ───────────────────────────────────────────────────────────
 
 const EXT_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  tsx: FileCode,
-  ts: FileCode,
-  jsx: FileCode,
-  js: FileCode,
-  json: FileJson,
-  md: FileText,
-  mdx: FileText,
-  png: FileImage,
-  jpg: FileImage,
-  jpeg: FileImage,
-  svg: FileImage,
-  webp: FileImage,
-  config: FileCog,
-  toml: FileCog,
-  yaml: FileCog,
-  yml: FileCog,
-  env: FileCog,
+  tsx: DocumentCode,
+  ts: DocumentCode,
+  jsx: DocumentCode,
+  js: DocumentCode,
+  json: DocumentJson,
+  md: DocumentText,
+  mdx: DocumentText,
+  png: DocumentImage,
+  jpg: DocumentImage,
+  jpeg: DocumentImage,
+  svg: DocumentImage,
+  webp: DocumentImage,
+  config: DocumentSettings,
+  toml: DocumentSettings,
+  yaml: DocumentSettings,
+  yml: DocumentSettings,
+  env: DocumentSettings,
 };
 
 function resolveFileIcon(
@@ -119,7 +110,7 @@ function resolveFileIcon(
 ): React.ComponentType<{ className?: string }> {
   if (custom) return custom;
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  return EXT_ICONS[ext] ?? File;
+  return EXT_ICONS[ext] ?? DocumentIcon;
 }
 
 // ─── Shared highlight/collapse pieces ──────────────────────────────────────────

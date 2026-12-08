@@ -6,11 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import useMeasure from "react-use-measure";
 import { useIdentity } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  Plus,
-} from "lucide-react";
+import { Add, ArrowRight, ArrowUpRight } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/time";
@@ -572,7 +568,7 @@ export default function DashboardHome() {
               {customizing ? "Done" : "Customize"}
             </button>
             <Button size="sm" className="tap-target h-9 gap-1.5" onClick={openCommandPalette}>
-              <Plus className="size-4" />
+              <Add className="size-4" />
               <span className="hidden sm:inline">New task</span>
             </Button>
           </>
@@ -598,7 +594,14 @@ export default function DashboardHome() {
               className="lift relative flex items-center gap-4 rounded-2xl panel p-5"
             >
               <span className="relative inline-flex size-12 flex-shrink-0" aria-hidden>
-                <ActorGlyph seed={waiting[0]._id} name={waiting[0].name} size="lg" isAgent />
+                <ActorGlyph
+                  seed={waiting[0]._id}
+                  admetosAgentId={waiting[0].admetosAgentId}
+                  state="offline"
+                  name={waiting[0].name}
+                  size="lg"
+                  isAgent
+                />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">
@@ -872,7 +875,7 @@ function StatsCards({
                     {nextTask.title}
                   </span>
                 </span>
-                <ArrowRight
+                <ArrowRight animate="none"
                   aria-hidden
                   className="size-3.5 shrink-0 text-muted-foreground"
                 />
@@ -880,7 +883,7 @@ function StatsCards({
             ) : (
               <span className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
                 <span>Nothing is waiting on you</span>
-                <ArrowRight aria-hidden className="size-3.5" />
+                <ArrowRight animate="none" aria-hidden className="size-3.5" />
               </span>
             )
           }
@@ -1048,6 +1051,7 @@ function TodaysTasks({ rows }: { rows: MyWorkRows | undefined }) {
                     one line exactly as before. */}
                 <div className="flex items-start gap-3 px-5 py-2.5 transition-colors hover:bg-muted/20">
                   <Checkbox
+                    sound
                     className="mt-0.5 flex-shrink-0"
                     aria-label={`Mark "${row.title}" complete`}
                     onCheckedChange={() => complete(row)}
@@ -1555,7 +1559,14 @@ function AgentsCard({ agents }: { agents: Overview["agents"] }) {
                   href={`/dashboard/agents/${a.agentId}`}
                   className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-muted"
                 >
-                  <ActorGlyph seed={a.agentId} name={a.name} size="sm" isAgent />
+                  <ActorGlyph
+                    seed={a.agentId}
+                    admetosAgentId={a.admetosAgentId}
+                    state={a.working ? "working" : a.online ? "idle" : "offline"}
+                    name={a.name}
+                    size="sm"
+                    isAgent
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
                       <span className="truncate text-sm font-medium">

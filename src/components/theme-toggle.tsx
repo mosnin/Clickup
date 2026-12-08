@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Desktop, WeatherMoon, WeatherSunny } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { useClientValue, useIsClient } from "@/lib/use-client-value";
 
@@ -74,10 +74,10 @@ export function ThemeToggle({ collapsed }: { collapsed?: boolean }) {
     apply(next);
   }
 
-  const OPTIONS: { key: Choice; label: string; Icon: typeof Sun }[] = [
-    { key: "light", label: "Light", Icon: Sun },
-    { key: "dark", label: "Dark", Icon: Moon },
-    { key: "system", label: "System", Icon: Monitor },
+  const OPTIONS: { key: Choice; label: string; Icon: typeof WeatherSunny }[] = [
+    { key: "light", label: "Light", Icon: WeatherSunny },
+    { key: "dark", label: "Dark", Icon: WeatherMoon },
+    { key: "system", label: "System", Icon: Desktop },
   ];
 
   // Collapsed rail: one button that cycles light → dark → system.
@@ -94,7 +94,7 @@ export function ThemeToggle({ collapsed }: { collapsed?: boolean }) {
         {/* suppressHydrationWarning: pre-mount the icon is a guess; the stored
             choice resolves on mount. */}
         <span suppressHydrationWarning>
-          {mounted ? <Active className="size-4" /> : <Monitor className="size-4" />}
+          {mounted ? <Active className="size-4" /> : <Desktop className="size-4" />}
         </span>
       </button>
     );

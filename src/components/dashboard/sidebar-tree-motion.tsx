@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 
 // The sidebar tree's three motions.

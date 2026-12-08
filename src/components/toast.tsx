@@ -4,13 +4,17 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { CheckCircle2, Info, X, XCircle } from "lucide-react";
-import { AnimatePresence, motion, SPRING } from "@/components/motion";
-import { uiSound } from "@/lib/sound";
+import type { JiggiconHandle } from "jiggicons-react";
+import { playIcon } from "@/lib/icon-play";
+import { CheckmarkCircle, Delete, Dismiss, DismissCircle, Info } from "@/components/jiggicons";
+import { AnimatePresence, EASE, motion } from "@/components/motion";
+import { scaled } from "@/lib/anime";
+import { iconSound } from "@/lib/sound";
 
 // App-wide toast system. One stack, bottom-center, popover-surface pills —
 // the same voice everywhere. Two jobs:
@@ -83,12 +87,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         action: options?.action,
         onExpire: options?.onExpire,
       };
-      // The toast is the app's one feedback channel, so it carries the voice:
-      // a refusal gets the descending error buzz, everything else the
-      // near-subliminal whisper (gain 0.025 — felt more than heard). Actions
-      // that deserve their own fuller sound play it at the call site and this
-      // whisper disappears under it.
-      uiSound(item.kind === "error" ? "error" : "whisper");
+      // An undo toast is how a delete is confirmed here (there is no dialog):
+      // the click that raised it IS the confirmation, so the delete sounds
+      // now, from the person's own hand, rather than six seconds later when
+      // the commit lands out of sight. Every other toast is silent; its
+      // glyph plays once instead.
+      if (item.action && item.onExpire) iconSound(Delete);
       setToasts((cur) => {
         // Stack caps at 3: anything evicted must still run its deferred
         // commit — silently dropping an undo-delete toast would leave the
@@ -127,29 +131,38 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <motion.div
               key={t.id}
               layout
-              initial={{ opacity: 0, y: 16, scale: 0.96 }}
+              // Transitions.dev toast timing on Operate's EASE: it rises,
+              // sharpens and settles over 350ms, and leaves over 250ms,
+              // both scaled by the person's motion setting.
+              initial={{ opacity: 0, y: 16, scale: 0.97, filter: "blur(2px)" }}
               // The Amicro error shake: a refusal arrives and SHAKES ITS
               // HEAD, which reads across the room where a red icon needs a
               // second look. Successes keep the plain rise.
               animate={
                 t.kind === "error"
-                  ? { opacity: 1, y: 0, scale: 1, x: [0, -10, 10, -8, 8, -4, 4, 0] }
-                  : { opacity: 1, y: 0, scale: 1 }
+                  ? { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", x: [0, -10, 10, -8, 8, -4, 4, 0] }
+                  : { opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }
               }
-              exit={{ opacity: 0, y: 8, scale: 0.97 }}
+              exit={{
+                opacity: 0,
+                y: 8,
+                scale: 0.97,
+                filter: "blur(2px)",
+                transition: { duration: scaled(250) / 1000, ease: EASE },
+              }}
               transition={
                 t.kind === "error"
-                  ? { ...SPRING, x: { duration: 0.5 } }
-                  : SPRING
+                  ? { duration: scaled(350) / 1000, ease: EASE, x: { duration: scaled(500) / 1000 } }
+                  : { duration: scaled(350) / 1000, ease: EASE }
               }
               className="pointer-events-auto flex max-w-md items-center gap-2.5 rounded-lg border border-border bg-popover py-2 pl-4 pr-2 text-sm text-popover-foreground shadow-lg"
             >
               {t.kind === "success" ? (
-                <CheckCircle2 className="size-4 flex-shrink-0 text-positive" />
+                <SavedGlyph />
               ) : t.kind === "error" ? (
-                <XCircle className="size-4 flex-shrink-0 text-destructive" />
+                <DismissCircle animate="none" className="size-4 flex-shrink-0 text-destructive" />
               ) : (
-                <Info className="size-4 flex-shrink-0 text-muted-foreground" />
+                <Info animate="none" className="size-4 flex-shrink-0 text-muted-foreground" />
               )}
               <span className="min-w-0 flex-1 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">
                 {t.message}
@@ -175,7 +188,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   onClick={() => finish(t.id, true)}
                   className="inline-flex size-7 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-70 hover:bg-accent hover:opacity-100"
                 >
-                  <X className="size-3.5" />
+                  <Dismiss className="size-3.5" />
                 </button>
               )}
             </motion.div>
@@ -183,5 +196,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         </AnimatePresence>
       </div>
     </ToastContext.Provider>
+  );
+}
+
+// A success toast's check plays once as it lands ("Saved", an agent's first
+// connection): the receipt moving is what makes it read as news.
+function SavedGlyph() {
+  const glyph = useRef<JiggiconHandle>(null);
+  useEffect(() => playIcon(glyph.current), []);
+  return (
+    <CheckmarkCircle
+      ref={glyph}
+      animate="none"
+      className="size-4 flex-shrink-0 text-positive"
+    />
   );
 }

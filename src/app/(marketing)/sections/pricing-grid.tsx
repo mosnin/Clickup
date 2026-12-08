@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { Checkmark } from "@/components/jiggicons";
 import { PRICING } from "@/lib/marketing-content";
 import { Container } from "@/components/marketing/ui";
 import { GsapReveal } from "@/components/marketing/gsap";
@@ -139,7 +139,7 @@ export function PricingGrid() {
                     key={feature}
                     className="flex items-start gap-3 text-sm text-foreground/85"
                   >
-                    <Check
+                    <Checkmark animate="none"
                       className="mt-0.5 size-4 shrink-0 text-muted-foreground"
                       aria-hidden
                     />

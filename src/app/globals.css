@@ -876,11 +876,14 @@
   initial-value: 0turn;
 }
 
-/* Line-icon weight, app-wide. lucide sets stroke-width as a presentation
-   attribute, which any CSS declaration outranks — so one rule re-weights every
-   icon in the product without touching a call site. */
-svg.lucide {
-  stroke-width: var(--ui-icon-stroke);
+/* Line-icon weight, app-wide. Jiggicons set stroke-width as a presentation
+   attribute on the drawing's group, which any CSS declaration outranks, so one
+   rule re-weights every icon in the product without touching a call site.
+   The setting speaks in the old 24px-grid weights (default 2); Jiggicons are
+   drawn at 1.5, so the scale keeps the default exactly as drawn. Only the
+   standard weight is matched, so a deliberately finer detail keeps its own. */
+svg[data-jiggicon] [stroke-width="1.5"] {
+  stroke-width: calc(var(--ui-icon-stroke) * 0.75);
 }
 
 /* The body face, wherever it is asked for. The heading face is applied by the
@@ -4697,4 +4700,40 @@ html {
   .inst-segbar i.on {
     animation: none;
   }
+}
+
+/* Reveal 03 (agent text arriving): the wave is the room's accent, so a
+   space that retunes its accent retunes the wave too. */
+:root {
+  --reveal-03-wave: var(--color-brand-500);
+}
+
+/* Reveal 06 (the one gradient sweep a page may spend). In the app it is the
+   four signal colours, spent together as the brand spends them; on the
+   marketing site it is the azure ramp the site is drawn in. Scoped under
+   :root so it outranks the kit's own [data-reveal-06] defaults, which load
+   after this file; at equal weight the kit's #111 resting ink won and the
+   headline settled invisible in dark mode. */
+:root [data-reveal-06] {
+  --reveal-resting-color: var(--color-foreground);
+  --reveal-color-1: var(--color-signal-lime);
+  --reveal-color-2: var(--color-signal-yellow);
+  --reveal-color-3: var(--color-signal-pink);
+  --reveal-color-4: var(--color-signal-teal);
+  --reveal-color-5: var(--color-signal-lime);
+}
+.marketing-shell [data-reveal-06] {
+  --reveal-resting-color: var(--color-azure-300);
+  --reveal-color-1: var(--color-azure-200);
+  --reveal-color-2: var(--color-azure-300);
+  --reveal-color-3: var(--color-azure-400);
+  --reveal-color-4: var(--color-azure-500);
+  --reveal-color-5: var(--color-azure-200);
+}
+
+/* The post-sign-in preloader paints the app's own canvas and ink. */
+:root {
+  --pl-bg: var(--color-background);
+  --pl-fg: var(--color-foreground);
+  --pl-muted: var(--color-muted-foreground);
 }

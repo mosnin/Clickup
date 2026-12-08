@@ -4,29 +4,13 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { useIdentity } from "@/lib/identity";
-import {
-  Bot,
-  LayoutTemplate,
-  CornerDownLeft,
-  FileText,
-  Hash,
-  Home,
-  Inbox,
-  LayoutGrid,
-  List,
-  MessagesSquare,
-  Plus,
-  Search,
-  Sparkles,
-  SquareCheck,
-  Users,
-} from "lucide-react";
+import { Add, ArrowEnter, Bot, ChatMultiple, CheckboxChecked, Desktop, DocumentText, Grid, Home, LayoutMasonry, List, MailInbox, NumberSymbol, People, Search, Speaker, WeatherMoon, WeatherSunny } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
 import { parseQuickAdd } from "@/lib/quick-add";
 import { setTheme } from "@/components/theme-toggle";
-import { soundsEnabled, setSoundsEnabled, uiSound } from "@/lib/sound";
+import { useAppearance } from "@/components/appearance/appearance-provider";
 import { useToast } from "@/components/toast";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 import { SPRING_LAYOUT } from "@/lib/motion-tokens";
@@ -55,6 +39,8 @@ type Item = {
 export function CommandPalette() {
   const router = useRouter();
   const { toast } = useToast();
+  const { appearance, commit: commitAppearance } = useAppearance();
+  const soundsOn = appearance.sounds === "on";
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
@@ -99,16 +85,12 @@ export function CommandPalette() {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setOpen((v) => {
-          if (!v) uiSound("whisper");
-          return !v;
-        });
+        setOpen((v) => !v);
         setQuery("");
         setCreateTitle(null);
       }
     }
     function onOpenEvent() {
-      uiSound("whisper");
       setOpen(true);
       setQuery("");
       setCreateTitle(null);
@@ -315,11 +297,11 @@ export function CommandPalette() {
 
     const statics: Item[] = [
       { key: "home", group: "Go to", label: "Home", icon: Home, run: nav("/dashboard") },
-      { key: "my-work", group: "Go to", label: "My work", icon: SquareCheck, run: nav("/dashboard/my-work") },
-      { key: "inbox", group: "Go to", label: "Inbox", icon: Inbox, run: nav("/dashboard/inbox") },
+      { key: "my-work", group: "Go to", label: "My work", icon: CheckboxChecked, run: nav("/dashboard/my-work") },
+      { key: "inbox", group: "Go to", label: "Inbox", icon: MailInbox, run: nav("/dashboard/inbox") },
       { key: "personal", group: "Go to", label: "Personal space", icon: Home, run: nav("/dashboard/personal") },
       { key: "agents", group: "Go to", label: "Agents", icon: Bot, run: nav("/dashboard/agents") },
-      { key: "templates", group: "Go to", label: "Templates", icon: LayoutTemplate, run: nav("/dashboard/templates") },
+      { key: "templates", group: "Go to", label: "Templates", icon: LayoutMasonry, run: nav("/dashboard/templates") },
     ];
     out.push(...statics.filter((s) => match(s.label)));
 
@@ -329,7 +311,7 @@ export function CommandPalette() {
         key: `ws-${w._id}`,
         group: "Workspaces",
         label: w.name,
-        icon: Users,
+        icon: People,
         run: nav(`/dashboard/w/${w._id}`),
       });
     }
@@ -358,7 +340,7 @@ export function CommandPalette() {
           group: "Pages",
           label: d.title,
           hint: s.name,
-          icon: FileText,
+          icon: DocumentText,
           run: nav(`/dashboard/pages/${d._id}`),
         });
       }
@@ -369,7 +351,7 @@ export function CommandPalette() {
           group: "Whiteboards",
           label: wb.title,
           hint: s.name,
-          icon: LayoutGrid,
+          icon: Grid,
           run: nav(`/dashboard/wb/${wb._id}`),
         });
       }
@@ -397,7 +379,7 @@ export function CommandPalette() {
         group: "Tasks",
         label: t.title,
         hint: t.listName,
-        icon: SquareCheck,
+        icon: CheckboxChecked,
         run: nav(`/dashboard/l/${t.listId}/t/${t.taskId}`),
       });
     }
@@ -411,10 +393,10 @@ export function CommandPalette() {
     // and a room as checkboxes says both are tasks. Rooms are their own group
     // because they are the one hit you navigate *to* rather than read.
     const CHAT_HIT = {
-      message: { group: "Messages", icon: MessagesSquare },
-      room: { group: "Rooms", icon: Hash },
-      task: { group: "Chat", icon: SquareCheck },
-      page: { group: "Chat", icon: FileText },
+      message: { group: "Messages", icon: ChatMultiple },
+      room: { group: "Rooms", icon: NumberSymbol },
+      task: { group: "Chat", icon: CheckboxChecked },
+      page: { group: "Chat", icon: DocumentText },
     } as const;
     for (const hit of chat.hits) {
       if (hit.kind === "task" && seenTasks.has(hit.id)) continue;
@@ -448,7 +430,7 @@ export function CommandPalette() {
         key: "new-page",
         group: "Actions",
         label: "New page…",
-        icon: FileText,
+        icon: DocumentText,
         run: () => {
           setSpacePick("page");
           setQuery("");
@@ -458,7 +440,7 @@ export function CommandPalette() {
         key: "new-wb",
         group: "Actions",
         label: "New whiteboard…",
-        icon: LayoutGrid,
+        icon: Grid,
         run: () => {
           setSpacePick("board");
           setQuery("");
@@ -483,7 +465,7 @@ export function CommandPalette() {
           (tree?.workspaces.length ?? 0) > 1
             ? `New sprint in ${w.name}…`
             : "New sprint…",
-        icon: Plus,
+        icon: Add,
         run: () => {
           router.push(`/dashboard/w/${w._id}?tab=sprints&new=1`);
           close();
@@ -492,15 +474,15 @@ export function CommandPalette() {
       {
         key: "toggle-sounds",
         group: "Actions",
-        // Same register as the theme switch: the palette is where per-machine
-        // preferences live. The label states the action, not the state — and
-        // turning sounds on answers in its own medium.
-        label: soundsEnabled()
+        // The same setting as the appearance studio's Sounds switch (a
+        // personal key, so it follows the person to every device). The label
+        // states the action, not the state.
+        label: soundsOn
           ? "Sounds: turn interface sounds off"
           : "Sounds: turn interface sounds on",
-        icon: Sparkles,
+        icon: Speaker,
         run: () => {
-          setSoundsEnabled(!soundsEnabled());
+          commitAppearance({ sounds: soundsOn ? "off" : "on" }, "personal");
           close();
         },
       },
@@ -508,7 +490,7 @@ export function CommandPalette() {
         key: "theme-light",
         group: "Actions",
         label: "Theme: light",
-        icon: Sparkles,
+        icon: WeatherSunny,
         run: () => {
           setTheme("light");
           close();
@@ -518,7 +500,7 @@ export function CommandPalette() {
         key: "theme-dark",
         group: "Actions",
         label: "Theme: dark",
-        icon: Sparkles,
+        icon: WeatherMoon,
         run: () => {
           setTheme("dark");
           close();
@@ -528,7 +510,7 @@ export function CommandPalette() {
         key: "theme-system",
         group: "Actions",
         label: "Theme: follow system",
-        icon: Sparkles,
+        icon: Desktop,
         run: () => {
           setTheme("system");
           close();
@@ -550,7 +532,7 @@ export function CommandPalette() {
       group: "Actions",
       label: q ? `New task “${query.trim()}”` : "New task…",
       hint: q ? "⌘↵" : undefined,
-      icon: Plus,
+      icon: Add,
       run: () => {
         setCreateTitle(query.trim() || "");
         setQuery("");
@@ -584,6 +566,8 @@ export function CommandPalette() {
     createPage,
     createWhiteboard,
     toast,
+    soundsOn,
+    commitAppearance,
   ]);
 
   function onInputKeyDown(e: React.KeyboardEvent) {
@@ -688,9 +672,9 @@ export function CommandPalette() {
           >
             <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
               {awaitingTitle || createTitle ? (
-                <Plus className="size-4 flex-shrink-0 text-muted-foreground" />
+                <Add animate="none" className="size-4 flex-shrink-0 text-muted-foreground" />
               ) : (
-                <Search className="size-4 flex-shrink-0 text-muted-foreground" />
+                <Search animate="none" className="size-4 flex-shrink-0 text-muted-foreground" />
               )}
               <input
                 ref={inputRef}
@@ -719,7 +703,7 @@ export function CommandPalette() {
               {awaitingTitle ? (
                 <p className="px-3 py-6 text-center text-sm text-muted-foreground">
                   Type the task title and press{" "}
-                  <CornerDownLeft className="inline size-3" />, you&apos;ll
+                  <ArrowEnter animate="none" className="inline size-3" />, you&apos;ll
                   pick the list next.
                 </p>
               ) : items.length === 0 ? (
@@ -774,7 +758,7 @@ export function CommandPalette() {
                           </span>
                         )}
                         {i === highlight && (
-                          <CornerDownLeft className="size-3 flex-shrink-0 text-muted-foreground" />
+                          <ArrowEnter className="size-3 flex-shrink-0 text-muted-foreground" />
                         )}
                       </button>
                     </div>

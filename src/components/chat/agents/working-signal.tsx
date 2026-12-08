@@ -143,6 +143,8 @@ export function AgentWorkingLine({
                 label={agent.agentName ?? "Agent"}
                 pubkey={agent.agentPubkey}
                 isAgent
+                agentId={agent.agentId}
+                orbState="working"
                 size={16}
                 className={index === 0 ? "" : "-ml-1.5"}
               />

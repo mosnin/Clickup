@@ -1,7 +1,7 @@
 "use client";
 
 import { createRoot, type Root } from "react-dom/client";
-import type { LucideIcon } from "lucide-react";
+import type { JiggiconComponent } from "jiggicons-react";
 import { cn } from "@/lib/utils";
 
 // The popup shared by the `/`, `@` and `[[` menus.
@@ -15,7 +15,7 @@ export type MenuRow<T> = {
   label: string;
   hint?: string;
   meta?: string;
-  icon?: LucideIcon;
+  icon?: JiggiconComponent;
   value: T;
 };
 

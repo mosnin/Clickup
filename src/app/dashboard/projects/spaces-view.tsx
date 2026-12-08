@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "convex/react";
-import { FileText, Folder, LayoutGrid, List, Lock, Shapes } from "lucide-react";
+import { DocumentText, Folder, Grid, List, Lock, Shapes } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { Orb } from "@/components/dashboard/orb";
@@ -150,9 +150,9 @@ function SpaceCard({ space }: { space: SpaceRow }) {
           <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
             <Stat icon={List} value={space.listCount} label="list" />
             <Stat icon={Folder} value={space.projectCount} label="project" />
-            <Stat icon={FileText} value={space.docCount} label="doc" />
+            <Stat icon={DocumentText} value={space.docCount} label="doc" />
             <Stat
-              icon={LayoutGrid}
+              icon={Grid}
               value={space.whiteboardCount}
               label="board"
             />
@@ -187,7 +187,7 @@ function Stat({
 }) {
   return (
     <span className="inline-flex items-center gap-1">
-      <Icon className="size-3.5" aria-hidden />
+      <Icon animate="none" className="size-3.5" aria-hidden />
       {value} {label}
       {value === 1 ? "" : "s"}
     </span>

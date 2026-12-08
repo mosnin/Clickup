@@ -17,7 +17,7 @@
 // sentence is the whole design.
 
 import { cn } from "@/lib/utils";
-import { PhoneOff, X } from "lucide-react";
+import { CallEnd, Dismiss } from "@/components/jiggicons";
 import { HUDDLE_VISIBLE_PHASES } from "@/lib/buzz/huddle";
 import { MicControls, SpeakerControls } from "./controls";
 import { AddAgentControl } from "./add-agent";
@@ -114,7 +114,7 @@ export function HuddleBar({ className }: { className?: string }) {
               onClick={dismissError}
               className="tap-target chat-icon-button"
             >
-              <X aria-hidden className="size-3" />
+              <Dismiss aria-hidden className="size-3" />
             </button>
           </p>
         ) : null}
@@ -135,7 +135,7 @@ export function HuddleBar({ className }: { className?: string }) {
           data-testid="huddle-leave"
           className="tap-target flex items-center gap-1.5 rounded-full bg-red-600 px-3 py-1.5 text-mini font-medium text-white hover:bg-red-700"
         >
-          <PhoneOff aria-hidden className="size-4" />
+          <CallEnd aria-hidden className="size-4" />
           Leave
         </button>
       </div>

@@ -158,6 +158,22 @@ function Gallery() {
       </Case>
 
       <Case
+        title="An agent changed it"
+        note="Admetos ADR 0056. A person can put back the agent's last change while the task still shows what the agent left; the line disappears once anyone edits it since."
+        handback={null}
+      >
+        <TaskBanners
+          task={task({
+            priority: "urgent",
+            claimedByActorId: "agent_scout",
+            claimedAt: NOW - 1000 * 60 * 20,
+            agentChange: { agentId: "agent_scout", at: NOW - 1000 * 60 * 12, before: { priority: "normal" }, after: { priority: "urgent" } },
+          })}
+          listId={"list_1" as Id<"lists">}
+        />
+      </Case>
+
+      <Case
         title="A held call, decided by Govern"
         note="Admetos ADR 0026. Once the call is approved, denied or lapses, the gate's line says how it ended and nothing is left to approve or remove."
         handback={null}

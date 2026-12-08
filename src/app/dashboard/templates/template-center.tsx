@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
-import { ChevronLeft, ChevronRight, LayoutTemplate, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, LayoutMasonry, Search } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -234,7 +234,7 @@ export function TemplateCenter() {
       <PageHeader
         eyebrow="Start from something"
         description="Ready-made lists, sprints and checklists. Pick one and it arrives with its statuses, fields and first tasks already in place."
-        icon={LayoutTemplate}
+        icon={LayoutMasonry}
         title="Templates"
         context={
           catalog === undefined

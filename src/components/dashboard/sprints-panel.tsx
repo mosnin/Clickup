@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
-import { ChevronRight, Plus, Trash2 } from "lucide-react";
+import { Add, ChevronRight, Delete } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -80,7 +80,7 @@ export function SprintsPanel({ workspaceId }: { workspaceId: Id<"workspaces"> })
               setCreating(false);
             }}
           >
-            <Plus className="size-4" /> New sprint from template
+            <Add className="size-4" /> New sprint from template
           </Button>
           <Button
             size="sm"
@@ -134,7 +134,7 @@ export function SprintsPanel({ workspaceId }: { workspaceId: Id<"workspaces"> })
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
             <Button size="sm" onClick={() => setTemplating(true)}>
-              <Plus className="size-4" /> Browse templates
+              <Add className="size-4" /> Browse templates
             </Button>
             <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
               Blank sprint
@@ -503,7 +503,7 @@ function SprintCard({
           }}
           className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
         >
-          <Trash2 className="size-3.5" />
+          <Delete className="size-3.5" />
         </button>
       </div>
 

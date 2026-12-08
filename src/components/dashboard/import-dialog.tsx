@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowLeft, Upload, X } from "lucide-react";
+import { ArrowLeft, Dismiss, Upload } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -347,7 +347,7 @@ export function ImportDialog({
                 onClick={handleClose}
                 className="tap-target inline-flex size-8 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                <X className="size-4" />
+                <Dismiss className="size-4" />
               </button>
             </div>
 

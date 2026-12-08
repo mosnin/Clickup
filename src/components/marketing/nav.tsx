@@ -9,7 +9,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
-import { ArrowRight, Bot, ChevronDown, LayoutGrid, Menu, X } from "lucide-react";
+import { ArrowRight, Bot, ChevronDown, Dismiss, Grid, Navigation } from "@/components/jiggicons";
 import gsap from "gsap";
 import { cn } from "@/lib/utils";
 import { Container, CtaButton } from "@/components/marketing/ui";
@@ -59,8 +59,8 @@ const NAV_LINKS: { href: string; label: string }[] = [
   { href: "/resources", label: "Resources" },
 ];
 
-const PRODUCT_ICONS: Record<string, typeof LayoutGrid> = {
-  "operate Platform": LayoutGrid,
+const PRODUCT_ICONS: Record<string, typeof Grid> = {
+  "operate Platform": Grid,
   "operate for Agents": Bot,
 };
 
@@ -276,7 +276,7 @@ export function MarketingNav() {
               onClick={() => setOpen(true)}
               className="tap-target -mr-1 flex items-center justify-center text-white md:hidden"
             >
-              <Menu className="size-6" aria-hidden />
+              <Navigation className="size-6" aria-hidden />
             </button>
           </div>
         </Container>
@@ -320,7 +320,7 @@ function ProductsDropdown({
       className="absolute left-0 top-full mt-2 w-104 rounded-2xl mk-panel-2 p-2 shadow-2xl backdrop-blur-xl"
     >
       {PRODUCTS_MENU.items.map((item) => {
-        const Icon = PRODUCT_ICONS[item.title] ?? LayoutGrid;
+        const Icon = PRODUCT_ICONS[item.title] ?? Grid;
         return (
           <Link
             key={item.href}
@@ -446,7 +446,7 @@ function MobileOverlay({
             onClick={onClose}
             className="tap-target -mr-1 flex items-center justify-center text-white"
           >
-            <X className="size-6" aria-hidden />
+            <Dismiss className="size-6" aria-hidden />
           </button>
         </div>
       </Container>

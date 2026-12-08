@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { RotateCcw } from "lucide-react";
+import { ArrowCounterclockwise } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Card } from "@/components/ui/card";
@@ -106,7 +106,7 @@ export function PageHistory({ pageId }: { pageId: Id<"pages"> }) {
                     }}
                     className="tap-target inline-flex size-6 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
-                    <RotateCcw className="size-3" />
+                    <ArrowCounterclockwise className="size-3" />
                   </button>
                 </div>
 

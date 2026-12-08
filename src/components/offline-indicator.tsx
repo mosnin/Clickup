@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { WifiOff } from "lucide-react";
+import { WifiOff } from "@/components/jiggicons";
 
 // Tiny offline pill. Subscribes to the browser's online/offline events
 // so it auto-recovers when the connection comes back. Convex's React
@@ -19,7 +19,7 @@ export function OfflineIndicator() {
       aria-live="polite"
       className="fixed bottom-4 left-1/2 z-50 inline-flex -translate-x-1/2 items-center gap-2 rounded-full bg-foreground px-3 py-1.5 text-xs text-background shadow-lg"
     >
-      <WifiOff className="size-3.5" aria-hidden />
+      <WifiOff animate="none" className="size-3.5" aria-hidden />
       You&apos;re offline, changes will sync when you reconnect.
     </div>
   );

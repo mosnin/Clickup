@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Pause, Play, Trash2 } from "lucide-react";
+import { Delete, Pause, Play } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -159,7 +159,7 @@ function EntryRow({ entry }: { entry: Doc<"timeEntries"> }) {
         }}
         className="tap-target text-xs text-muted-foreground hover:text-foreground"
       >
-        <Trash2 className="size-3.5" />
+        <Delete className="size-3.5" />
       </button>
     </li>
   );

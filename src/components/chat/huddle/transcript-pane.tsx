@@ -19,7 +19,7 @@
 // real today.
 
 import { useEffect, useRef } from "react";
-import { Captions } from "lucide-react";
+import { ClosedCaption } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { useHuddle } from "./huddle-provider";
 
@@ -53,7 +53,7 @@ export function TranscriptToggle() {
         session.transcriptionEnabled && canCaption ? "text-foreground" : "",
       )}
     >
-      <Captions aria-hidden className="size-4" />
+      <ClosedCaption aria-hidden className="size-4" />
       <span className="sr-only">Live captions</span>
     </button>
   );

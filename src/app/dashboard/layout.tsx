@@ -19,6 +19,8 @@ import { MintablePanelsProvider } from "@/components/appearance/mintable-panels"
 import { StyleStudio } from "@/components/appearance/style-studio";
 import { QueryErrorBoundary } from "@/components/dashboard/query-error-boundary";
 import { SHELL_PROVIDER } from "@/lib/shell";
+import { PRELOADER_FLAG } from "@/components/preloader/flag";
+import { SignInPreloader } from "@/components/preloader/sign-in-preloader";
 
 export default async function DashboardLayout({
   children,
@@ -35,6 +37,8 @@ export default async function DashboardLayout({
   const cookieStore = await cookies();
   const sidebarCookie = cookieStore.get("sidebar_state")?.value;
   const defaultOpen = sidebarCookie !== "false";
+  // The one-shot flag the sign-in callback sets: play the preloader once.
+  const playPreloader = cookieStore.get(PRELOADER_FLAG)?.value === "1";
 
   // One SidebarProvider for the whole dashboard (DashboardSidebar renders
   // only the <Sidebar>, no provider of its own). The provider wrapper is the
@@ -51,6 +55,7 @@ export default async function DashboardLayout({
           writer needs to be able to say a save failed, and it cannot reach a
           provider mounted below it. */}
       <ToastProvider>
+      <SignInPreloader play={playPreloader} />
       <AppearanceProvider>
       <CustomizeProvider>
       {/* Above the page rather than inside it: the studio is a sibling of

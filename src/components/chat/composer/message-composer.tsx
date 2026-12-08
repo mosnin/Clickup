@@ -32,8 +32,11 @@ import {
 } from "react";
 import { useMutation } from "convex/react";
 import { makeFunctionReference, type FunctionReference } from "convex/server";
-import { Paperclip, Quote as QuoteGlyph, Send, Smile, AtSign } from "lucide-react";
+import { Attach, Emoji, Mention, Send, TextQuote } from "@/components/jiggicons";
+import { playIcon } from "@/lib/icon-play";
 import { cn } from "@/lib/utils";
+import { iconSound } from "@/lib/sound";
+import type { JiggiconHandle } from "jiggicons-react";
 import {
   AttachmentTray,
   useDropZone,
@@ -186,6 +189,8 @@ export function MessageComposer({
   const { toast } = useToast();
   const editorRef = useRef<ComposerEditorHandle | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  // The send glyph plays when a message goes, from the button or from Enter.
+  const sendGlyph = useRef<JiggiconHandle>(null);
   const [ready, setReady] = useState(0);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<{ reason: string; body: string } | null>(null);
@@ -380,6 +385,8 @@ export function MessageComposer({
       pending.current = null;
       clearDraftNow(draftKey);
       setSending(true);
+      playIcon(sendGlyph.current);
+      iconSound(Send);
 
       const outgoing = postArgs(target, body);
       void (withMedia && media ? media.send(outgoing) : post(outgoing))
@@ -547,7 +554,7 @@ export function MessageComposer({
                 onClick={() => fileRef.current?.click()}
                 className="chat-icon-button tap-target"
               >
-                <Paperclip aria-hidden className="size-4" />
+                <Attach aria-hidden className="size-4" />
               </button>
             </>
           ) : null}
@@ -558,7 +565,7 @@ export function MessageComposer({
             onClick={() => editorRef.current?.insertText("@")}
             className="chat-icon-button tap-target"
           >
-            <AtSign aria-hidden className="size-4" />
+            <Mention aria-hidden className="size-4" />
           </button>
 
           <div className="relative">
@@ -569,7 +576,7 @@ export function MessageComposer({
               onClick={() => setEmojiOpen((open) => !open)}
               className="chat-icon-button tap-target"
             >
-              <Smile aria-hidden className="size-4" />
+              <Emoji aria-hidden className="size-4" />
             </button>
             {emojiOpen ? (
               <>
@@ -600,7 +607,7 @@ export function MessageComposer({
             onClick={() => editorRef.current?.toggleBlockquote()}
             className="chat-icon-button tap-target"
           >
-            <QuoteGlyph aria-hidden className="size-4" />
+            <TextQuote aria-hidden className="size-4" />
           </button>
 
           <button
@@ -614,7 +621,7 @@ export function MessageComposer({
               sendBlocked ? "opacity-40" : "opacity-100",
             )}
           >
-            <Send aria-hidden className="size-4" />
+            <Send ref={sendGlyph} aria-hidden className="size-4" />
           </button>
         </div>
       </div>

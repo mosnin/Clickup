@@ -2,14 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import {
-  CheckCircle2,
-  GitBranch,
-  Plus,
-  RefreshCw,
-  ShieldAlert,
-  X,
-} from "lucide-react";
+import { Add, ArrowSync, Branch, CheckmarkCircle, Dismiss, ShieldError } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -166,7 +159,7 @@ export function TaskDecisions({
             <Badge variant="destructive">{blocking} need review</Badge>
           )}
           <Button size="sm" variant="outline" onClick={openNew}>
-            <Plus className="size-3.5" />
+            <Add className="size-3.5" />
             Record decision
           </Button>
         </div>
@@ -191,7 +184,7 @@ export function TaskDecisions({
               aria-label="Close decision editor"
               onClick={closeEditor}
             >
-              <X className="size-4" />
+              <Dismiss className="size-4" />
             </Button>
           </div>
           {editing === "new" && (
@@ -270,7 +263,7 @@ export function TaskDecisions({
         <div className="h-20 animate-pulse rounded-xl bg-muted/50" />
       ) : rows.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center">
-          <GitBranch className="mx-auto size-5 text-muted-foreground" />
+          <Branch animate="none" className="mx-auto size-5 text-muted-foreground" />
           <p className="mt-2 text-sm font-medium">No operating decisions yet</p>
           <p className="mt-1 text-xs text-muted-foreground">
             Record the choices agents must not silently reinterpret.
@@ -305,7 +298,7 @@ export function TaskDecisions({
                       variant="ghost"
                       onClick={() => openSupersede(row)}
                     >
-                      <RefreshCw className="size-3.5" />
+                      <ArrowSync className="size-3.5" />
                       Supersede
                     </Button>
                   )}
@@ -355,7 +348,7 @@ export function TaskDecisions({
                         disabled={pending}
                         onClick={() => void assessImpact(row, "no_change")}
                       >
-                        <CheckCircle2 className="size-3.5" />
+                        <CheckmarkCircle className="size-3.5" />
                         No task change
                       </Button>
                       <Button
@@ -368,7 +361,7 @@ export function TaskDecisions({
                             : setAssessmentId(row.impactId)
                         }
                       >
-                        <ShieldAlert className="size-3.5" />
+                        <ShieldError className="size-3.5" />
                         {assessmentId === row.impactId
                           ? "Require this rework"
                           : "Needs rework"}
@@ -381,7 +374,7 @@ export function TaskDecisions({
                       disabled={pending}
                       onClick={() => void assessImpact(row, "resolved")}
                     >
-                      <CheckCircle2 className="size-3.5" />
+                      <CheckmarkCircle className="size-3.5" />
                       Mark rework resolved
                     </Button>
                   )}

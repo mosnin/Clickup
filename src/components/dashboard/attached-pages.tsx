@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Plus } from "lucide-react";
+import { Add } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import { Card } from "@/components/ui/card";
 import { InlineCreate } from "@/components/dashboard/inline-create";
@@ -54,7 +54,7 @@ export function AttachedPages({
         onClick={() => setCreating(true)}
         className="tap-target inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
       >
-        <Plus className="size-3.5" />
+        <Add className="size-3.5" />
         Add a page
       </button>
     );
@@ -73,7 +73,7 @@ export function AttachedPages({
             onClick={() => setCreating(true)}
             className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
           >
-            <Plus className="size-3.5" />
+            <Add className="size-3.5" />
           </button>
         )}
       </div>

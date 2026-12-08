@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import type { JiggiconHandle } from "jiggicons-react";
+import { playIcon } from "@/lib/icon-play";
+import { CompletionTick } from "@/components/dashboard/completion-tick";
 import { useMutation, useQuery } from "convex/react";
-import { ChevronRight, Plus, X } from "lucide-react";
+import { Add, ChevronRight, Dismiss } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -40,7 +43,6 @@ import { toDateInputValue } from "@/lib/dates";
 import { parseQuickAdd } from "@/lib/quick-add";
 import { QuickAddChips } from "@/components/dashboard/quick-add-chips";
 import { useToast } from "@/components/toast";
-import { uiSound } from "@/lib/sound";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 import {
   BUILTIN_FIELDS,
@@ -768,6 +770,7 @@ function TaskRow({
   }, [computed]);
 
   const status = statuses.find((s) => s._id === task.statusId);
+  const tick = useRef<JiggiconHandle>(null);
   const isDone =
     status?.category === "complete" || status?.category === "closed";
   const wrap = settings.wrapText;
@@ -906,8 +909,9 @@ function TaskRow({
           aria-label={isDone ? "Mark task open" : "Mark task complete"}
           onClick={async () => {
             try {
+              const completing = !isDone;
               await toggleComplete({ taskId: task._id });
-              uiSound(isDone ? "tap" : "check_on");
+              if (completing) playIcon(tick.current);
             } catch (err) {
               const raw = err instanceof Error ? err.message : String(err);
               const msg = raw
@@ -925,23 +929,7 @@ function TaskRow({
             backgroundColor: isDone ? status?.color : "transparent",
           }}
         >
-          <motion.svg
-            viewBox="0 0 16 16"
-            className="size-3 text-white"
-            aria-hidden
-            initial={false}
-            animate={{ scale: isDone ? 1 : 0, opacity: isDone ? 1 : 0 }}
-            transition={{ type: "spring", stiffness: 500, damping: 22 }}
-          >
-            <path
-              d="M3 8.5l3 3 7-7"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </motion.svg>
+          <CompletionTick ref={tick} done={isDone} />
         </motion.button>
       </TableCell>
       {/* The row language's catalogue number: zero-padded, tabular, in the
@@ -1034,7 +1022,7 @@ function TaskRow({
           }}
           className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <X className="size-3.5" />
+          <Dismiss className="size-3.5" />
         </button>
       </TableCell>
       </motion.tr>
@@ -1126,6 +1114,7 @@ function ChildTaskRow({
   const { toast } = useToast();
 
   const status = statuses.find((s) => s._id === task.statusId);
+  const tick = useRef<JiggiconHandle>(null);
   const isDone =
     status?.category === "complete" || status?.category === "closed";
 
@@ -1150,8 +1139,9 @@ function ChildTaskRow({
           aria-label={isDone ? "Mark subtask open" : "Mark subtask complete"}
           onClick={async () => {
             try {
+              const completing = !isDone;
               await toggleComplete({ taskId: task._id });
-              uiSound(isDone ? "tap" : "check_on");
+              if (completing) playIcon(tick.current);
             } catch (err) {
               const raw = err instanceof Error ? err.message : String(err);
               const msg = raw
@@ -1171,23 +1161,7 @@ function ChildTaskRow({
             backgroundColor: isDone ? status?.color : "transparent",
           }}
         >
-          <motion.svg
-            viewBox="0 0 16 16"
-            className="size-2.5 text-white"
-            aria-hidden
-            initial={false}
-            animate={{ scale: isDone ? 1 : 0, opacity: isDone ? 1 : 0 }}
-            transition={{ type: "spring", stiffness: 500, damping: 22 }}
-          >
-            <path
-              d="M3 8.5l3 3 7-7"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </motion.svg>
+          <CompletionTick ref={tick} done={isDone} className="size-2.5" />
         </motion.button>
       </TableCell>
       <TableCell colSpan={colSpan} className="whitespace-normal">
@@ -1275,7 +1249,7 @@ function NewTaskRow({
       className={cn(statusId ? "py-1.5 pl-6 pr-3.5" : "px-6 py-3")}
     >
       <div className="flex items-center gap-2">
-        <Plus className="size-4 text-muted-foreground" aria-hidden />
+        <Add animate="none" className="size-4 text-muted-foreground" aria-hidden />
         <input
           type="text"
           value={title}

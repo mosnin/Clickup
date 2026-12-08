@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useIdentity } from "@/lib/identity";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { Hash, Plus, Radio } from "lucide-react";
+import { Add, NumberSymbol, Radio } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Monogram } from "@/components/dashboard/monogram";
@@ -165,7 +165,7 @@ function ChannelRail({
           onClick={() => setCreating(true)}
           className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
         >
-          <Plus className="size-3.5" />
+          <Add className="size-3.5" />
         </button>
       </div>
 
@@ -232,7 +232,7 @@ function ChannelRail({
                       on ? "bg-accent" : "hover:bg-accent/60",
                     )}
                   >
-                    <Hash className="mt-0.5 size-3.5 flex-shrink-0 text-muted-foreground" />
+                    <NumberSymbol className="mt-0.5 size-3.5 flex-shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">
                         <span
@@ -483,7 +483,7 @@ function Room({
         <SidebarTrigger className="md:hidden" />
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold">
-            <Hash className="size-3.5 text-muted-foreground" />
+            <NumberSymbol animate="none" className="size-3.5 text-muted-foreground" />
             <span className="truncate">{thread.channel.name}</span>
           </h2>
           {thread.channel.topic && (
@@ -505,7 +505,7 @@ function Room({
             status === "live" ? "text-foreground" : "text-muted-foreground",
           )}
         >
-          <Radio className="size-3" />
+          <Radio animate="none" className="size-3" />
           {status === "live" ? "live" : "convex"}
         </span>
       </header>

@@ -145,7 +145,16 @@ export const fleetSpend = query({
     let cost30 = 0;
     let tokens7 = 0;
     let runs7 = 0;
-    const perAgent = new Map<string, { name: string; emoji?: string; cost: number }>();
+    const perAgent = new Map<
+      string,
+      {
+        agentId: string;
+        admetosAgentId?: string;
+        name: string;
+        emoji?: string;
+        cost: number;
+      }
+    >();
 
     for (const agent of agents) {
       const runs = await ctx.db
@@ -159,6 +168,8 @@ export const fleetSpend = query({
           tokens7 += r.tokensUsed ?? 0;
           runs7 += 1;
           const cur = perAgent.get(agent._id) ?? {
+            agentId: agent._id,
+            admetosAgentId: agent.admetosAgentId,
             name: agent.name,
             emoji: agent.emoji,
             cost: 0,

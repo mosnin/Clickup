@@ -97,6 +97,10 @@ function perturb(key: (typeof PERSONAL_KEYS)[number]): Record<string, unknown> {
       return { fontFamily: "system" };
     case "contrast":
       return { contrast: "high" };
+    case "sounds":
+      // Not a token at all (it sets the icon runtime's volume), so it moves
+      // nothing here, which is correct: no room can declare it.
+      return { sounds: "off" };
     default: {
       // A new personal key with no perturbation here would silently contribute
       // nothing, so fail loudly instead.

@@ -165,7 +165,10 @@ const personHandler = createMcpHandler(
         {
           description: tool.description,
           inputSchema: tool.shape,
-          annotations: { readOnlyHint: !tool.write },
+          // A person tool writes (creates, edits, comments) but never deletes: the manifest declares none of them destructive.
+          annotations: tool.write
+            ? { readOnlyHint: false, destructiveHint: false }
+            : { readOnlyHint: true },
           _meta: {
             [META_SCOPES]: tool.write
               ? [ADMETOS_AGENT_WRITE_SCOPE]

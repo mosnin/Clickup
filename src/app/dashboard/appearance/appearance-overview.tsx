@@ -20,6 +20,7 @@ import {
 import {
   APPEARANCE_PRESETS,
   matchingPresetId,
+  lookOf,
 } from "@/lib/appearance";
 import { morphLayout, SHELL_PARTS } from "@/lib/anime";
 import { cn } from "@/lib/utils";
@@ -133,7 +134,7 @@ export function AppearanceOverview() {
                 onClick={() =>
                   morphLayout(
                     "body",
-                    () => commitAppearance(preset.settings, "personal"),
+                    () => commitAppearance(lookOf(preset.settings), "personal"),
                     { children: SHELL_PARTS },
                   )
                 }

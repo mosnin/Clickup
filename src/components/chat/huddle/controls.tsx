@@ -20,7 +20,7 @@
 // enforcement.
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Check, Mic, MicOff, Volume2, VolumeX } from "lucide-react";
+import { Checkmark, ChevronDown, Mic, MicOff, Speaker, SpeakerMute } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { Popover } from "@/components/chat/transcript/popover";
 import { useHuddle } from "./huddle-provider";
@@ -119,7 +119,7 @@ function DeviceList({
                 className="tap-target flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-mini hover:bg-black/5 dark:hover:bg-white/10"
               >
                 <span className="w-4 shrink-0">
-                  {active ? <Check aria-hidden className="size-3.5" /> : null}
+                  {active ? <Checkmark animate="none" aria-hidden className="size-3.5" /> : null}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{device.label}</span>
               </button>
@@ -350,9 +350,9 @@ export function SpeakerControls() {
         )}
       >
         {session.speakerMuted || !canUseAudio ? (
-          <VolumeX aria-hidden className="size-4" />
+          <SpeakerMute aria-hidden className="size-4" />
         ) : (
-          <Volume2 aria-hidden className="size-4" />
+          <Speaker aria-hidden className="size-4" />
         )}
         <span className="sr-only">
           {session.speakerMuted ? "Let agents speak" : "Silence agent speech"}

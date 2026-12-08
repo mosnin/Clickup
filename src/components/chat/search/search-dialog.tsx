@@ -26,7 +26,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
-import { X } from "lucide-react";
+import { Dismiss } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/time";
 import type { ChatChannelSummary, ChatScope } from "@/lib/buzz/channel-types";
@@ -165,7 +165,7 @@ export function ChatSearchDialog({
               aria-label="Close"
               className="tap-target inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <X aria-hidden className="size-4" />
+              <Dismiss aria-hidden className="size-4" />
             </Dialog.Close>
           </div>
 

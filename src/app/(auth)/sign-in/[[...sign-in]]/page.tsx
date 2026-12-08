@@ -21,7 +21,8 @@ export default async function SignInPage({
     <SignIn
       fallbackRedirectUrl={
         process.env.NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL ??
-        "/dashboard"
+        // Through the one-shot preloader flag, then the app.
+        "/api/auth/signed-in?next=/dashboard"
       }
       signUpFallbackRedirectUrl={
         process.env.NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL ??

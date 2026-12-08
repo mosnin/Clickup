@@ -31,11 +31,13 @@
 import {
   useCallback,
   useId,
+  useLayoutEffect,
   useRef,
+  useState,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { JiggiconComponent } from "jiggicons-react";
 import { cn } from "@/lib/utils";
 
 export type TabItem = {
@@ -43,7 +45,7 @@ export type TabItem = {
   label: string;
   disabled?: boolean;
   /** Semantic glyph for the tab's subject. Never decorative. */
-  icon?: LucideIcon;
+  icon?: JiggiconComponent;
   /** A count beside the label — "12" on All, "3" on At risk. */
   count?: number;
 };
@@ -85,6 +87,13 @@ export function Tabs({
 }: TabsProps) {
   const base = useId();
   const refs = useRef(new Map<string, HTMLButtonElement | null>());
+
+  const track = useRef<HTMLDivElement | null>(null);
+  const pill = useRef<HTMLSpanElement | null>(null);
+  // Whether the sliding pill has been placed once. Until it has, the
+  // selected option paints its own raised fill, so the first server paint
+  // never shows a strip with nothing selected.
+  const [sliding, setSliding] = useState(false);
 
   const tabId = (v: string) => `${base}-tab-${v}`;
   const ownPanelId = renderPanel ? `${base}-panel` : panelId;
@@ -155,9 +164,40 @@ export function Tabs({
 
   const isUnderline = variant === "underline";
 
+  // Transitions.dev tabs sliding, through the kit's tokens: the segmented
+  // strip's raised pill travels to the selected option instead of jumping.
+  // Only the pill moves; keyboard and activation stay this component's.
+  // The first placement and every resize place it without a transition.
+  useLayoutEffect(() => {
+    if (isUnderline) return;
+    const bar = track.current;
+    const mark = pill.current;
+    if (!bar || !mark) return;
+    const place = (animate: boolean) => {
+      const tab = refs.current.get(value);
+      if (!tab) return;
+      if (!animate) mark.style.transition = "none";
+      mark.style.transform = `translate(${tab.offsetLeft}px, ${tab.offsetTop}px)`;
+      mark.style.width = `${tab.offsetWidth}px`;
+      mark.style.height = `${tab.offsetHeight}px`;
+      if (!animate) {
+        void mark.offsetWidth;
+        mark.style.transition = "";
+      }
+    };
+    place(sliding);
+    setSliding(true);
+    const ro = new ResizeObserver(() => place(false));
+    ro.observe(bar);
+    return () => ro.disconnect();
+    // `sliding` is read for the first placement only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isUnderline, value, items.length]);
+
   return (
     <>
       <div
+        ref={track}
         role="tablist"
         aria-label={label}
         aria-orientation="horizontal"
@@ -169,11 +209,14 @@ export function Tabs({
               // scroll edge to edge on a phone instead of clipping inside the
               // page gutter.
               "-mx-4 -mb-px flex items-center gap-1 overflow-x-auto overscroll-x-contain px-4 sm:-mx-6 sm:px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            : "segmented",
+            : cn("segmented relative", sliding && "segmented-sliding"),
           className,
         )}
         onKeyDown={onKeyDown}
       >
+        {isUnderline ? null : (
+          <span ref={pill} aria-hidden className="t-tabs-pill" />
+        )}
         {items.map((item) => {
           const selected = item.value === value;
           const Icon = item.icon;
@@ -196,7 +239,7 @@ export function Tabs({
                 if (!item.disabled) onValueChange(item.value);
               }}
               className={cn(
-                "inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap text-sm transition-colors",
+                "relative z-10 inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap text-sm transition-colors",
                 "disabled:pointer-events-none disabled:opacity-40",
                 isUnderline
                   ? cn(

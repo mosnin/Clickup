@@ -14,7 +14,7 @@
 //   columns and the caller hides the group's rows.
 
 import { Button } from "@/components/ui/button";
-import { ChevronDown, EyeOff, Plus } from "lucide-react";
+import { Add, ChevronDown, EyeOff } from "@/components/jiggicons";
 import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -69,7 +69,7 @@ export function GroupHeader({
               aria-label={`Add to ${named}`}
               onClick={onAdd}
             >
-              <Plus aria-hidden className="size-3.5" />
+              <Add aria-hidden className="size-3.5" />
             </Button>
           )}
           {onHide && (

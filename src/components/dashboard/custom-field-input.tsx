@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Check, Search, X } from "lucide-react";
+import { Checkmark, Dismiss, Search, Star } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -311,21 +311,18 @@ function RatingInput({ field, value, onCommit }: Props) {
               // to "unrated" without a separate control.
               onCommit(current === star ? null : { numberValue: star })
             }
-            className="tap-target -m-0.5 p-0.5 transition-transform hover:scale-110 active:scale-95"
+            className="tap-target -m-0.5 p-0.5 transition-transform active:scale-95"
           >
-            <svg
-              viewBox="0 0 20 20"
+            <Star
               aria-hidden
+              variant={star <= shown ? "solid" : "outline"}
               className={cn(
                 "size-4",
                 star <= shown
                   ? "text-foreground"
-                  : "text-muted-foreground/30",
+                  : "text-muted-foreground/50",
               )}
-              fill="currentColor"
-            >
-              <path d="M10 1.6l2.47 5.29 5.53.74-4.06 3.9 1.02 5.67L10 14.5l-4.96 2.7 1.02-5.67L2 7.63l5.53-.74z" />
-            </svg>
+            />
           </button>
         );
       })}
@@ -527,7 +524,7 @@ function LabelsInput({ field, value, onCommit }: Props) {
       {open && (
         <div className="absolute left-0 z-50 mt-1 w-56 max-w-[80vw] overflow-hidden rounded-2xl border border-border bg-popover shadow-lg">
           <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-            <Search aria-hidden className="size-3.5 text-muted-foreground" />
+            <Search animate="none" aria-hidden className="size-3.5 text-muted-foreground" />
             <input
               autoFocus
               value={query}
@@ -553,7 +550,7 @@ function LabelsInput({ field, value, onCommit }: Props) {
                     className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-accent"
                   >
                     <span className="min-w-0 flex-1 truncate">{opt.label}</span>
-                    {on && <Check className="size-3.5 flex-shrink-0" />}
+                    {on && <Checkmark animate="none" className="size-3.5 flex-shrink-0" />}
                   </button>
                 </li>
               );
@@ -657,7 +654,7 @@ function PeopleInput({ field, value, onCommit }: Props) {
             }}
             className="text-muted-foreground hover:text-foreground"
           >
-            <X className="size-3" />
+            <Dismiss className="size-3" />
           </button>
         </span>
       ))}
@@ -713,7 +710,7 @@ function RelationshipInput({ field, value, onCommit, taskId }: Props) {
             }}
             className="text-muted-foreground hover:text-foreground"
           >
-            <X className="size-3" />
+            <Dismiss className="size-3" />
           </button>
         </span>
       ))}
@@ -828,7 +825,7 @@ function FilesInput({ field, value, onCommit, taskId }: Props) {
                   }}
                   className="text-muted-foreground hover:text-foreground"
                 >
-                  <X className="size-3" />
+                  <Dismiss className="size-3" />
                 </button>
               </li>
             );

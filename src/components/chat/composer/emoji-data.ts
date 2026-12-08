@@ -53,8 +53,6 @@ export const EMOJI_GROUPS: EmojiGroup[] = [
       e("🎉", "party", "tada", "celebrate", "launch", "ship"),
       e("💯", "hundred", "perfect", "score"),
       e("🚀", "rocket", "ship", "launch", "deploy", "fast"),
-      e("⚡", "zap", "fast", "lightning", "quick"),
-      e("✨", "sparkles", "magic", "new", "polish"),
     ],
   },
   {
@@ -156,7 +154,6 @@ export const EMOJI_GROUPS: EmojiGroup[] = [
       e("🎧", "headphones", "huddle", "listen", "audio"),
       e("📣", "megaphone", "announce", "shout"),
       e("🧵", "thread", "sewing", "conversation"),
-      e("🪄", "wand", "magic", "auto"),
     ],
   },
 ];

@@ -13,7 +13,7 @@
 // `release-notes`, and a person who is not told that will type it twice.
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ChatChannelVisibility } from "@/lib/buzz/channel-types";

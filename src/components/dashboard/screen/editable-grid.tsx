@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import useMeasure from "react-use-measure";
-import { X } from "lucide-react";
+import { Dismiss, ResizeGrip as ResizeGripIcon } from "@/components/jiggicons";
 import { AnimatePresence, motion } from "motion/react";
 import { SPRING } from "@/components/motion";
 import {
@@ -1050,7 +1050,7 @@ export function EditableGrid({
                       onClick={() => remove(w.id)}
                       className="tap-target pointer-events-auto flex size-6 items-center justify-center rounded-full bg-card text-foreground shadow-md ring-1 ring-border hover:bg-muted"
                     >
-                      <X className="size-3" />
+                      <Dismiss className="size-3" />
                     </button>
                   </div>
 
@@ -1478,18 +1478,7 @@ function ResizeGrip({
       data-resize-grip
       className="absolute bottom-0 right-0 z-20 flex size-9 cursor-nwse-resize touch-none items-end justify-end rounded-br-2xl p-1.5 text-muted-foreground opacity-60 transition-opacity hover:text-foreground hover:opacity-100 focus-visible:opacity-100 group-hover/tile:opacity-100"
     >
-      <svg viewBox="0 0 12 12" className="size-3" aria-hidden>
-        {/* Two corner strokes: the universal "pull me" mark, pointing along
-            the axis the drag actually works on. */}
-        <path
-          d="M11 4v7H4M11 8v3H8"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <ResizeGripIcon aria-hidden className="size-3" />
     </button>
   );
 }

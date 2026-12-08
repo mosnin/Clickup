@@ -2,15 +2,8 @@
 // Vendored from beui.dev on the founder's instruction.
 // beui.dev/components/motion/animated-badge
 
-import {
-  AlertTriangle,
-  Check,
-  Circle,
-  Info,
-  LoaderCircle,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { Checkmark, Circle, Dismiss, Info, SpinnerArc, Warning } from "@/components/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 import {
   AnimatePresence,
   motion,
@@ -64,13 +57,13 @@ const ICON_CLASS: Record<AnimatedBadgeSize, string> = {
   md: "h-3.5 w-3.5",
 };
 
-const ICONS: Record<AnimatedBadgeStatus, LucideIcon> = {
+const ICONS: Record<AnimatedBadgeStatus, JiggiconComponent> = {
   neutral: Circle,
   info: Info,
-  success: Check,
-  warning: AlertTriangle,
-  danger: X,
-  loading: LoaderCircle,
+  success: Checkmark,
+  warning: Warning,
+  danger: Dismiss,
+  loading: SpinnerArc,
 };
 
 const ICON_ROLL_VARIANTS: Variants = {
@@ -184,10 +177,10 @@ export function AnimatedBadge({
                   transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                   className="inline-flex"
                 >
-                  <Icon className={ICON_CLASS[size]} />
+                  <Icon animate="none" className={ICON_CLASS[size]} />
                 </motion.span>
               ) : (
-                (icon ?? <Icon className={ICON_CLASS[size]} />)
+                (icon ?? <Icon animate="none" className={ICON_CLASS[size]} />)
               )}
             </motion.span>
           </AnimatePresence>

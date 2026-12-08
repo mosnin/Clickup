@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/jiggicons";
 import { Container } from "@/components/marketing/ui";
 import { GsapReveal } from "@/components/marketing/gsap";
 import { cn } from "@/lib/utils";
@@ -244,7 +244,7 @@ export function Stories() {
                           "polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px)",
                       }}
                     >
-                      <ArrowRight className="size-3.5" />
+                      <ArrowRight animate="none" className="size-3.5" />
                     </span>
                   </div>
                 </div>

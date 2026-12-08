@@ -20,7 +20,7 @@
 // the one place you do not need a badge. The dropdown says the same true
 // thing in the same amount of space as everything else in the header.
 
-import { Check, ChevronDown } from "lucide-react";
+import { Checkmark, ChevronDown } from "@/components/jiggicons";
 import { Orb } from "@/components/dashboard/orb";
 import {
   DropdownMenu,
@@ -82,7 +82,7 @@ export function CommunitySwitcher() {
                 className="mr-1 size-5 text-micro"
               />
               <span className="min-w-0 flex-1 truncate">{community.name}</span>
-              {isActive ? <Check className="ml-1 size-4 shrink-0" /> : null}
+              {isActive ? <Checkmark animate="none" className="ml-1 size-4 shrink-0" /> : null}
             </DropdownMenuItem>
           );
         })}

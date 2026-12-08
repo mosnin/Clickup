@@ -16,7 +16,7 @@
 // which is the only way that answer stays consistent.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { Dismiss } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { useChatShell } from "./chat-shell";
 import {
@@ -191,7 +191,7 @@ export function AuxPane({
             aria-label={`Close ${title}`}
             className="chat-icon-button tap-target"
           >
-            <X aria-hidden className="size-4" />
+            <Dismiss aria-hidden className="size-4" />
           </button>
         </header>
         <div className="chat-scroll min-h-0 flex-1 px-4 pb-4">{children}</div>

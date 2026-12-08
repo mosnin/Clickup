@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ArrowUp, SpinnerArc } from "@/components/jiggicons";
 import { useReducedMotion } from "./use-ai-lights";
 
 const STAGGER_MS = 20;
@@ -185,26 +186,11 @@ function ProgressContent() {
         trail={
           <span className="flex items-center gap-1.5">
             <Trail delay={120}>45%</Trail>
-            <svg
-              viewBox="0 0 16 16"
-              className="size-3.5 shrink-0"
-              aria-hidden="true"
-            >
-              <circle
-                cx="8"
-                cy="8"
-                r="6"
-                className="fill-none stroke-[var(--s-border-1)]"
-                strokeWidth="2"
-              />
-              <path
-                d="M8 2A6 6 0 0 1 14 8"
-                className="animate-[ai-spin_900ms_linear_infinite] fill-none stroke-[var(--s-text-body)]"
-                strokeWidth="2"
-                strokeLinecap="round"
-                style={{ transformOrigin: "8px 8px" }}
-              />
-            </svg>
+            <SpinnerArc
+              animate="none"
+              aria-hidden
+              className="size-3.5 shrink-0 animate-[ai-spin_900ms_linear_infinite] text-[var(--s-text-body)]"
+            />
           </span>
         }
       >
@@ -244,22 +230,17 @@ function TerminalContent() {
    uses the trimmed padding so the button's own bulk does not read as a wider
    right margin than the text has on the left. */
 
-function WandContent() {
+function PromptContent() {
   return (
     <span className="block w-70.5">
       <Row
         trail={
           <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-[var(--s-text-primary)]">
-            <svg
-              viewBox="0 0 12 12"
-              className="size-4 fill-none stroke-[var(--s-text-inverse)]"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M6 9.5V2.5M6 2.5 3 5.5M6 2.5 9 5.5" />
-            </svg>
+            <ArrowUp
+              animate="none"
+              aria-hidden
+              className="size-4 text-[var(--s-text-inverse)]"
+            />
           </span>
         }
       >
@@ -278,7 +259,7 @@ export const VARIANTS: Variant[] = [
   { key: "block", radius: 16, pad: BOX, Content: BlockContent },
   { key: "progress", radius: 15, pad: BOX, Content: ProgressContent },
   { key: "terminal", radius: 16, pad: BOX, Content: TerminalContent },
-  { key: "wand", radius: 18, pad: BOX_CONTROL, Content: WandContent },
+  { key: "prompt", radius: 18, pad: BOX_CONTROL, Content: PromptContent },
 ];
 
 /** Variants whose face INVERTS — a dark panel on a light page. The body reads

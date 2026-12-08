@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Checkmark, Copy } from "@/components/jiggicons";
 import { SITE_URL } from "@/lib/marketing-nav";
 
 // The command that onboards an agent, on the logged-out homepage.
@@ -66,7 +66,7 @@ export function StartCommand() {
           className="tap-target inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-white/20"
         >
           {copied ? (
-            <Check className="size-3.5" aria-hidden />
+            <Checkmark className="size-3.5" aria-hidden />
           ) : (
             <Copy className="size-3.5" aria-hidden />
           )}

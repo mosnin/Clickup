@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/components/jiggicons";
 import gsap from "gsap";
 import { Container, SectionHeading } from "@/components/marketing/ui";
 import { DUR, EASE_OUT, GsapReveal, prefersReducedMotion } from "@/components/marketing/gsap";
@@ -22,7 +22,8 @@ function FaqItem({ q, a, id }: { q: string; a: string; id: string }) {
   const [open, setOpen] = useState(false);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const answerRef = useRef<HTMLParagraphElement | null>(null);
-  const chevronRef = useRef<SVGSVGElement | null>(null);
+  // GSAP turns the wrapper; the glyph inside keeps its own hover motion.
+  const chevronRef = useRef<HTMLSpanElement | null>(null);
 
   const toggle = () => {
     const next = !open;
@@ -97,7 +98,9 @@ function FaqItem({ q, a, id }: { q: string; a: string; id: string }) {
         className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left"
       >
         <span className="text-compact font-medium text-foreground">{q}</span>
-        <ChevronDown ref={chevronRef} className="size-4 shrink-0 text-muted-foreground" />
+        <span ref={chevronRef} className="inline-flex shrink-0">
+          <ChevronDown className="size-4 text-muted-foreground" />
+        </span>
       </button>
       <div
         ref={contentRef}

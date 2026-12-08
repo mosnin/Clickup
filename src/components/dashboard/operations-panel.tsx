@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Plus, Trash2 } from "lucide-react";
+import { Add, Delete } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -533,7 +533,7 @@ function BlueprintsSection({
             />
           ) : (
             <Button size="sm" onClick={() => setCreating(true)}>
-              <Plus className="size-4" /> New blueprint
+              <Add className="size-4" /> New blueprint
             </Button>
           )}
         </div>
@@ -600,7 +600,7 @@ function BlueprintsSection({
                       onClick={() => deleteBlueprint(bp)}
                       className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
                     >
-                      <Trash2 className="size-3.5" />
+                      <Delete className="size-3.5" />
                     </button>
                   </div>
                 </div>

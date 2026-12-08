@@ -3,16 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
-import {
-  Bell,
-  CircleHelp,
-  ClipboardCheck,
-  Inbox as InboxIcon,
-  PackageCheck,
-  Pencil,
-  ShieldCheck,
-  TriangleAlert,
-} from "lucide-react";
+import { Bell, BoxCheckmark, ClipboardCheckmark, Edit, MailInbox, QuestionCircle, ShieldCheckmark, Warning } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -79,7 +70,7 @@ export function Inbox() {
   if (mentions === undefined || updates === undefined) {
     return (
       <div className="space-y-6">
-        <PageHeader icon={InboxIcon} title="Inbox" />
+        <PageHeader icon={MailInbox} title="Inbox" />
 
 
         <div className="-mx-4 sm:-mx-6">
@@ -102,7 +93,7 @@ export function Inbox() {
       <PageHeader
         eyebrow="Waiting on you"
         description="Mentions, approvals and handoffs — the things that do not move until you touch them."
-        icon={InboxIcon}
+        icon={MailInbox}
         title="Inbox"
         context={
           totalUnread === 0
@@ -219,13 +210,13 @@ function NewCount({ unread }: { unread: number }) {
 // place to answer SEVERAL different questions, and a reader scanning it should
 // be able to tell "an agent finished something" from "this failed four times"
 // without reading either.
-const KIND_GLYPH: Record<ObligationKind, typeof ShieldCheck> = {
-  approval: ShieldCheck,
-  revision: Pencil,
-  question: CircleHelp,
-  outcome: ClipboardCheck,
-  handback: PackageCheck,
-  stuck: TriangleAlert,
+const KIND_GLYPH: Record<ObligationKind, typeof ShieldCheckmark> = {
+  approval: ShieldCheckmark,
+  revision: Edit,
+  question: QuestionCircle,
+  outcome: ClipboardCheckmark,
+  handback: BoxCheckmark,
+  stuck: Warning,
 };
 
 function YourTurnQueue({
@@ -338,7 +329,7 @@ function YourTurnQueue({
                     >
                       {(() => {
                         const Glyph = KIND_GLYPH[row.kind];
-                        return <Glyph className="size-4" />;
+                        return <Glyph animate="none" className="size-4" />;
                       })()}
                     </span>
                     <span className="flex min-w-0 flex-1 basis-48 flex-col">

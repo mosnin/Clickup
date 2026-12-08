@@ -18,7 +18,7 @@
 
 import { useState } from "react";
 import { Dialog } from "radix-ui";
-import { X } from "lucide-react";
+import { Dismiss } from "@/components/jiggicons";
 import { useMutation } from "convex/react";
 import { useToast } from "@/components/toast";
 import { cn } from "@/lib/utils";
@@ -106,7 +106,7 @@ export function ReportMessageDialog({
               aria-label="Close"
               className="chat-icon-button tap-target shrink-0"
             >
-              <X aria-hidden className="size-4" />
+              <Dismiss aria-hidden className="size-4" />
             </Dialog.Close>
           </div>
 

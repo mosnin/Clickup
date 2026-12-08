@@ -12,6 +12,16 @@ import { execFileSync } from "node:child_process";
 const TESTS = ["**/*.test.ts", "**/*.test.tsx"];
 const APP = ["src/**/*.{ts,tsx,js,mjs}"];
 
+// Icon libraries other than Jiggicons. morphicons is here too: it drew
+// lucide's geometry, so it was a second icon set behind a different name.
+const ICON_LIBRARIES =
+  /^(lucide-react(-native)?(\/.*)?|lucide(\/.*)?|morphicons(\/.*)?|@tabler\/icons.*|@phosphor-icons\/.*|react-icons(\/.*)?|@heroicons\/.*|@hugeicons\/.*|@radix-ui\/react-icons|@expo\/vector-icons(\/.*)?|@keyline-icons\/.*|@remixicon\/.*)$/;
+// Sparkle and lightning, in every spelling an icon id or component name takes.
+// A plain `star` is allowed (rating, favourite); `stars` is the sparkle cluster.
+const BANNED_ICON = /sparkle|magic|wand|lightning|zap|flash|thunder|bolt|star-?burst|^stars$/i;
+const BANNED_EMOJI = /✨|⚡|\u{1FA84}|\u{1F31F}|\u{1F4AB}/u;
+const JIGGICON_SOURCES = /^(@\/components\/jiggicons(\/.*)?|jiggicons(-react)?(\/.*)?)$/;
+
 const config = {
   rules: [
     {
@@ -126,6 +136,51 @@ const config = {
       files: ["src/app/(marketing)/**/*.{ts,tsx}", "src/components/marketing/**/*.{ts,tsx}"],
       imports: [/^(motion(\/.*)?|framer-motion|@\/components\/motion)$/],
       message: "marketing motion uses src/components/marketing/gsap.tsx",
+    },
+    {
+      id: "icons-are-jiggicons",
+      doc: 'Admetos icon policy, Source: "Every icon in every product UI ... is a Jiggicon. Swap one for one: never add an icon where there was none, never keep a second icon set." Icons come from the generated src/components/jiggicons folder (scripts/sync-jiggicons.mjs) or the jiggicons-react runtime.',
+      files: [...APP, "convex/**/*.{ts,tsx}"],
+      imports: [ICON_LIBRARIES],
+      message: 'import icons from "@/components/jiggicons" (add the id to jiggicons.icons.json)',
+    },
+    {
+      id: "no-sparkle-or-lightning-icons",
+      doc: 'Admetos icon policy, Banned everywhere: "Sparkle and lightning icons are banned application wide, in every variant ... any icon whose id or name contains: sparkle, sparkles, magic, wand, star-burst used as \\"AI\\", lightning, zap, flash, thunder, bolt." AI and agent concepts use `agents` or `bot`.',
+      files: [...APP, "jiggicons.icons.json"],
+      check: (file, { ts, ast, source, lineOf }) => {
+        if (file.endsWith(".json")) {
+          let ids = [];
+          try {
+            ids = JSON.parse(source(file)).icons ?? [];
+          } catch {
+            return [{ line: 1, message: "jiggicons.icons.json does not parse" }];
+          }
+          return ids.filter((id) => BANNED_ICON.test(id)).map((id) => ({ line: 1, message: `banned icon "${id}" in the manifest` }));
+        }
+        const hits = [];
+        for (const stmt of ast(file).statements) {
+          if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier)) continue;
+          if (!JIGGICON_SOURCES.test(stmt.moduleSpecifier.text)) continue;
+          const named = stmt.importClause?.namedBindings;
+          const names = [stmt.importClause?.name?.text];
+          if (named && ts.isNamedImports(named)) for (const el of named.elements) names.push(el.propertyName?.text, el.name.text);
+          for (const name of names.filter(Boolean)) {
+            if (BANNED_ICON.test(name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase()) || BANNED_ICON.test(name)) {
+              hits.push({ line: lineOf(source(file), stmt.getStart()), message: `banned icon "${name}": AI and agent concepts use Agents or Bot; "fast" gets no icon` });
+            }
+          }
+        }
+        return hits;
+      },
+    },
+    {
+      id: "no-sparkle-or-lightning-emoji",
+      doc: 'Admetos icon policy, Banned everywhere: "emoji and symbols in UI strings: ✨ ⚡ \u{1FA84} \u{1F31F} \u{1F4AB}."',
+      files: [...APP, "convex/**/*.ts"],
+      exclude: ["convex/_generated/**"],
+      pattern: BANNED_EMOJI,
+      message: "no sparkle or lightning emoji in the product",
     },
     {
       id: "env-example-tracked",

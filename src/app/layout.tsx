@@ -1,6 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import "@/components/agent-orb/agent-orb.css";
+import "@/components/reveal-03/reveal-03.css";
+import "@/components/reveal-06/reveal-06.css";
+import "@/components/progressive-blur/progressive-blur.css";
+import "@/styles/transitions.css";
+import "@/components/preloader/preloader.css";
 import { Providers } from "./providers";
 import { RegisterServiceWorker } from "@/components/register-service-worker";
 import { OfflineIndicator } from "@/components/offline-indicator";

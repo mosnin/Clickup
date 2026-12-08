@@ -1,7 +1,7 @@
 "use client";
 
 import { Component, type ReactNode } from "react";
-import { RefreshCw } from "lucide-react";
+import { ArrowSync } from "@/components/jiggicons";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { Button } from "@/components/ui/button";
 
@@ -36,7 +36,7 @@ export class QueryErrorBoundary extends Component<Props, State> {
             variant="outline"
             onClick={() => this.setState({ error: null })}
           >
-            <RefreshCw aria-hidden />
+            <ArrowSync aria-hidden />
             Try again
           </Button>
         }

@@ -6,30 +6,7 @@ import { AnimatedBadge } from "@/components/beui/animated-badge";
 import { useEffect, useMemo, useState } from "react";
 import { AccountButton, useIdentity } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
-import {
-  Bot,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Columns3,
-  FileText,
-  Folder,
-  FolderInput,
-  Inbox,
-  LayoutGrid,
-  List as ListIcon,
-  Lock,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  Star,
-  Trash2,
-  X,
-  Boxes,
-} from "lucide-react";
+import { Add, Bot, BoxMultiple, Checkmark, ChevronDown, ChevronRight, Delete, Dismiss, DocumentText, Edit, Folder, FolderArrowRight, Grid, LayoutColumnThree, List, Lock, MailInbox, More, PaintBrush, ReOrderDotsHorizontal, Search, ShieldCheckmark, Star } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -230,11 +207,7 @@ function SidebarHeaderSwitcher() {
         aria-hidden
         className="mx-auto mb-1 hidden h-3 w-8 cursor-grab touch-none items-center justify-center rounded-full text-muted-foreground/40 transition-colors hover:bg-sidebar-accent hover:text-foreground active:cursor-grabbing md:flex"
       >
-        <svg viewBox="0 0 16 4" className="h-1 w-4" aria-hidden>
-          {[2, 8, 14].map((x) => (
-            <circle key={x} cx={x} cy="2" r="1" fill="currentColor" />
-          ))}
-        </svg>
+        <ReOrderDotsHorizontal animate="none" aria-hidden className="size-4" />
       </span>
       <DropdownMenu>
         <DropdownMenuTrigger className="flex w-full min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-2 text-left outline-none hover:bg-sidebar-accent group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:pr-1">
@@ -259,7 +232,7 @@ function SidebarHeaderSwitcher() {
                   className="mr-1 size-5 text-micro"
                 />
                 <span className="truncate">My workspace</span>
-                {ctx.kind === "personal" && <Check className="ml-auto size-4" />}
+                {ctx.kind === "personal" && <Checkmark animate="none" className="ml-auto size-4" />}
               </Link>
             </DropdownMenuItem>
           )}
@@ -278,14 +251,14 @@ function SidebarHeaderSwitcher() {
                   {ws.role}
                 </span>
                 {ctx.kind === "workspace" && ctx.workspace._id === ws._id && (
-                  <Check className="ml-1 size-4 flex-shrink-0" />
+                  <Checkmark animate="none" className="ml-1 size-4 flex-shrink-0" />
                 )}
               </Link>
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setWsDialogOpen(true)}>
-            <Plus className="size-4" />
+            <Add className="size-4" />
             New workspace
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -428,7 +401,7 @@ function NavMenuItem({
           destination by hue that cannot identify it without one. */}
       <SidebarMenuButton asChild isActive={active} tooltip={label}>
         <Link href={href} aria-current={active ? "page" : undefined}>
-          <Icon />
+          <Icon variant={active ? "solid" : "outline"} />
           <span>{label}</span>
         </Link>
       </SidebarMenuButton>
@@ -455,7 +428,7 @@ function InboxMenuItem() {
         <Link href="/dashboard/inbox" aria-current={active ? "page" : undefined}>
           {/* No per-destination hue — the chip rules colour every glyph the
               same way, and cyan here was the one leftover breaking that. */}
-          <Inbox />
+          <MailInbox variant={active ? "solid" : "outline"} />
           <span>Inbox</span>
         </Link>
       </SidebarMenuButton>
@@ -528,7 +501,7 @@ function SpacesDisclosure({ children }: { children: React.ReactNode }) {
                 aria-expanded={open}
                 tooltip="Your spaces"
               >
-                <Boxes />
+                <BoxMultiple />
                 <span className="flex-1">Your spaces</span>
                 <ChevronRight
                   aria-hidden
@@ -600,7 +573,7 @@ function FavoritesGroup() {
                     }
                   }}
                 >
-                  <Star className="fill-current" aria-hidden />
+                  <Star variant="solid" aria-hidden />
                 </SidebarMenuAction>
               </SidebarMenuItem>
             );
@@ -695,7 +668,7 @@ function WorkspaceTreeGroup({
     <SidebarGroup>
       <SidebarGroupLabel>Spaces</SidebarGroupLabel>
       <SidebarGroupAction aria-label="New space" onClick={() => setAddingSpace(true)}>
-        <Plus />
+        <Add />
       </SidebarGroupAction>
       <SidebarGroupContent>
         <SidebarMenu>
@@ -726,7 +699,7 @@ function WorkspaceTreeGroup({
           {workspace.spaces.length === 0 && !addingSpace && (
             <SidebarMenuItem>
               <SidebarMenuButton type="button" onClick={() => setAddingSpace(true)}>
-                <Plus />
+                <Add />
                 <span className="text-muted-foreground">New space</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -771,12 +744,12 @@ const ADD_LABEL: Record<string, string> = {
 };
 
 const SPACE_CREATE_ITEMS = [
-  { k: "list" as const, icon: ListIcon, label: "List" },
-  { k: "page" as const, icon: FileText, label: "Page" },
-  { k: "board" as const, icon: LayoutGrid, label: "Whiteboard" },
+  { k: "list" as const, icon: List, label: "List" },
+  { k: "page" as const, icon: DocumentText, label: "Page" },
+  { k: "board" as const, icon: Grid, label: "Whiteboard" },
   {
     k: "template" as const,
-    icon: Columns3,
+    icon: LayoutColumnThree,
     label: "New list from template",
   },
   { k: "project" as const, icon: Folder, label: "Project" },
@@ -801,7 +774,7 @@ function SpaceCreateMenu({
           // list" for a space, so it must never be hover-gated on mobile.
           className="tap-target flex size-5 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 group-data-[collapsible=icon]:hidden sm:opacity-0 sm:group-hover/space:opacity-100"
         >
-          <Plus className="size-3.5" />
+          <Add className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-48">
@@ -917,7 +890,7 @@ function SpaceTree({
               className="size-4 text-micro"
             />
             <span className="truncate">{visibleName}</span>
-            {space.private && <Lock className="ml-auto size-3 flex-shrink-0" aria-hidden />}
+            {space.private && <Lock animate="none" className="ml-auto size-3 flex-shrink-0" aria-hidden />}
           </Link>
         </SidebarMenuButton>
         <SpaceCreateMenu
@@ -949,7 +922,7 @@ function SpaceTree({
               <p className="px-1 pb-1 text-xs text-muted-foreground">Nothing here yet.</p>
               <SidebarMenuSubButton asChild size="sm">
                 <button type="button" onClick={() => setAdding("list")}>
-                  <Plus />
+                  <Add />
                   <span>Add a list</span>
                 </button>
               </SidebarMenuSubButton>
@@ -1044,7 +1017,7 @@ function RowMenu({
           // actions unreachable on mobile entirely.
           className="tap-target flex size-5 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100"
         >
-          <MoreHorizontal className="size-3.5" />
+          <More className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-44">
@@ -1130,7 +1103,7 @@ function ProjectTree({
             href={`/dashboard/p/${project._id}`}
             className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-sm text-sidebar-foreground/80 hover:text-sidebar-foreground"
           >
-            <Folder className="size-3.5 flex-shrink-0" aria-hidden />
+            <Folder animate="none" className="size-3.5 flex-shrink-0" aria-hidden />
             <span className="truncate">{project.name}</span>
           </Link>
         )}
@@ -1142,11 +1115,11 @@ function ProjectTree({
                 setAddingList(true);
               }}
             >
-              <Plus className="text-muted-foreground" />
+              <Add className="text-muted-foreground" />
               New list
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setRenaming(true)}>
-              <Pencil className="text-muted-foreground" />
+              <Edit className="text-muted-foreground" />
               Rename
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -1164,7 +1137,7 @@ function ProjectTree({
                 );
               }}
             >
-              <Trash2 className="text-muted-foreground" />
+              <Delete className="text-muted-foreground" />
               Delete project
             </DropdownMenuItem>
           </RowMenu>
@@ -1212,7 +1185,7 @@ function ProjectTree({
               </p>
               <SidebarMenuSubButton asChild size="sm">
                 <button type="button" onClick={() => setAddingList(true)}>
-                  <Plus />
+                  <Add />
                   <span>Add a list</span>
                 </button>
               </SidebarMenuSubButton>
@@ -1301,7 +1274,7 @@ function ListSubItem({
             onClick={() => setMoving(false)}
             className="tap-target flex size-5 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-sidebar-accent-foreground"
           >
-            <X className="size-3.5" />
+            <Dismiss className="size-3.5" />
           </button>
         </div>
       </SidebarMenuSubItem>
@@ -1313,7 +1286,7 @@ function ListSubItem({
       <TreeRow className="group/row">
         <SidebarMenuSubButton asChild isActive={active} className="min-w-0 flex-1">
           <Link href={`/dashboard/l/${listId}`} aria-current={active ? "page" : undefined}>
-            <ListIcon aria-hidden />
+            <List animate="none" variant={active ? "solid" : "outline"} aria-hidden />
             <span className="truncate">{name}</span>
           </Link>
         </SidebarMenuSubButton>
@@ -1322,11 +1295,11 @@ function ListSubItem({
             disabled={destinations.length === 0}
             onSelect={() => setMoving(true)}
           >
-            <FolderInput className="text-muted-foreground" />
+            <FolderArrowRight className="text-muted-foreground" />
             Move…
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setRenaming(true)}>
-            <Pencil className="text-muted-foreground" />
+            <Edit className="text-muted-foreground" />
             Rename
           </DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -1339,7 +1312,7 @@ function ListSubItem({
               });
             }}
           >
-            <Trash2 className="text-muted-foreground" />
+            <Delete className="text-muted-foreground" />
             Delete list
           </DropdownMenuItem>
         </RowMenu>
@@ -1369,7 +1342,7 @@ function PageSubItem({
           // handed it with the work.
           title={pinned ? `${title} — agents get this with the work` : title}
         >
-          <FileText aria-hidden />
+          <DocumentText animate="none" variant={active ? "solid" : "outline"} aria-hidden />
           <span className="truncate">{title}</span>
           {pinned && (
             <span className="ml-auto flex-shrink-0 text-micro uppercase tracking-wider text-muted-foreground">
@@ -1395,7 +1368,7 @@ function WhiteboardSubItem({
     <SidebarMenuSubItem>
       <SidebarMenuSubButton asChild isActive={active}>
         <Link href={`/dashboard/wb/${whiteboardId}`} aria-current={active ? "page" : undefined}>
-          <LayoutGrid aria-hidden />
+          <Grid animate="none" variant={active ? "solid" : "outline"} aria-hidden />
           <span className="truncate">{title}</span>
         </Link>
       </SidebarMenuSubButton>
@@ -1483,7 +1456,7 @@ function AppearanceMenuItem() {
             if (next && isMobile) setOpenMobile(false);
           }}
         >
-          <Sparkles className="text-muted-foreground" />
+          <PaintBrush className="text-muted-foreground" />
           <span className="flex-1 truncate">
             {active ? "Done customizing" : "Customize"}
           </span>
@@ -1504,7 +1477,7 @@ function AdminMenuItem() {
       <SidebarMenuItem>
         <SidebarMenuButton asChild isActive={active} tooltip="Admin console">
           <Link href="/dashboard/admin" aria-current={active ? "page" : undefined}>
-            <ShieldCheck className="text-muted-foreground" />
+            <ShieldCheckmark className="text-muted-foreground" />
             <span className="flex-1 truncate">Admin console</span>
             <span className="rounded-full bg-sidebar-primary px-1.5 py-0.5 text-micro font-medium uppercase tracking-wider text-sidebar-primary-foreground group-data-[collapsible=icon]:hidden">
               {me.role === "superadmin" ? "Super" : "Admin"}

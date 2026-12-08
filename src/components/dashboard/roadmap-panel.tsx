@@ -11,18 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery } from "convex/react";
-import {
-  BookOpen,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  ExternalLink,
-  MoreHorizontal,
-  Plus,
-  ShieldCheck,
-  Trash2,
-  XCircle,
-} from "lucide-react";
+import { Add, BookOpen, CheckmarkCircle, ChevronDown, ChevronUp, Delete, DismissCircle, More, Open, ShieldCheckmark } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -194,7 +183,7 @@ export function RoadmapPanel({ workspaceId }: { workspaceId: Id<"workspaces"> })
             />
           ) : (
             <Button size="sm" onClick={() => setCreating(true)}>
-              <Plus className="size-4" /> New roadmap
+              <Add className="size-4" /> New roadmap
             </Button>
           )}
         </div>
@@ -341,7 +330,7 @@ export function RoadmapPanel({ workspaceId }: { workspaceId: Id<"workspaces"> })
           onClick={() => deleteRoadmap(active)}
           className="tap-target ml-auto inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
         >
-          <Trash2 className="size-3.5" />
+          <Delete className="size-3.5" />
         </button>
       </div>
       {active.description && (
@@ -540,7 +529,7 @@ function ExecutionPlanProvenance({
         <div className="md:col-span-2 rounded-xl bg-background/60 p-3">
           <div className="flex flex-wrap items-start gap-3">
             <span className="flex size-8 flex-shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-500">
-              <ShieldCheck className="size-4" />
+              <ShieldCheckmark animate="none" className="size-4" />
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -647,7 +636,7 @@ function ExecutionPlanProvenance({
           <div className="md:col-span-2 rounded-xl bg-background/60 p-3">
             <div className="flex flex-wrap items-start gap-2">
               <span className="flex size-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-500">
-                <ShieldCheck className="size-3.5" />
+                <ShieldCheckmark animate="none" className="size-3.5" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -686,9 +675,9 @@ function ExecutionPlanProvenance({
                 >
                   <div className="flex min-w-0 items-start gap-2">
                     {check.status === "passed" ? (
-                      <CheckCircle2 className="mt-0.5 size-4 flex-shrink-0 text-emerald-600" />
+                      <CheckmarkCircle animate="none" className="mt-0.5 size-4 flex-shrink-0 text-emerald-600" />
                     ) : check.status === "failed" ? (
-                      <XCircle className="mt-0.5 size-4 flex-shrink-0 text-red-600" />
+                      <DismissCircle animate="none" className="mt-0.5 size-4 flex-shrink-0 text-red-600" />
                     ) : (
                       null
                     )}
@@ -717,7 +706,7 @@ function ExecutionPlanProvenance({
                               className="inline-flex items-center gap-1 text-tiny font-medium text-brand-600 hover:underline dark:text-brand-500"
                             >
                               Evidence {index + 1}
-                              <ExternalLink className="size-2.5" />
+                              <Open className="size-2.5" />
                             </a>
                           ))}
                         </div>
@@ -1460,7 +1449,7 @@ function PhaseMenu({
         onClick={() => setOpen((v) => !v)}
         className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
       >
-        <MoreHorizontal className="size-3.5" />
+        <More className="size-3.5" />
       </button>
       {typeof document !== "undefined" &&
         createPortal(

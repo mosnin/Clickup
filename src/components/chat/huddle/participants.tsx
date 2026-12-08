@@ -15,7 +15,7 @@
 // thing and means nothing.
 
 import { useRef, useState } from "react";
-import { UsersRound, X } from "lucide-react";
+import { Dismiss, People } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { Popover } from "@/components/chat/transcript/popover";
 import { ActorAvatar } from "@/components/chat/transcript/avatar";
@@ -81,7 +81,7 @@ function ParticipantRow({
           onClick={onRemove}
           className="tap-target chat-icon-button shrink-0"
         >
-          <X aria-hidden className="size-3.5" />
+          <Dismiss aria-hidden className="size-3.5" />
         </button>
       ) : null}
     </li>
@@ -105,7 +105,7 @@ export function ParticipantsControl() {
         onClick={() => setOpen((value) => !value)}
         className="tap-target flex items-center gap-1.5 rounded-full bg-black/5 px-3 py-1.5 text-mini font-medium hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/15"
       >
-        <UsersRound aria-hidden className="size-4" />
+        <People aria-hidden className="size-4" />
         <span className="tabular-nums">{roster.length}</span>
       </button>
 

@@ -29,7 +29,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { CalendarDays, Circle, Ellipsis, GripVertical, ShieldCheck } from "lucide-react";
+import { Calendar, Circle, More, ReOrderDotsVertical, ShieldCheckmark } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -640,7 +640,6 @@ function Column({
     >
       <header className="flex items-center justify-between gap-2 px-3 py-2">
         <span className="inline-flex min-w-0 items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          
           <span className="truncate">{status.name}</span>
         </span>
         <span className="flex flex-shrink-0 items-center gap-1.5">
@@ -755,7 +754,7 @@ function ColumnMenu({
           aria-label={`${status.name} column options`}
           className="tap-target inline-flex size-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
         >
-          <Ellipsis className="size-3.5" />
+          <More className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52 p-3 normal-case">
@@ -885,7 +884,7 @@ function ColumnGate({
           aria-label={`${status.name} gate: ${gate.title}`}
           data-gate-node
         >
-          <ShieldCheck />
+          <ShieldCheckmark animate="none" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
@@ -897,7 +896,7 @@ function ColumnGate({
           <ul className="mt-2 space-y-1">
             {gate.criteria.map((c) => (
               <li key={c.id} className="flex items-center gap-2 text-sm">
-                <Circle aria-hidden className="size-3 flex-shrink-0 text-muted-foreground" />
+                <Circle animate="none" aria-hidden className="size-3 flex-shrink-0 text-muted-foreground" />
                 <span className={cn("truncate", !c.must && "text-muted-foreground")}>
                   {c.label}
                 </span>
@@ -1038,7 +1037,7 @@ function TaskCard({
             {...attributes}
             {...listeners}
           >
-            <GripVertical className="size-4" />
+            <ReOrderDotsVertical className="size-4" />
           </button>
           <Link
             href={taskPeekHref(searchParams, task._id)}
@@ -1132,7 +1131,7 @@ function CardMeta({ task }: { task: Doc<"tasks"> }) {
       )}
       {task.dueDate && (
         <span className="inline-flex items-center gap-1">
-          <CalendarDays className="size-3" aria-hidden />
+          <Calendar animate="none" className="size-3" aria-hidden />
           {formatDate(task.dueDate, {
             month: "short",
             day: "numeric",

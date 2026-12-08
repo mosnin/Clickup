@@ -20,16 +20,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Activity,
-  ChevronDown,
-  GitBranch,
-  Home,
-  Plus,
-  Search,
-  Settings,
-  ShieldCheck,
-} from "lucide-react";
+import { Add, Branch, ChevronDown, Home, Pulse, Search, Settings, ShieldCheckmark } from "@/components/jiggicons";
 import { usePathname, useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ModeSwitcher } from "@/components/chat/mode-switcher";
@@ -145,7 +136,11 @@ export function ChannelSidebar() {
                 aria-current={pathname === "/chat" ? "page" : undefined}
                 className="chat-row"
               >
-                <Home aria-hidden className="chat-quiet size-4 shrink-0" />
+                <Home
+                  aria-hidden
+                  variant={pathname === "/chat" ? "solid" : "outline"}
+                  className="chat-quiet size-4 shrink-0"
+                />
                 <span className="min-w-0 flex-1 truncate">Home</span>
                 {mentions > 0 ? (
                   <span className="chat-badge shrink-0">
@@ -162,7 +157,11 @@ export function ChannelSidebar() {
                 aria-current={pathname.startsWith("/chat/pulse") ? "page" : undefined}
                 className="chat-row"
               >
-                <Activity aria-hidden className="chat-quiet size-4 shrink-0" />
+                <Pulse
+                  aria-hidden
+                  variant={pathname.startsWith("/chat/pulse") ? "solid" : "outline"}
+                  className="chat-quiet size-4 shrink-0"
+                />
                 <span className="min-w-0 flex-1 truncate">Pulse</span>
               </Link>
             </li>
@@ -179,7 +178,11 @@ export function ChannelSidebar() {
                 }
                 className="chat-row"
               >
-                <GitBranch aria-hidden className="chat-quiet size-4 shrink-0" />
+                <Branch
+                  aria-hidden
+                  variant={pathname.startsWith("/chat/projects") ? "solid" : "outline"}
+                  className="chat-quiet size-4 shrink-0"
+                />
                 <span className="min-w-0 flex-1 truncate">Projects</span>
               </Link>
             </li>
@@ -193,7 +196,11 @@ export function ChannelSidebar() {
                 }
                 className="chat-row"
               >
-                <ShieldCheck aria-hidden className="chat-quiet size-4 shrink-0" />
+                <ShieldCheckmark
+                  aria-hidden
+                  variant={pathname.startsWith("/chat/moderation") ? "solid" : "outline"}
+                  className="chat-quiet size-4 shrink-0"
+                />
                 <span className="min-w-0 flex-1 truncate">Moderation</span>
               </Link>
             </li>
@@ -209,7 +216,11 @@ export function ChannelSidebar() {
                 }
                 className="chat-row"
               >
-                <Settings aria-hidden className="chat-quiet size-4 shrink-0" />
+                <Settings
+                  aria-hidden
+                  variant={pathname.startsWith("/chat/settings") ? "solid" : "outline"}
+                  className="chat-quiet size-4 shrink-0"
+                />
                 <span className="min-w-0 flex-1 truncate">Settings</span>
               </Link>
             </li>
@@ -264,7 +275,7 @@ export function ChannelSidebar() {
                         aria-label={section.action}
                         className="chat-icon-button tap-target absolute right-0 opacity-0 transition-opacity pointer-coarse:opacity-60 focus-visible:opacity-100 group-hover/section:opacity-60"
                       >
-                        <Plus aria-hidden className="size-3.5" />
+                        <Add aria-hidden className="size-3.5" />
                       </button>
                     ) : (
                       <button
@@ -278,7 +289,7 @@ export function ChannelSidebar() {
                         aria-label={section.action}
                         className="chat-icon-button tap-target absolute right-0 opacity-0 transition-opacity pointer-coarse:opacity-30 group-hover/section:opacity-60"
                       >
-                        <Plus aria-hidden className="size-3.5" />
+                        <Add aria-hidden className="size-3.5" />
                       </button>
                     )
                   ) : null}

@@ -83,9 +83,6 @@ export function oauthCorsHeaders(request?: Request) {
     origin && origin !== "null" && origin !== "*" ? origin : "*";
   return {
     "Access-Control-Allow-Origin": allowOrigin,
-    ...(allowOrigin !== "*"
-      ? { "Access-Control-Allow-Credentials": "true" }
-      : {}),
     "Access-Control-Allow-Methods": "GET, HEAD, POST, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": mergeAllowHeaders(
       request?.headers.get("access-control-request-headers"),
@@ -163,11 +160,10 @@ export function applyMcpCors(req: Request, response: Response) {
   const headers = new Headers(response.headers);
   const allowOrigin = origin && (known || open) ? origin : "*";
   headers.set("Access-Control-Allow-Origin", allowOrigin);
-  if (allowOrigin !== "*") {
-    // credentials:include is how some browser MCP clients send the
-    // preflight; * + Allow-Credentials is illegal and hides 401.
-    headers.set("Access-Control-Allow-Credentials", "true");
-  }
+  // Never Allow-Credentials: /api/mcp and the OAuth JSON endpoints are bearer
+  // only and read no cookie, so the header would grant nothing and only widen
+  // what a cross-site page may read (Admetos ADR 0058, clients.browser).
+  headers.delete("Access-Control-Allow-Credentials");
   headers.set("Access-Control-Allow-Methods", "GET, HEAD, POST, DELETE, OPTIONS");
   headers.set(
     "Access-Control-Allow-Headers",
