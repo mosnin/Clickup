@@ -49,7 +49,6 @@ import {
   PRIORITY_LABEL,
   PRIORITY_ORDER,
   PriorityChip,
-  PriorityDot,
   type TaskPriority,
 } from "@/components/dashboard/priority";
 import {
@@ -641,11 +640,7 @@ function Column({
     >
       <header className="flex items-center justify-between gap-2 px-3 py-2">
         <span className="inline-flex min-w-0 items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          <span
-            aria-hidden
-            className="inline-block size-2 flex-shrink-0 rounded-full"
-            style={{ backgroundColor: status.color }}
-          />
+          
           <span className="truncate">{status.name}</span>
         </span>
         <span className="flex flex-shrink-0 items-center gap-1.5">
@@ -1132,7 +1127,6 @@ function CardMeta({ task }: { task: Doc<"tasks"> }) {
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       {task.priority && (
         <span className="inline-flex items-center gap-1">
-          <PriorityDot priority={task.priority as TaskPriority} className="size-1.5" />
           {PRIORITY_LABEL[task.priority as TaskPriority]}
         </span>
       )}

@@ -17,6 +17,7 @@ import {
   ACCOUNTS_MEMBER_ROLE_CHANGED,
   ACCOUNTS_ORGANIZATION_DELETED,
   ACCOUNTS_PERSON_ERASED,
+  ACCOUNTS_SIGNING_KEY_RETIRED,
   FORMER_MEMBER,
   admetosConsumerConfig,
   checkSignature,
@@ -1091,9 +1092,37 @@ describe("Accounts lifecycle events", () => {
       ACCOUNTS_INSTALLATION_REMOVED,
       ACCOUNTS_AGENT_REVOKED,
       ACCOUNTS_PERSON_ERASED,
+      ACCOUNTS_SIGNING_KEY_RETIRED,
     ]) {
       expect(CONSUMED_EVENT_TYPES).toContain(type);
     }
+  });
+
+  it("remembers a retired signing key for the deployment, whichever org's subscription delivered it", async () => {
+    await seedSubscription(ORG);
+    const retired = (kid: unknown) => envelope(ACCOUNTS_SIGNING_KEY_RETIRED, { kid });
+    const isRetired = (kid: string) => t.query(api.users.isAdmetosSigningKeyRetired, { kid });
+
+    expect(await isRetired("k1")).toBe(false);
+    // No workspace mirrors the org yet, and the payload names none: still applied.
+    const event = retired("k1");
+    expect((await deliver(event)).status).toBe(204);
+    expect(await isRetired("k1")).toBe(true);
+    expect(await isRetired("k2")).toBe(false);
+
+    expect((await deliver(event)).status).toBe(204);
+    expect((await deliver(retired("k2"))).status).toBe(204);
+    expect((await deliver(retired("../not a kid"))).status).toBe(204);
+    const row = await t.run(async (ctx) =>
+      (await ctx.db.query("platformSettings").collect()).find(
+        (r) => r.key === "admetos.retiredSigningKeys",
+      ),
+    );
+    expect(row!.value).toEqual(["k1", "k2"]);
+
+    // Unsigned, it changes nothing.
+    expect((await deliver(retired("k3"), { header: null })).status).toBe(401);
+    expect(await isRetired("k3")).toBe(false);
   });
 
   it("a person removed from the org loses the mirrored membership and their gateway tokens", async () => {
@@ -1205,6 +1234,122 @@ describe("Accounts lifecycle events", () => {
     expect(await events("member.role_changed")).toMatchObject([
       { entityId: ADA, payload: { role: "admin", previousRole: "member" } },
     ]);
+  });
+
+  describe("membership versions (Admetos membershipChangeApplies)", () => {
+    const roleChanged = (role: string, previousRole: string, membershipVersion?: number) =>
+      accounts(ACCOUNTS_MEMBER_ROLE_CHANGED, {
+        memberId: "mem_1",
+        userId: ADA,
+        role,
+        previousRole,
+        ...(membershipVersion === undefined ? {} : { membershipVersion }),
+      });
+    const signIn = (role: "owner" | "admin" | "member", membershipVersion?: number) =>
+      t
+        .withIdentity({
+          subject: ADA,
+          issuer: ENV.ADMETOS_ISSUER,
+          email: "ada@acme.test",
+          emailVerified: true,
+          name: "Ada",
+          org: {
+            id: ORG,
+            slug: "acme",
+            name: "Acme",
+            role,
+            ...(membershipVersion === undefined ? {} : { membershipVersion }),
+          },
+        })
+        .mutation(api.users.ensureCurrent, {});
+    const mark = () =>
+      t.run(async (ctx) =>
+        (await ctx.db.query("admetosMembershipMarks").collect()).map((r) => [
+          r.admetosOrgId,
+          r.userClerkId,
+          r.version,
+        ]),
+      );
+
+    it("role changes delivered out of order leave the newer role, and redeliveries change nothing", async () => {
+      const ws = await seedWorkspace(ORG);
+      await seedMember(ws, ADA, "admin");
+      await seedSubscription(ORG);
+      // Accounts: admin -> owner (v2) -> member (v3). The bus delivers v3 first.
+      const v2 = roleChanged("owner", "admin", 2);
+      const v3 = roleChanged("member", "owner", 3);
+      for (const e of [v3, v2, v3, v2]) expect((await deliver(e)).status).toBe(204);
+      expect((await memberships(ws)).map((m) => m.role)).toEqual(["member"]);
+      // The stale owner change never made them the owner either.
+      expect((await t.run(async (ctx) => ctx.db.get(ws)))!.ownerClerkId).toBe("usr_owner001");
+      expect(await events("member.role_changed")).toMatchObject([
+        { entityId: ADA, payload: { role: "member", previousRole: "admin" } },
+      ]);
+      expect(await mark()).toEqual([[ORG, ADA, 3]]);
+      // Once a stamped change applied, an unstamped one is older.
+      await deliver(roleChanged("admin", "member"));
+      expect((await memberships(ws)).map((m) => m.role)).toEqual(["member"]);
+    });
+
+    it("a token minted before a removal does not add the person back; a token after it does", async () => {
+      const ws = await seedWorkspace(ORG);
+      await seedSubscription(ORG);
+      await signIn("admin", 4);
+      expect((await memberships(ws)).map((m) => [m.userClerkId, m.role])).toEqual([[ADA, "admin"]]);
+
+      await deliver(
+        accounts(ACCOUNTS_MEMBER_REMOVED, {
+          memberId: "mem_1",
+          userId: ADA,
+          role: "admin",
+          reason: "removed",
+          membershipVersion: 5,
+        }),
+      );
+      expect(await memberships(ws)).toHaveLength(0);
+      // The mark outlives the membership it guarded.
+      expect(await mark()).toEqual([[ORG, ADA, 5]]);
+
+      // The ID token from before the removal is still unexpired.
+      await signIn("admin", 4);
+      await signIn("admin");
+      expect(await memberships(ws)).toHaveLength(0);
+
+      // Invited back: Accounts moved the version again, and the new token applies.
+      await signIn("member", 6);
+      expect((await memberships(ws)).map((m) => [m.userClerkId, m.role])).toEqual([[ADA, "member"]]);
+      expect(await mark()).toEqual([[ORG, ADA, 6]]);
+    });
+
+    it("a removal that arrives before any workspace mirrors the org still outranks an older token", async () => {
+      await seedSubscription(ORG);
+      await deliver(
+        accounts(ACCOUNTS_MEMBER_REMOVED, {
+          memberId: "mem_1",
+          userId: ADA,
+          role: "owner",
+          reason: "left",
+          membershipVersion: 3,
+        }),
+      );
+      await signIn("owner", 2);
+      const workspaces = await t.run(async (ctx) => ctx.db.query("workspaces").collect());
+      // The org is mirrored, but nobody holds it on a token from before the removal.
+      expect(workspaces.map((w) => [w.admetosOrgId, w.ownerClerkId])).toEqual([
+        [ORG, `admetos-org:${ORG}`],
+      ]);
+      expect(await memberships(workspaces[0]!._id)).toHaveLength(0);
+    });
+
+    it("an erasure applies whatever its version", async () => {
+      const ws = await seedWorkspace(ORG);
+      await seedMember(ws, ADA, "admin");
+      await seedSubscription(ORG);
+      await deliver(roleChanged("member", "admin", 7));
+      await deliver(accounts(ACCOUNTS_PERSON_ERASED, { userId: ADA, by: ADA, membershipVersion: 2 }));
+      expect(await memberships(ws)).toHaveLength(0);
+      expect(await mark()).toEqual([[ORG, ADA, 7]]);
+    });
   });
 
   it("ignores a payload whose org disagrees with the envelope", async () => {
@@ -1345,6 +1490,219 @@ describe("Accounts lifecycle events", () => {
       expect(manifest.events.subscribes.map((s) => s.filter)).toContain(
         ACCOUNTS_PERSON_ERASED,
       );
+    });
+
+    it("renames them inside bodies, previews, revisions, invites and notifications, and drops stale embeddings", async () => {
+      const BOB = "usr_bob000001";
+      const ws = await seedWorkspace(ORG);
+      const other = await seedWorkspace(OTHER_ORG);
+      await seedMember(ws, ADA);
+      await seedMember(ws, BOB);
+      await seedSubscription(ORG);
+      const ada = (text: string) => text.replace("@A", `@[Ada Lovelace](${ADA})`);
+      const ids = await t.run(async (ctx) => {
+        const now = Date.now();
+        await ctx.db.insert("users", {
+          clerkId: ADA,
+          email: "ada@example.com",
+          emailVerified: true,
+          name: "Ada Lovelace",
+        });
+        const space = await ctx.db.insert("spaces", {
+          name: "Archive",
+          parentType: "workspace",
+          parentId: ws,
+          position: 0,
+          createdAt: now,
+          archivedAt: now,
+        });
+        const listId = await ctx.db.insert("lists", {
+          name: "Launch",
+          parentType: "space",
+          parentId: space,
+          position: 0,
+          createdAt: now,
+        });
+        const statusId = await ctx.db.insert("listStatuses", {
+          listId,
+          name: "To Do",
+          color: "#888888",
+          category: "open",
+          position: 0,
+          createdAt: now,
+        });
+        const task = await ctx.db.insert("tasks", {
+          listId,
+          title: "Ship it",
+          description: ada("Pair with @A on the copy."),
+          statusId,
+          assigneeClerkIds: [],
+          createdByClerkId: BOB,
+          position: 0,
+          createdAt: now,
+        });
+        await ctx.db.insert("revisions", {
+          parentType: "task",
+          parentId: task,
+          body: ada("@A wants the intro shorter."),
+          status: "addressed",
+          requestedByActorId: ADA,
+          requestedByName: "Ada Lovelace",
+          addressedByActorId: BOB,
+          addressedByName: "Bob",
+          responseNote: ada("Done, @A."),
+          createdAt: now,
+        });
+        await ctx.db.insert("revisions", {
+          parentType: "list",
+          parentId: listId,
+          body: "Tighten the board.",
+          status: "addressed",
+          requestedByActorId: BOB,
+          requestedByName: "Bob",
+          addressedByActorId: ADA,
+          addressedByName: "Ada Lovelace",
+          createdAt: now,
+        });
+        // A comment by Bob that mentions Ada and himself, indexed for search.
+        const message = await ctx.db.insert("messages", {
+          parentType: "task",
+          parentId: task,
+          authorClerkId: BOB,
+          body: ada(`Ask @A and @[Bob](${BOB}) about the long launch copy today.`),
+          createdAt: now,
+        });
+        for (const mentioned of [ADA, BOB]) {
+          await ctx.db.insert("mentions", {
+            messageId: message,
+            mentionedClerkId: mentioned,
+            parentType: "task",
+            parentId: task,
+            createdAt: now,
+          });
+        }
+        for (const [parentType, parentId] of [
+          ["message", message],
+          ["task", task],
+        ] as const) {
+          await ctx.db.insert("embeddings", {
+            parentType,
+            parentId,
+            scopeType: "workspace",
+            scopeId: ws,
+            textPreview: "Ask @Ada Lovelace about the copy",
+            embedding: [],
+            updatedAt: now,
+          });
+        }
+        // A page here mentioning both; one in another org's workspace too.
+        const page = await ctx.db.insert("pages", {
+          title: "Plan",
+          markdown: ada("See @A."),
+          scopeType: "workspace",
+          scopeId: ws,
+          position: 0,
+          createdByActorId: BOB,
+          createdByName: "Bob",
+          createdAt: now,
+          updatedAt: now,
+        });
+        await ctx.db.insert("mentions", {
+          mentionedClerkId: BOB,
+          parentType: "page",
+          parentId: page,
+          snippet: "See @Ada Lovelace and @Bob.",
+          byName: "Ada Lovelace",
+          createdAt: now,
+        });
+        const elsewhere = await ctx.db.insert("pages", {
+          title: "Theirs",
+          markdown: ada("Ping @A."),
+          scopeType: "workspace",
+          scopeId: other,
+          position: 0,
+          createdByActorId: BOB,
+          createdByName: "Bob",
+          createdAt: now,
+          updatedAt: now,
+        });
+        await ctx.db.insert("mentions", {
+          mentionedClerkId: ADA,
+          parentType: "page",
+          parentId: elsewhere,
+          createdAt: now,
+        });
+        await ctx.db.insert("notifications", {
+          userClerkId: BOB,
+          type: "mention",
+          title: "Ada Lovelace mentioned you",
+          body: "@Ada Lovelace look at this",
+          createdAt: now,
+        });
+        const pending = await ctx.db.insert("invites", {
+          workspaceId: other,
+          email: "ada@example.com",
+          role: "member",
+          token: "tok_pending",
+          invitedByClerkId: BOB,
+          createdAt: now,
+        });
+        await ctx.db.insert("invites", {
+          workspaceId: ws,
+          email: "ada@example.com",
+          role: "member",
+          token: "tok_accepted",
+          invitedByClerkId: BOB,
+          acceptedAt: now,
+          acceptedByClerkId: ADA,
+          createdAt: now,
+        });
+        return { pending, task, message };
+      });
+
+      expect((await deliver(erased())).status).toBe(204);
+
+      const dump = JSON.stringify(
+        await t.run(async (ctx) =>
+          Promise.all(
+            (
+              [
+                "users",
+                "tasks",
+                "revisions",
+                "messages",
+                "mentions",
+                "pages",
+                "notifications",
+                "invites",
+                "embeddings",
+              ] as const
+            ).map((table) => ctx.db.query(table).collect()),
+          ),
+        ),
+      );
+      expect(dump).not.toContain("Ada");
+      expect(dump).not.toContain("ada@example.com");
+
+      await t.run(async (ctx) => {
+        const message = await ctx.db.get(ids.message);
+        expect(message!.body).toBe(
+          `Ask @[${FORMER_MEMBER}](${ADA}) and @[Bob](${BOB}) about the long launch copy today.`,
+        );
+        // Bob's own mention of the comment stays; the stale vectors go.
+        expect((await ctx.db.query("mentions").collect()).map((m) => m.mentionedClerkId)).toEqual([
+          BOB,
+          BOB,
+        ]);
+        expect(await ctx.db.query("embeddings").collect()).toHaveLength(0);
+        const revisions = await ctx.db.query("revisions").collect();
+        expect(revisions.map((r) => [r.requestedByName, r.addressedByName])).toEqual([
+          [FORMER_MEMBER, "Bob"],
+          ["Bob", FORMER_MEMBER],
+        ]);
+        expect(await ctx.db.get(ids.pending)).toMatchObject({ email: "" });
+        expect((await ctx.db.get(ids.pending))!.revokedAt).toBeTypeOf("number");
+      });
     });
 
     it("erases the profile, their own rows and their name on this workspace's records, keeping the work", async () => {

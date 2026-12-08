@@ -16,7 +16,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, Plug, X } from "lucide-react";
 import { ActorGlyph } from "@/components/appearance/actor-glyph";
-import { PresenceDot } from "@/components/motion";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import {
@@ -435,11 +434,6 @@ function AgentRow({
             isAgent
             className="size-5 group-data-[collapsible=icon]:size-4"
           />
-          {agent.presence === "working" && (
-            <span className="absolute right-0 -bottom-0.5 flex">
-              <PresenceDot online />
-            </span>
-          )}
         </span>
         <span className="flex min-w-0 flex-col">
           <span className="truncate">{agent.name}</span>
@@ -451,7 +445,7 @@ function AgentRow({
         </span>
       </SidebarMenuButton>
       {agent.needsYou > 0 && (
-        <SidebarMenuBadge className="ink-coin">
+        <SidebarMenuBadge variant="coin">
           {agent.needsYou > 99 ? "99+" : agent.needsYou}
         </SidebarMenuBadge>
       )}
@@ -500,7 +494,9 @@ function AgentPanel({
   return (
     <div id={id} className="mt-1 mb-2 space-y-2 px-2 text-xs group-data-[collapsible=icon]:hidden">
       {line && (
-        <p className="text-muted-foreground">
+        // Under the agent's name, so it reads as part of the row: the row's
+        // 8px padding, the glyph's 30px and the 8px gap, less this panel's 8px.
+        <p className="pl-9.5 text-muted-foreground">
           {line}
           {agent.workingOn && agent.presence === "working" && (
             <>

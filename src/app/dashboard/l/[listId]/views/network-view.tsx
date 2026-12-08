@@ -14,8 +14,6 @@ import { EmptyState } from "@/components/dashboard/empty-state";
 import { taskPeekHref } from "@/components/dashboard/task-peek";
 import { Monogram } from "@/components/dashboard/monogram";
 import {
-  PriorityDot,
-  type TaskPriority,
 } from "@/components/dashboard/priority";
 import { Reveal } from "@/components/motion";
 
@@ -442,17 +440,10 @@ export function NetworkView(props: {
                       scroll={false}
                       className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-muted/60"
                     >
-                      <span
-                        aria-hidden
-                        className="inline-block size-1.5 flex-shrink-0 rounded-full"
-                        style={{ backgroundColor: task.statusColor }}
-                      />
+                      
                       <span className="min-w-0 flex-1 truncate">
                         {task.title}
                       </span>
-                      {task.priority && (
-                        <PriorityDot priority={task.priority as TaskPriority} />
-                      )}
                     </Link>
                   </li>
                 ))}
@@ -507,19 +498,12 @@ function NodeCard({
         className="w-fit gap-1.5 border-transparent text-tiny text-foreground/80"
         style={{ backgroundColor: `${task.statusColor}4d` }}
       >
-        <span
-          aria-hidden
-          className="inline-block size-1.5 rounded-full"
-          style={{ backgroundColor: task.statusColor }}
-        />
+        
         {task.statusName}
       </Badge>
 
       <div className="mt-auto flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
-          {task.priority && (
-            <PriorityDot priority={task.priority as TaskPriority} />
-          )}
           {task.estimatePoints !== undefined && (
             <Badge
               variant="secondary"

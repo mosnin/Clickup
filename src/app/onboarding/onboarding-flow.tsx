@@ -14,7 +14,6 @@ import {
   EASE,
   motion,
   MotionConfig,
-  PresenceDot,
   SPRING,
 } from "@/components/motion";
 
@@ -434,7 +433,7 @@ function LivePreview({
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.15 + i * 0.08, duration: 0.4, ease: EASE }}
             >
-              <span className="inline-block size-3 rounded-full border-2 border-border" />
+              
               <span className="truncate text-mini text-foreground/70">{t}</span>
             </motion.div>
           ))}
@@ -464,7 +463,6 @@ function LivePreview({
                   {stage === "live" ? "Online" : "Ready to connect"}
                 </p>
               </div>
-              <PresenceDot online={stage === "live"} />
             </div>
             </BeamWhen>
           </motion.div>
@@ -590,15 +588,6 @@ function BuildStep({
                 transition={{ duration: 0.4, ease: EASE, delay: i * 0.06 }}
                 className="flex items-center gap-3 text-sm"
               >
-                <motion.span
-                  initial={false}
-                  animate={{
-                    opacity: reached ? 1 : 0.3,
-                    scale: reached ? 1 : 0.7,
-                  }}
-                  transition={SPRING}
-                  className="inline-block size-2.5 rounded-full bg-foreground"
-                />
                 <span className={reached ? "" : "text-muted-foreground"}>
                   {label}
                 </span>

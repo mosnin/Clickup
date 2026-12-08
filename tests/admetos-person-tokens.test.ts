@@ -42,6 +42,11 @@ afterAll(() => {
 const modules = import.meta.glob("../convex/**/*.*s");
 let t: TestConvex<typeof schema>;
 
+// The key set asks Convex whether Admetos retired a key; so does this one.
+vi.mock("@/lib/admetos/revocations", () => ({
+  isSigningKeyRetired: async (kid: string) =>
+    await t.query(api.users.isAdmetosSigningKeyRetired, { kid }),
+}));
 vi.mock("@/lib/admetos/agent-registry", () => ({
   registerAgentToken: async (args: Record<string, unknown>) => {
     await t.mutation(
@@ -379,6 +384,45 @@ describe("Admetos person tokens on /api/mcp", () => {
     if (outsider.kind === "refused") {
       expect((await outsider.response.json()).error).toBe("not_a_member");
     }
+  });
+
+  it("refuses a token minted before a membership change Operate already applied", async () => {
+    await seed();
+    // Accounts removed Ada and invited her back; Operate applied version 5.
+    await t.run(async (ctx) => {
+      await ctx.db.insert("admetosMembershipMarks", {
+        admetosOrgId: ORG.id,
+        userClerkId: ADA,
+        version: 5,
+        updatedAt: Date.now(),
+      });
+    });
+    const versioned = (membershipVersion?: number) =>
+      personToken({
+        claims: {
+          org: {
+            ...ORG,
+            role: "member",
+            ...(membershipVersion === undefined ? {} : { membershipVersion }),
+          },
+        },
+      });
+    for (const old of [await versioned(4), await versioned()]) {
+      const r = await gate(old);
+      expect(r.kind).toBe("refused");
+      if (r.kind === "refused") {
+        expect(r.response.status).toBe(403);
+        expect((await r.response.json()).error).toBe("stale_membership");
+      }
+    }
+    // The same version and a newer one are the membership Operate holds.
+    expect((await gate(await versioned(5))).kind).not.toBe("refused");
+    expect((await gate(await versioned(6))).kind).not.toBe("refused");
+    // A token never moves the mark.
+    const marks = await t.run(async (ctx) =>
+      (await ctx.db.query("admetosMembershipMarks").collect()).map((m) => m.version),
+    );
+    expect(marks).toEqual([5]);
   });
 
   it("does not widen a member to the role the token claims", async () => {

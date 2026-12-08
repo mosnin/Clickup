@@ -3216,13 +3216,6 @@ a:hover > .message-ref {
   padding: 0 0.2rem;
   font-size: 0.625rem;
 }
-.chat-dot {
-  display: block;
-  height: 0.5rem;
-  width: 0.5rem;
-  border-radius: 9999px;
-  background: var(--chat-accent);
-}
 
 /* Hover-only scrollbar. At rest the sidebar has no visible furniture; the
    thumb appears when the pointer is over the thing it scrolls. */
@@ -4380,14 +4373,6 @@ html {
 .inst-shine.play {
   animation: nf-shimmer 1.05s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
-.inst-led {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  animation: nf-pulse 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  flex: none;
-}
 .inst-segbar {
   display: flex;
   gap: 3px;
@@ -4412,7 +4397,6 @@ html {
 }
 @media (prefers-reduced-motion: reduce) {
   .inst-shine.play,
-  .inst-led,
   .inst-segbar i.on {
     animation: none;
   }

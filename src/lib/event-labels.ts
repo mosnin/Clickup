@@ -20,6 +20,9 @@ export const EVENT_LABEL: Record<string, string> = {
   "question.decided": "settled",
   "question.claim_held": "was right about",
   "question.claim_missed": "was wrong about",
+  // The same claim as the bus sees it (convex/_admetosClaims.ts).
+  "claim.made": "made a claim about",
+  "claim.graded": "checked a claim on",
   "sprint.created": "created sprint",
   "sprint.started": "started sprint",
   "sprint.completed": "completed sprint",

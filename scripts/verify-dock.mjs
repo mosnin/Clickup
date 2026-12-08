@@ -265,6 +265,21 @@ for (const width of [1440, 390]) {
     await page.getByText(CARD.title).scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
     await rail.screenshot({ path: join(SHOTS, `${tag}-operate.png`) });
+    // Opening a specialist never moves focus into the composer: its ring is
+    // the app's own field focus (.soft-field), shown only once a person types.
+    if (await page.evaluate(() => document.activeElement?.tagName === "TEXTAREA")) {
+      fail(`${tag}: opening a specialist focused the composer`);
+    }
+    // The presence line starts under the agent's name, as part of its row.
+    const indent = await page.evaluate(() => {
+      const row = [...document.querySelectorAll('[data-slot="sidebar-menu-button"]')].find((x) =>
+        x.textContent.includes("Operate"),
+      );
+      const name = row.querySelectorAll(":scope > span")[1].getBoundingClientRect().left;
+      const line = document.querySelector('[id^="dock-"] > p');
+      return line.getBoundingClientRect().left + parseFloat(getComputedStyle(line).paddingLeft) - name;
+    });
+    if (Math.abs(indent) > 1) fail(`${tag}: the presence line sits ${indent}px off the agent's name`);
     await page.screenshot({ path: join(SHOTS, `${tag}-page.png`) });
 
     // Accepting a suggestion Admetos holds: it stays, waiting, with nothing left to press.
@@ -323,6 +338,12 @@ for (const width of [1440, 390]) {
       await page.waitForTimeout(500);
       const shut = await geometry();
       if (Math.abs(shut.axis) > 1) fail(`${tag}: on the icon rail the glyphs sit ${shut.axis}px off the nav glyphs`);
+      // The rail shows the mode switch as one glyph, never the segmented control.
+      const segmented = await page.evaluate(() => {
+        const g = document.querySelector('[aria-label="Switch dashboard"]');
+        return g ? g.getBoundingClientRect().width : 0;
+      });
+      if (segmented > 0) fail(`${tag}: the Work/Chat segmented control shows on the icon rail`);
       await rail.screenshot({ path: join(SHOTS, `${tag}-icon-rail.png`) });
     }
     for (const e of errors) fail(`${tag}: page error ${e}`);

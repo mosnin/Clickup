@@ -1,10 +1,13 @@
 import {
   createLocalJWKSet,
+  errors,
   jwtVerify,
   type JSONWebKeySet,
   type JWTPayload,
+  type JWTVerifyGetKey,
 } from "jose";
 import { admetosFetch, newTraceId } from "@convex/_admetosBus";
+import { isSigningKeyRetired } from "./revocations";
 import type { AdmetosOrg, AdmetosSession } from "./session";
 
 // A standard OpenID Connect relying party for Admetos Accounts: authorization
@@ -54,16 +57,35 @@ export type Discovery = {
 const TTL_MS = 10 * 60 * 1000;
 let discoveryCache: { issuer: string; at: number; value: Discovery } | null =
   null;
+
+/**
+ * How long a fetched key set is trusted (Admetos ADR 0028, the SDK's
+ * jwks.ts). A key the issuer stops publishing stays usable until the set is
+ * fetched again, so a set older than two minutes is fetched before the next
+ * verification; a token whose `kid` is not in the set fetches it at once, at
+ * most every 30 seconds, so a rotation is picked up without waiting and a
+ * stream of made-up kids cannot hammer the issuer.
+ */
+export const JWKS_CACHE_MAX_AGE_MS = 2 * 60 * 1000;
+export const JWKS_COOLDOWN_MS = 30 * 1000;
 let jwksCache: {
   uri: string;
   at: number;
   value: ReturnType<typeof createLocalJWKSet>;
 } | null = null;
+let jwksPending: { uri: string; value: Promise<ReturnType<typeof createLocalJWKSet>> } | null =
+  null;
+// Kids found retired, kept so a retired key costs one Convex read, not one
+// per token. Retirement is permanent.
+const RETIRED_MAX = 64;
+const retiredKids = new Set<string>();
 
 /** Tests swap the issuer between cases; production never calls this. */
 export function resetAdmetosCaches() {
   discoveryCache = null;
   jwksCache = null;
+  jwksPending = null;
+  retiredKids.clear();
 }
 
 // Every call to the issuer goes through admetosFetch (convex/_admetosBus.ts),
@@ -103,24 +125,72 @@ export async function discover(
   return doc;
 }
 
-export async function keySet(
-  discovery: Discovery,
-  forceReload = false,
-  traceId?: string,
-) {
-  const now = Date.now();
-  if (
-    !forceReload &&
-    jwksCache &&
-    jwksCache.uri === discovery.jwks_uri &&
-    now - jwksCache.at < TTL_MS
-  ) {
-    return jwksCache.value;
+async function fetchKeys(uri: string, traceId?: string) {
+  // One fetch at a time per set: a burst of tokens with a new kid waits on
+  // the same answer.
+  if (jwksPending?.uri !== uri) {
+    const value = (async () => {
+      try {
+        const jwks = (await fetchJson(uri, traceId)) as JSONWebKeySet;
+        const keys = createLocalJWKSet(jwks);
+        jwksCache = { uri, at: Date.now(), value: keys };
+        return keys;
+      } finally {
+        jwksPending = null;
+      }
+    })();
+    jwksPending = { uri, value };
   }
-  const jwks = (await fetchJson(discovery.jwks_uri, traceId)) as JSONWebKeySet;
-  const value = createLocalJWKSet(jwks);
-  jwksCache = { uri: discovery.jwks_uri, at: now, value };
-  return value;
+  return await jwksPending.value;
+}
+
+/**
+ * Note a retired signing key (signing_key.retired, ADR 0028): it is refused
+ * from now on, and the cached set is dropped so the next verification
+ * fetches what the issuer publishes now.
+ */
+export function forgetSigningKey(kid: string) {
+  retiredKids.delete(kid);
+  retiredKids.add(kid);
+  if (retiredKids.size > RETIRED_MAX) {
+    retiredKids.delete(retiredKids.values().next().value as string);
+  }
+  jwksCache = null;
+}
+
+/**
+ * The issuer's keys, for jwtVerify. Every Admetos token Operate verifies (ID,
+ * logout, person and agent tokens) goes through this one set: trusted for
+ * two minutes, fetched again at once for an unknown kid (at most every 30
+ * seconds), and a kid Admetos retired is refused whatever the set holds.
+ * Retirement arrives on the event bus in Convex, so each verification asks
+ * it: every instance refuses the key from the moment the event landed.
+ */
+export function issuerKeys(discovery: Discovery, traceId?: string): JWTVerifyGetKey {
+  const uri = discovery.jwks_uri;
+  return async (header, token) => {
+    if (header.kid !== undefined) {
+      if (retiredKids.has(header.kid)) throw new errors.JWKSNoMatchingKey();
+      if (await isSigningKeyRetired(header.kid)) {
+        forgetSigningKey(header.kid);
+        throw new errors.JWKSNoMatchingKey();
+      }
+    }
+    const cached = jwksCache?.uri === uri ? jwksCache : null;
+    const keys =
+      cached && Date.now() - cached.at < JWKS_CACHE_MAX_AGE_MS
+        ? cached.value
+        : await fetchKeys(uri, traceId);
+    try {
+      return await keys(header, token);
+    } catch (err) {
+      const at = jwksCache?.uri === uri ? jwksCache.at : 0;
+      if (!(err instanceof errors.JWKSNoMatchingKey) || Date.now() - at < JWKS_COOLDOWN_MS) {
+        throw err;
+      }
+      return await (await fetchKeys(uri, traceId))(header, token);
+    }
+  };
 }
 
 async function verifySigned(
@@ -129,22 +199,14 @@ async function verifySigned(
   typ?: string,
 ): Promise<JWTPayload> {
   const discovery = await discover(config);
-  const options = {
-    issuer: discovery.issuer,
-    audience: config.clientId,
-    algorithms: ALGORITHMS,
-    ...(typ ? { typ } : {}),
-  };
-  try {
-    return (await jwtVerify(token, await keySet(discovery), options)).payload;
-  } catch (err) {
-    // One reload covers a key rotation that happened inside the cache window.
-    if ((err as { code?: string }).code !== "ERR_JWKS_NO_MATCHING_KEY") {
-      throw err;
-    }
-    return (await jwtVerify(token, await keySet(discovery, true), options))
-      .payload;
-  }
+  return (
+    await jwtVerify(token, issuerKeys(discovery), {
+      issuer: discovery.issuer,
+      audience: config.clientId,
+      algorithms: ALGORITHMS,
+      ...(typ ? { typ } : {}),
+    })
+  ).payload;
 }
 
 /** A token that verified cryptographically but fails a protocol rule. */

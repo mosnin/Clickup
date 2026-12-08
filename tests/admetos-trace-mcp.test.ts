@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { continueTrace } from "../convex/_admetosBus";
-import { splitTrace, withTrace } from "../convex/_admetosTrace";
+import {
+  RECEIPT_ID_HEADER,
+  splitReceipt,
+  splitTrace,
+  withReceipt,
+  withTrace,
+} from "../convex/_admetosTrace";
 
 // /api/mcp continues the caller's W3C trace: a valid incoming `traceparent`
 // keeps its trace id, anything else starts a new one, and every credential
@@ -55,7 +61,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-async function call(bearer: string, traceparent?: string) {
+async function call(bearer: string, traceparent?: string, extra: Record<string, string> = {}) {
   const res = await route.POST(
     new Request("https://operate.to/api/mcp", {
       method: "POST",
@@ -64,6 +70,7 @@ async function call(bearer: string, traceparent?: string) {
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
         ...(traceparent !== undefined ? { traceparent } : {}),
+        ...extra,
       },
       body: JSON.stringify({
         jsonrpc: "2.0",
@@ -165,5 +172,49 @@ describe("/api/mcp continues the caller's trace", () => {
       expect(t).toEqual({ credential: "cua_test", traceId: INCOMING });
     }
     expect(inbound()).toEqual([]);
+  });
+});
+
+// The Admetos MCP gateway names the policy receipt it let a call through
+// under in `admetos-receipt-id`. Operate keeps it only on an Admetos agent's
+// call and only in the contract's shape, carries it inside the trace, and
+// never reads it to decide access (the credential hashes the same with or
+// without it; tests/admetos-claims.test.ts follows it onto claim.made).
+describe("the gateway's policy receipt", () => {
+  const RECEIPT = "pdr_01JEXAMPLE.receipt:7";
+  const receipts = () => traces().map((t) => splitReceipt(t.credential));
+
+  it("rides inside the trace and comes off whole", () => {
+    const carried = withTrace(withReceipt("cua_key", RECEIPT), INCOMING);
+    const { credential, traceId } = splitTrace(carried);
+    expect(traceId).toBe(INCOMING);
+    expect(splitReceipt(credential)).toEqual({ credential: "cua_key", receiptId: RECEIPT });
+    expect(splitReceipt("cua_key")).toEqual({ credential: "cua_key" });
+    for (const bad of ["", "pdr 1", "pdr/1", "x".repeat(101), "pdr\n1"]) {
+      expect(withReceipt("cua_key", bad)).toBe("cua_key");
+      expect(splitReceipt(`cua_key receipt=${bad}`)).toEqual({ credential: `cua_key receipt=${bad}` });
+    }
+    expect(withReceipt("cua_key", null)).toBe("cua_key");
+  });
+
+  it("reaches every credential of an Admetos agent's call", async () => {
+    await call("admetos-agent", VALID, { [RECEIPT_ID_HEADER]: RECEIPT });
+    expect(receipts().length).toBeGreaterThanOrEqual(2);
+    for (const r of receipts()) expect(r).toEqual({ credential: "admetos-agent", receiptId: RECEIPT });
+  });
+
+  it("is dropped in any other shape", async () => {
+    await call("admetos-agent", VALID, { [RECEIPT_ID_HEADER]: "pdr/not;a receipt" });
+    expect(receipts().length).toBeGreaterThanOrEqual(2);
+    for (const r of receipts()) expect(r).toEqual({ credential: "admetos-agent" });
+  });
+
+  it("is never kept for a caller the gateway did not send", async () => {
+    for (const bearer of ["cua_test", "admetos-person"]) {
+      credentials.length = 0;
+      await call(bearer, VALID, { [RECEIPT_ID_HEADER]: RECEIPT });
+      expect(receipts().length).toBeGreaterThanOrEqual(2);
+      for (const r of receipts()) expect(r).toEqual({ credential: bearer });
+    }
   });
 });

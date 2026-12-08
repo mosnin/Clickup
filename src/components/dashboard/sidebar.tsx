@@ -562,11 +562,7 @@ function FavoritesGroup() {
                         className="size-4 text-micro"
                       />
                     ) : f.color ? (
-                      <span
-                        aria-hidden
-                        className="inline-block size-2 flex-shrink-0 rounded-full"
-                        style={{ backgroundColor: f.color }}
-                      />
+                      null
                     ) : (
                       <Star className="size-3.5" aria-hidden />
                     )}
