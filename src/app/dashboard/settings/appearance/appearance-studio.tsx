@@ -877,7 +877,7 @@ function ChartSpecimen({ style }: { style: ChartStyle }) {
 function GlyphSpecimen({ style }: { style: AgentIconStyle }) {
   const fill = identityFill("Ada");
   if (style === "dot") {
-    return <span aria-hidden style={fill} className="size-3 rounded-[2px]" />;
+    return <span aria-hidden style={fill} className="size-3 rounded-xs" />;
   }
   if (style === "glyph") {
     return (

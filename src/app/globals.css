@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./squircle.css";
 
 /* Vendored shell primitives (components/ui) style their dark states with
    `dark:` classes; our theme mechanism is the data-theme attribute the

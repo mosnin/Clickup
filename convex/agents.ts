@@ -624,7 +624,7 @@ export const create = mutation({
       args.capabilities,
       "capabilities",
     );
-    return await ctx.db.insert("agents", {
+    const agentId = await ctx.db.insert("agents", {
       name: args.name.trim(),
       description: args.description,
       emoji: args.emoji,
@@ -635,6 +635,16 @@ export const create = mutation({
       createdByClerkId: identity.subject,
       createdAt: Date.now(),
     });
+    await emitEvent(ctx, {
+      scopeType: args.parentType,
+      scopeId: args.parentId,
+      type: "agent.created",
+      actor: { type: "user", id: identity.subject, name: "A teammate" },
+      entityType: "agent",
+      entityId: agentId,
+      entityTitle: args.name.trim(),
+    });
+    return agentId;
   },
 });
 
@@ -655,7 +665,8 @@ export const update = mutation({
     notifySecret: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
-    await requireAgentManageAccess(ctx, args.agentId);
+    const { subject } = await requireAgentManageAccess(ctx, args.agentId);
+    const before = await ctx.db.get(args.agentId);
     const patch: Record<string, unknown> = {};
     if (args.name !== undefined && args.name.trim()) {
       patch.name = args.name.trim();
@@ -720,6 +731,19 @@ export const update = mutation({
       patch.notifySecret = args.notifySecret || undefined;
     }
     await ctx.db.patch(args.agentId, patch);
+    // A pause or a resume is a fact others read (the activity feed, and the
+    // Admetos agent registry through the bus): say it happened.
+    if (before && args.status !== undefined && args.status !== before.status) {
+      await emitEvent(ctx, {
+        scopeType: before.parentType,
+        scopeId: before.parentId,
+        type: args.status === "paused" ? "agent.paused" : "agent.resumed",
+        actor: { type: "user", id: subject, name: "A teammate" },
+        entityType: "agent",
+        entityId: before._id,
+        entityTitle: (patch.name as string | undefined) ?? before.name,
+      });
+    }
   },
 });
 
@@ -740,6 +764,16 @@ export const remove = mutation({
       });
     }
     await revokeAdmetosAgentTokens(ctx, agentId);
+    // The registry's record of it ends too (ADR 0055): a tombstone, not a silence.
+    await emitEvent(ctx, {
+      scopeType: agent.parentType,
+      scopeId: agent.parentId,
+      type: "agent.removed",
+      actor: { type: "user", id: subject, name: "A teammate" },
+      entityType: "agent",
+      entityId: agent._id,
+      entityTitle: agent.name,
+    });
     const keys = await ctx.db
       .query("agentKeys")
       .withIndex("by_agent", (q) => q.eq("agentId", agentId))

@@ -17,6 +17,7 @@ import {
 import { requireDecisionImpactsResolved } from "./decisions";
 import { enqueueAgentPingDelivery } from "./agentPingDeliveries";
 import { listUserSpaces } from "./_userSpaces";
+import { requireApprovingTeam } from "./_admetosTeams";
 import {
   approveRefusal,
   awaitingApproval,
@@ -724,6 +725,8 @@ export async function updateTaskCore(
             `This task needs ${needed} people to approve it before it can be completed.`,
           );
         }
+        // Finishing a task held for a team is that team's approval to give.
+        if (willBeDone) await requireApprovingTeam(ctx, task, actor.id);
       }
     }
   }
@@ -1501,6 +1504,8 @@ export const approve = mutation({
     if (task.callApproval !== undefined) {
       throw new ConvexError(approveRefusal(task.callApproval));
     }
+    // Held for a team (Admetos ADR 0044): only its people may approve.
+    await requireApprovingTeam(ctx, task, identity.subject);
     const actor = await userActor(ctx, identity.subject);
     const needed = task.approvalsRequired ?? 1;
     if (needed > 1) {
