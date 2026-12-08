@@ -67,43 +67,42 @@ export function ModeSwitcher({
   return (
     <div className={cn("w-full", className)}>
       {subscription}
-      <div
-        className={cn(
-          "segmented w-full",
-          collapsible && "group-data-[collapsible=icon]:hidden",
-        )}
-        role="group"
-        aria-label="Switch dashboard"
-      >
-        {MODES.map(({ mode, label, href, Icon }) => (
-          <Link
-            key={mode}
-            href={href}
-            onClick={(event) => onModeClick(event, href)}
-            aria-current={active === mode ? "page" : undefined}
-            className={cn(
-              // `flex` is load-bearing and was missing. Without it the link
-              // is not a flex container, so `justify-center` and `gap` do
-              // nothing and the icon, label and badge lay out as inline
-              // content — which WRAPS. Chat's panel is wide enough that it
-              // happened to fit on one line; the Work sidebar is narrower, so
-              // there the label fell under its own icon and the two halves
-              // ran into each other. One control, two shells, and only one of
-              // them revealed the bug.
-              "flex min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap",
-              active === mode && "segmented-on",
-            )}
-          >
-            <Icon aria-hidden className="size-3.5 shrink-0" />
-            <span className="truncate">{label}</span>
-            {/* Only ever on the side you are not standing in: a count of what
-                is waiting on the screen you are already looking at is a number
-                that argues with the screen. */}
-            {active === mode ? null : (
-              <ModeBadge count={countFor(mode)} label={label} />
-            )}
-          </Link>
-        ))}
+      {/* The rail hides the segmented control from a wrapper, not from the
+          control itself: `.segmented` sets `display: inline-flex` outside any
+          cascade layer, which beats the layered `hidden` utility, so the
+          control used to stay on the icon rail with its Chat half clipped. */}
+      <div className={cn(collapsible && "group-data-[collapsible=icon]:hidden")}>
+        <div className="segmented w-full" role="group" aria-label="Switch dashboard">
+          {MODES.map(({ mode, label, href, Icon }) => (
+            <Link
+              key={mode}
+              href={href}
+              onClick={(event) => onModeClick(event, href)}
+              aria-current={active === mode ? "page" : undefined}
+              className={cn(
+                // `flex` is load-bearing and was missing. Without it the link
+                // is not a flex container, so `justify-center` and `gap` do
+                // nothing and the icon, label and badge lay out as inline
+                // content — which WRAPS. Chat's panel is wide enough that it
+                // happened to fit on one line; the Work sidebar is narrower, so
+                // there the label fell under its own icon and the two halves
+                // ran into each other. One control, two shells, and only one of
+                // them revealed the bug.
+                "flex min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap",
+                active === mode && "segmented-on",
+              )}
+            >
+              <Icon aria-hidden className="size-3.5 shrink-0" />
+              <span className="truncate">{label}</span>
+              {/* Only ever on the side you are not standing in: a count of what
+                  is waiting on the screen you are already looking at is a number
+                  that argues with the screen. */}
+              {active === mode ? null : (
+                <ModeBadge count={countFor(mode)} label={label} />
+              )}
+            </Link>
+          ))}
+        </div>
       </div>
 
       {collapsible ? (

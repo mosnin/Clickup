@@ -591,12 +591,17 @@ function SidebarMenuAction({
 
 function SidebarMenuBadge({
   className,
+  variant = "plain",
   ...props
-}: React.ComponentProps<"div">) {
+}: React.ComponentProps<"div"> & {
+  /** `coin`: a filled ink disc, for a count that is waiting on you (`.ink-coin`). */
+  variant?: "plain" | "coin"
+}) {
   return (
     <div
       data-slot="sidebar-menu-badge"
       data-sidebar="menu-badge"
+      data-variant={variant}
       className={cn(
         "text-sidebar-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-medium tabular-nums select-none",
         "peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[active=true]/menu-button:text-sidebar-accent-foreground",
@@ -604,6 +609,7 @@ function SidebarMenuBadge({
         "peer-data-[size=default]/menu-button:top-1.5",
         "peer-data-[size=lg]/menu-button:top-2.5",
         "group-data-[collapsible=icon]:hidden",
+        variant === "coin" && "ink-coin",
         className
       )}
       {...props}

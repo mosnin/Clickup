@@ -451,7 +451,7 @@ function AgentRow({
         </span>
       </SidebarMenuButton>
       {agent.needsYou > 0 && (
-        <SidebarMenuBadge className="ink-coin">
+        <SidebarMenuBadge variant="coin">
           {agent.needsYou > 99 ? "99+" : agent.needsYou}
         </SidebarMenuBadge>
       )}
@@ -500,7 +500,9 @@ function AgentPanel({
   return (
     <div id={id} className="mt-1 mb-2 space-y-2 px-2 text-xs group-data-[collapsible=icon]:hidden">
       {line && (
-        <p className="text-muted-foreground">
+        // Under the agent's name, so it reads as part of the row: the row's
+        // 8px padding, the glyph's 30px and the 8px gap, less this panel's 8px.
+        <p className="pl-9.5 text-muted-foreground">
           {line}
           {agent.workingOn && agent.presence === "working" && (
             <>
