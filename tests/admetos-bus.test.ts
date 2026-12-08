@@ -18,6 +18,7 @@ import { OPERATE_OBJECTS } from "../convex/_admetosObjects";
 import { expectationClaim, expectationVerdict } from "../convex/_admetosClaims";
 import manifest from "../public/.well-known/admetos-app.json";
 import { internal } from "../convex/_generated/api";
+import type { Id } from "../convex/_generated/dataModel";
 import { seedDefaultStatuses } from "../convex/listStatuses";
 
 // Operate publishes a small set of its events to the Admetos event bus with
@@ -664,6 +665,16 @@ describe("publishing", () => {
     expect((await run(bus(429))).kind).toBe("retry");
     expect((await run(bus(400))).kind).toBe("dropped");
     expect((await run(bus(403))).kind).toBe("dropped");
+    // The delivery contract's reading (publishVerdict, ADR 0060): a conflict
+    // or an early request is retried, a hop or cycle refusal and an
+    // unlinked budget are final, and a refusal's reason never carries the body.
+    expect((await run(bus(409))).kind).toBe("retry");
+    expect((await run(bus(408))).kind).toBe("retry");
+    expect((await run(bus(425))).kind).toBe("retry");
+    expect((await run(bus(422))).kind).toBe("dropped");
+    const budget = (url: string) =>
+      url.endsWith("/oauth2/token") ? happy(url) : json(429, { error: "secret detail", code: "unlinked_budget" });
+    expect(await run(budget)).toEqual({ kind: "dropped", reason: "bus HTTP 429 unlinked_budget", status: 429 });
     expect(
       (
         await publishToBus(env, CFG, {
@@ -736,9 +747,14 @@ describe("emitEvent scheduling", () => {
         entityTitle: "A task",
       });
       const fns = await ctx.db.system.query("_scheduled_functions").collect();
-      return fns
-        .filter((f) => f.name.startsWith("admetosBus"))
-        .map((f) => f.args[0] as { orgId: string; attempt: number });
+      return Promise.all(
+        fns
+          .filter((f) => f.name.startsWith("admetosBus"))
+          .map(async (f) => {
+            const { outboxId } = f.args[0] as { outboxId: Id<"admetosOutbox"> };
+            return { args: f.args[0], row: await ctx.db.get(outboxId) };
+          }),
+      );
     });
   }
 
@@ -750,7 +766,14 @@ describe("emitEvent scheduling", () => {
     configure();
     const jobs = await scheduled({ orgId: ORG });
     expect(jobs).toHaveLength(1);
-    expect(jobs[0]).toMatchObject({ orgId: ORG, attempt: 0 });
+    // The row commits with the event, held by the first attempt (ADR 0060).
+    expect(jobs[0]!.row).toMatchObject({
+      orgId: ORG,
+      type: "com.admetos.operate.task.created",
+      status: "pending",
+      attempts: 0,
+      claimId: "first",
+    });
   });
 
   it("skips workspaces with no org, personal scope and unmapped types", async () => {

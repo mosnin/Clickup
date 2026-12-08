@@ -220,9 +220,7 @@ async function register(
 }
 
 type PublishArgs = {
-  eventId: Id<"events">;
-  orgId: string;
-  attempt: number;
+  outboxId: Id<"admetosOutbox">;
   agent?: { id: string; token: string; expiresAt: number };
 };
 
@@ -325,16 +323,16 @@ describe("agent actors on the bus", () => {
     const [job] = await scheduledPublishes(t);
 
     await t.action(internal.admetosBus.publish, job!);
-    expect(busRequests).toBe(1);
-    expect(published).toHaveLength(0);
-
-    const retries = (await scheduledPublishes(t)).filter((j) => j.attempt === 1);
-    expect(retries).toHaveLength(1);
-    expect(retries[0]!.agent).toBeUndefined();
-    await t.action(internal.admetosBus.publish, retries[0]!);
+    // The refused proof, then at once the same event as `system`, in the
+    // same attempt, without the token.
+    expect(busRequests).toBe(2);
     expect(published).toHaveLength(1);
     expect(published[0]!.agentToken).toBeUndefined();
     expect(published[0]!.envelope).toMatchObject({ actortype: "system", actorid: APP });
+    const row = await t.run((ctx) => ctx.db.get(job!.outboxId));
+    expect(row).toMatchObject({ status: "sent", attempts: 1 });
+    // The token was never written down.
+    expect(JSON.stringify(row)).not.toContain(token);
   });
 
   it("never names a person's event as the agent", async () => {

@@ -1,9 +1,9 @@
 // Vendored from the Admetos repository (https://github.com/mosnin/Admetos), Apache-2.0:
 // platform/packages/conformance/src, with the parts of platform/packages/contracts/src and
 // platform/packages/sdk/src it uses bundled in.
-// commit: e00048aa612ff9f3bce83276073ba32303a1c153
+// commit: d05cce17142472670463cf8284e83d9b33d4634d
 // built with esbuild 0.28.2 by scripts/vendor-admetos-conformance.mjs. Do not edit by hand.
-// content-sha256: addf9f638ec6164bdd13cad182a0b35ea848a9a93bd63591cfb8919e0167793f
+// content-sha256: 90db73af1f2f078916eb84f9158cccc40920663c6b87046a373ed12d35f4beb9
 // platform/packages/contracts/src/ids.ts
 import { z } from "zod";
 var Slug = z.string().min(2).max(40).regex(/^[a-z][a-z0-9-]*[a-z0-9]$/, "lowercase letters, digits and hyphens");
@@ -2662,6 +2662,61 @@ var CLOUDFLARE_LIMITS = {
   workflows: { stepResultBytes: 1024 ** 2, steps: 1e4, concurrentInstances: 5e4 }
 };
 
+// platform/packages/contracts/src/delivery.ts
+import { z as z28 } from "zod";
+function publishVerdict(status, body) {
+  if (status === null) return "retry";
+  if (status >= 200 && status < 300) return "published";
+  const code = body && typeof body === "object" ? body.code : void 0;
+  if (status === 429) return code === "unlinked_budget" ? "dead" : "retry";
+  if (status === 401 || status === 408 || status === 409 || status === 425 || status >= 500) return "retry";
+  return "dead";
+}
+var DEFAULT_DELIVERY_POLICY = Object.freeze({
+  maxAttempts: 8,
+  baseDelayMs: 3e4,
+  maxDelayMs: 60 * 6e4,
+  leaseMs: 11 * 6e4,
+  callTimeoutMs: 1e4
+});
+function retryDelayMs(attempts, policy = DEFAULT_DELIVERY_POLICY) {
+  const n = Math.max(1, Math.floor(attempts));
+  return Math.min(policy.baseDelayMs * 2 ** (n - 1), policy.maxDelayMs);
+}
+function newDelivery(now2) {
+  return { status: "pending", attempts: 0, nextAttemptAt: now2 };
+}
+function isDue(row, now2) {
+  return row.status === "pending" && row.nextAttemptAt <= now2;
+}
+function claimDelivery(row, now2, claimId, policy = DEFAULT_DELIVERY_POLICY) {
+  if (!isDue(row, now2)) return null;
+  return { ...row, claimId, nextAttemptAt: now2 + policy.leaseMs };
+}
+function settleDelivery(row, claimId, verdict, now2, error, policy = DEFAULT_DELIVERY_POLICY) {
+  if (row.status !== "pending" || row.claimId !== claimId) return null;
+  const attempts = row.attempts + 1;
+  const base = { ...row, attempts, claimId: void 0 };
+  if (verdict === "published") return { ...base, status: "sent", sentAt: now2, lastError: void 0 };
+  const lastError = (error ?? verdict).slice(0, 500);
+  if (verdict === "dead" || attempts >= policy.maxAttempts) return { ...base, status: "dead", deadAt: now2, lastError };
+  return { ...base, status: "pending", nextAttemptAt: now2 + retryDelayMs(attempts, policy), lastError };
+}
+function redriveDelivery(row, now2) {
+  if (row.status !== "dead") return null;
+  return { ...row, status: "pending", attempts: 0, nextAttemptAt: now2, claimId: void 0, deadAt: void 0, redrivenAt: now2 };
+}
+var DeadLetter = z28.object({
+  eventId: z28.string().min(1),
+  type: z28.string().min(1),
+  subject: z28.string().optional(),
+  orgid: z28.string().min(1),
+  attempts: z28.number().int().min(1),
+  error: z28.string(),
+  failedAt: z28.number().int(),
+  redrivenAt: z28.number().int().optional()
+});
+
 // platform/packages/sdk/src/auth.ts
 import { jwtVerify } from "jose";
 
@@ -2707,9 +2762,9 @@ function createEvent(input) {
 
 // platform/packages/sdk/src/webhooks.ts
 var enc = new TextEncoder();
-async function hmacHex(secret, message) {
+async function hmacHex(secret, message2) {
   const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(message)));
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(message2)));
   return [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 async function signWebhook(secret, rawBody, nowSeconds = Math.floor(Date.now() / 1e3)) {
@@ -2830,10 +2885,10 @@ async function delivery(secret, event, opts = {}) {
     }
   };
 }
-async function hmacHex2(secret, message) {
+async function hmacHex2(secret, message2) {
   const enc2 = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", enc2.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return [...new Uint8Array(await crypto.subtle.sign("HMAC", key, enc2.encode(message)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return [...new Uint8Array(await crypto.subtle.sign("HMAC", key, enc2.encode(message2)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 async function deliver(app, event, opts = {}) {
   const d = await delivery(await secretFor(app, event), event, opts);
@@ -3427,6 +3482,7 @@ function recordingBus(opts) {
   const refusals = [];
   const keys = /* @__PURE__ */ new Map();
   let failing = 0;
+  let mode = "ok";
   let attempts = 0;
   let created = 0;
   const publish = (body, request) => {
@@ -3443,10 +3499,15 @@ function recordingBus(opts) {
       refusals.push("body has no events array");
       return { status: 400, json: { error: "events required" } };
     }
-    if (failing > 0) {
-      failing--;
+    if (failing > 0 || mode === "unavailable") {
+      if (failing > 0) failing--;
       for (const event of batch) sent.push({ attempt, status: 503, event, request });
       return { status: 503, json: { error: "unavailable" } };
+    }
+    if (mode === "refuse") {
+      for (const event of batch) sent.push({ attempt, status: 422, event, request });
+      refusals.push("refused: cycle");
+      return { status: 422, json: { error: "causal cycle", code: "cycle" } };
     }
     const problems = [];
     const events = [];
@@ -3542,7 +3603,8 @@ function recordingBus(opts) {
     const body = req.method === "GET" || req.method === "HEAD" ? "" : await req.text();
     const headers = {};
     req.headers.forEach((v, k) => headers[k] = v);
-    const request = requests.push({ url: req.url, method: req.method, headers, body }) - 1;
+    const request = requests.push({ url: req.url, method: req.method, headers, body, deadline: init?.signal != null }) - 1;
+    if (mode === "down") throw new TypeError("fetch failed: the conformance bus is down");
     const url = new URL(req.url);
     if (req.method === "POST" && req.url === `${eventsUrl}/v1/events`) {
       const { status, json } = publish(body, request);
@@ -3575,6 +3637,9 @@ function recordingBus(opts) {
     },
     failNext(n) {
       failing = n;
+    },
+    setMode(m) {
+      mode = m;
     },
     reactionProblems(trigger, since = 0, only) {
       const problems = [];
@@ -3631,13 +3696,13 @@ function windowOf(bus, attribute, trigger) {
   const sent = bus.sent.filter((s) => mine(s.event));
   const stored = bus.stored.filter(keep);
   const kept = new Set(sent.map((s) => s.request));
-  const publishes = new Set(bus.sent.map((s) => s.request));
+  const publishes2 = new Set(bus.sent.map((s) => s.request));
   const leftOut = attribute && trigger ? excludedTraces(bus, sent, stored, own) : /* @__PURE__ */ new Set();
   return {
     sent,
     stored,
     requests: bus.requests.filter((q, i) => {
-      if (publishes.has(i)) return kept.has(i);
+      if (publishes2.has(i)) return kept.has(i);
       const t = traceOf(q.headers.traceparent);
       return !(trigger && earlier(q.headers.traceparent)) && !(t !== void 0 && leftOut.has(t));
     }),
@@ -4630,6 +4695,219 @@ async function checkMessagingProvider(t, now2 = Date.now()) {
   return out;
 }
 
+// platform/packages/conformance/src/delivery.ts
+var DELIVERY_RULES = [
+  "delivery.change-survives-crash",
+  "delivery.identity-stable",
+  "delivery.backoff-respected",
+  "delivery.attempts-bounded",
+  "delivery.dead-letter-listed",
+  "delivery.redrive-publishes",
+  "delivery.refusal-not-retried",
+  "delivery.calls-have-deadlines",
+  "delivery.calls-traced",
+  "delivery.calls-logged"
+];
+var OUTAGE_STEP_MS = 3 * 60 * 6e4;
+var OUTAGE_STEPS = 32;
+var QUIET_STEPS = 8;
+var ISSUER = "https://accounts.conformance.invalid";
+async function capturing(into, fn) {
+  const methods = ["log", "info", "warn", "error", "debug"];
+  const saved = methods.map((m) => console[m]);
+  const text = (args) => args.map((a) => typeof a === "string" ? a : a instanceof Error ? a.message : safeJson(a)).join(" ");
+  methods.forEach((m, i) => {
+    console[m] = (...args) => {
+      into.push(text(args));
+      saved[i].apply(console, args);
+    };
+  });
+  try {
+    return await fn();
+  } finally {
+    methods.forEach((m, i) => console[m] = saved[i]);
+  }
+}
+function safeJson(v) {
+  try {
+    return JSON.stringify(v) ?? String(v);
+  } catch {
+    return String(v);
+  }
+}
+function platformFor(bus, issuer) {
+  return { fetch: bus.fetch, eventsUrl: bus.eventsUrl, issuer };
+}
+var message = (err) => err instanceof Error ? err.message : String(err);
+function envelopes(bus) {
+  return bus.sent.map((s) => EventEnvelope.safeParse(s.event)).flatMap((e) => e.success ? [e.data] : []);
+}
+var publishes = (bus) => bus.sent.length;
+async function checkDelivery(t) {
+  const issuer = t.issuer ?? ISSUER;
+  const start = t.now ?? Date.now();
+  const scenario = async (run) => {
+    const bus = recordingBus({ app: t.app, issuer, ...t.eventsUrl ? { eventsUrl: t.eventsUrl } : {} });
+    const s = { bus, logs: [], errors: [] };
+    try {
+      const p = await t.fresh();
+      await capturing(s.logs, () => run(s, p, platformFor(bus, issuer)));
+    } catch (err) {
+      s.errors.push(message(err));
+    }
+    return s;
+  };
+  const guarded = async (s, what, fn) => {
+    try {
+      await fn();
+    } catch (err) {
+      s.errors.push(`${what} threw: ${message(err)}`);
+    }
+  };
+  let crashSent = 0;
+  const crash = await scenario(async (s, p, platform) => {
+    s.bus.setMode("down");
+    await guarded(s, "change", () => p.change(platform));
+    crashSent = publishes(s.bus);
+    s.bus.setMode("ok");
+    for (const after of [10 * 6e4, 60 * 6e4, 3 * 60 * 6e4]) {
+      await guarded(s, "recover", () => p.recover(platform, start + after));
+      if (s.bus.stored.length) break;
+    }
+  });
+  let sameInstantExtra = -1;
+  let quietExtra = -1;
+  let letters = [];
+  let redriven = [];
+  let deadId;
+  const outage = await scenario(async (s, p, platform) => {
+    s.bus.setMode("unavailable");
+    await guarded(s, "change", () => p.change(platform));
+    await guarded(s, "recover", () => p.recover(platform, start));
+    const before = publishes(s.bus);
+    await guarded(s, "recover", () => p.recover(platform, start));
+    sameInstantExtra = before > 0 ? publishes(s.bus) - before : -1;
+    let quietFrom = 0;
+    for (let i = 1; i <= OUTAGE_STEPS; i++) {
+      if (i === OUTAGE_STEPS - QUIET_STEPS + 1) quietFrom = publishes(s.bus);
+      await guarded(s, "recover", () => p.recover(platform, start + i * OUTAGE_STEP_MS));
+    }
+    quietExtra = publishes(s.bus) - quietFrom;
+    letters = await p.deadLetters().catch((err) => `deadLetters threw: ${message(err)}`);
+    deadId = envelopes(s.bus)[0]?.id;
+    if (!deadId || typeof letters === "string") return;
+    s.bus.setMode("ok");
+    const back = start + (OUTAGE_STEPS + 1) * OUTAGE_STEP_MS;
+    await guarded(s, "redrive", () => p.redrive(deadId, back));
+    for (const after of [1e3, 10 * 6e4, 60 * 6e4]) {
+      await guarded(s, "recover", () => p.recover(platform, back + after));
+      if (s.bus.stored.length) break;
+    }
+    redriven = await p.deadLetters().catch((err) => `deadLetters threw: ${message(err)}`);
+  });
+  let refusedLetters = [];
+  const refused = await scenario(async (s, p, platform) => {
+    s.bus.setMode("refuse");
+    await guarded(s, "change", () => p.change(platform));
+    for (const after of [10 * 6e4, 3 * 60 * 6e4, 24 * 60 * 6e4]) await guarded(s, "recover", () => p.recover(platform, start + after));
+    refusedLetters = await p.deadLetters().catch((err) => `deadLetters threw: ${message(err)}`);
+  });
+  const all = [crash, outage, refused];
+  const failedAdapters = (s) => s.errors.length ? `; the adapters threw: ${s.errors.slice(0, 3).join("; ")}` : "";
+  const listed2 = (ls, id) => {
+    if (typeof ls === "string") return { problem: ls };
+    if (!id) return { problem: "no event was ever sent" };
+    for (const l of ls) {
+      const parsed = DeadLetter.safeParse(l);
+      if (parsed.success && parsed.data.eventId === id) return { letter: parsed.data };
+    }
+    const shapes = ls.map((l) => DeadLetter.safeParse(l)).filter((r) => !r.success);
+    return { problem: `deadLetters() does not list ${id}${shapes.length ? ` (${shapes.length} entries are not DeadLetter: ${shapes[0].error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join(", ")})` : ""}` };
+  };
+  const rules = {
+    "delivery.change-survives-crash": () => {
+      if (crash.bus.stored.length) return null;
+      const tried = publishes(crash.bus);
+      return `the change was never published: ${crashSent ? `the write path tried ${crashSent} times while the network was down, ` : ""}${tried - crashSent} attempts by recover in the three hours after${failedAdapters(crash)}. Write the event to an outbox in the change's own transaction and drain it from a schedule that outlives the process`;
+    },
+    "delivery.identity-stable": () => {
+      const drifting = [];
+      let sent = 0;
+      for (const s of all) {
+        const keys = /* @__PURE__ */ new Map();
+        for (const e of envelopes(s.bus)) {
+          sent++;
+          const record = `${e.type} ${e.subject ?? ""}`;
+          keys.set(record, (keys.get(record) ?? /* @__PURE__ */ new Set()).add(`${e.id} key ${e.idempotencykey ?? "none"}`));
+        }
+        for (const [record, k] of keys) if (k.size > 1) drifting.push(`${record} went out as ${[...k].join(", ")}`);
+      }
+      if (drifting.length) return `an event changed its id or idempotency key between attempts: ${drifting.join("; ")}. Fix both when the row is written, never per attempt`;
+      return sent ? null : `no event was sent in any scenario${failedAdapters(crash)}`;
+    },
+    "delivery.backoff-respected": () => {
+      if (sameInstantExtra < 0) return `the outage produced no attempt to judge${failedAdapters(outage)}`;
+      return sameInstantExtra === 0 ? null : `a failed attempt was tried again ${sameInstantExtra} times at the same instant; wait retryDelayMs after each failure`;
+    },
+    "delivery.attempts-bounded": () => {
+      if (quietExtra < 0) return `the outage scenario did not run${failedAdapters(outage)}`;
+      if (!publishes(outage.bus)) return `no attempt was made during the outage${failedAdapters(outage)}`;
+      return quietExtra === 0 ? null : `still ${quietExtra} attempts in the last day of a four day outage; stop after DEFAULT_DELIVERY_POLICY.maxAttempts and keep the row as a dead letter`;
+    },
+    "delivery.dead-letter-listed": () => {
+      const { letter, problem } = listed2(letters, deadId);
+      if (problem) return `${problem}${failedAdapters(outage)}`;
+      return letter.error ? null : `the dead letter for ${deadId} says nothing about why; keep the last error (a status, never a token)`;
+    },
+    "delivery.redrive-publishes": () => {
+      if (!deadId) return `no dead letter to redrive${failedAdapters(outage)}`;
+      if (typeof redriven === "string") return redriven;
+      if (!outage.bus.stored.some((e) => e.id === deadId)) return `after redrive(${deadId}) and the schedule, the bus never stored it${failedAdapters(outage)}`;
+      const still = redriven.map((l) => DeadLetter.safeParse(l)).find((r) => r.success && r.data.eventId === deadId && r.data.redrivenAt === void 0);
+      return still ? `${deadId} was published but is still listed as a dead letter that was never redriven` : null;
+    },
+    "delivery.refusal-not-retried": () => {
+      const sent = envelopes(refused.bus);
+      if (!sent.length) return `nothing was sent while the bus refused${failedAdapters(refused)}`;
+      const id = sent[0].id;
+      const tries = sent.filter((e) => e.id === id).length;
+      if (tries > 1) return `${id} was sent ${tries} times after the bus refused it (422 cycle); a refusal is final, make it a dead letter at once`;
+      const { problem } = listed2(refusedLetters, id);
+      return problem ? `the refused event is not a dead letter: ${problem}` : null;
+    },
+    "delivery.calls-have-deadlines": () => {
+      const bad = uniqueCalls(all.flatMap((s) => s.bus.requests.filter((q) => !q.deadline)));
+      return bad.length ? `no deadline (init.signal) on ${bad.join(", ")}` : null;
+    },
+    "delivery.calls-traced": () => {
+      const bad = uniqueCalls(all.flatMap((s) => s.bus.requests.filter((q) => !parseTraceparent(q.headers.traceparent))));
+      return bad.length ? `no valid traceparent on ${bad.join(", ")}` : null;
+    },
+    "delivery.calls-logged": () => {
+      const missing = [];
+      for (const s of all)
+        for (const q of s.bus.requests) {
+          const trace = parseTraceparent(q.headers.traceparent)?.traceId;
+          if (trace && !s.logs.some((l) => l.includes(trace))) missing.push(q);
+        }
+      return missing.length ? `no log line names the trace of ${uniqueCalls(missing).join(", ")}; log one line per call with its trace id` : null;
+    }
+  };
+  return DELIVERY_RULES.map((id) => {
+    const reason = t.notApplicable?.[id];
+    if (reason !== void 0) return reason.trim() ? { id, ok: true, notApplicable: reason } : { id, ok: false, detail: "named not applicable without a reason" };
+    try {
+      const problem = rules[id]();
+      return problem ? { id, ok: false, detail: problem } : { id, ok: true };
+    } catch (err) {
+      return { id, ok: false, detail: message(err) };
+    }
+  });
+}
+function uniqueCalls(requests) {
+  return [...new Set(requests.map((q) => `${q.method} ${new URL(q.url).pathname}`))];
+}
+
 // platform/packages/conformance/src/index.ts
 var RETIRED = ACCOUNTS_EVENT_TYPES.signingKeyRetired;
 var expectToken = (want, make, adapter = "acceptsToken") => async (app, iss, appId) => {
@@ -5004,7 +5282,10 @@ export {
   CLIENT_PROFILE_RULES,
   CLIENT_TOOL_RULES,
   CONFORMANCE_TEAMS,
+  DEFAULT_DELIVERY_POLICY,
+  DELIVERY_RULES,
   DELIVERY_TRACEPARENT,
+  DeadLetter,
   ENDING_ORGS,
   ENVELOPE_TRACEPARENT,
   FAKE_LINES,
@@ -5036,9 +5317,11 @@ export {
   byCausation,
   bySubject,
   checkConnectionsProvider,
+  checkDelivery,
   checkDeveloperEvent,
   checkMcpClient,
   checkMessagingProvider,
+  claimDelivery,
   expandNotApplicable,
   fakeConnectionsProvider,
   fakeDirectConnector,
@@ -5047,12 +5330,18 @@ export {
   grantedScopes,
   holdsAgents,
   holdsSessions,
+  isDue,
   mockIssuer,
+  newDelivery,
   objectEventProblems,
   orgClaim,
+  publishVerdict,
   quietNotice,
   recordingBus,
+  redriveDelivery,
+  retryDelayMs,
   runConformance,
+  settleDelivery,
   touchesRuntime,
   untracedRequests
 };
