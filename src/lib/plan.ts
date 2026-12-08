@@ -39,6 +39,8 @@
 // — the whole product refuses to let a machine close a question a human said
 // they wanted to close.
 
+import { PLAN_LEVELS, levelOf, normalizeLevel, type PlanLevel } from "./plan-level";
+
 export type NodeKind = "question" | "option" | "evidence" | "decision";
 
 /** Which way a piece of evidence cuts. */
@@ -88,6 +90,16 @@ export type PlanNode = {
    * something survives is worth nothing without somewhere to read it.
    */
   retractedAt: number | null;
+  /**
+   * Questions only: the level somebody chose (src/lib/plan-level.ts). Null when
+   * nobody did, which reads as operational (`levelOf`) but keeps old plans' claims
+   * free of the horizon ranges levels brought in.
+   */
+  level: PlanLevel | null;
+  /** Questions only: the decision one level up this one serves. */
+  servesId: string | null;
+  /** What that decision says, when the reader can see it. */
+  servesBody: string | null;
 };
 
 export const NODE_KINDS: NodeKind[] = [
@@ -157,6 +169,9 @@ export function normalizeNode(input: unknown): PlanNode {
     expectation: kind === "decision" ? (raw.expectation ?? null) : null,
     outcome: kind === "decision" ? (raw.outcome ?? null) : null,
     retractedAt: stamp(raw.retractedAt),
+    level: kind === "question" ? normalizeLevel(raw.level) : null,
+    servesId: kind === "question" ? text(raw.servesId, 64) || null : null,
+    servesBody: kind === "question" ? text(raw.servesBody) || null : null,
   };
 }
 
@@ -215,6 +230,12 @@ export type PlanView = {
   open: QuestionView[];
   settled: QuestionView[];
   counts: Record<QuestionState, number>;
+  /**
+   * The levels this plan's live questions are at, top first. A plan at one
+   * level says nothing by naming it, so the canvas names levels only when
+   * there is more than one.
+   */
+  levels: PlanLevel[];
 };
 
 const STATE_ORDER: QuestionState[] = [
@@ -324,6 +345,7 @@ export function planView(input: unknown): PlanView {
     open: questions.filter((q) => q.state !== "decided"),
     settled: questions.filter((q) => q.state === "decided"),
     counts,
+    levels: PLAN_LEVELS.filter((l) => questions.some((q) => levelOf(q.node.level) === l)),
   };
 }
 

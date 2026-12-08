@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useIdentity } from "@/lib/identity";
 import { useAction, useMutation, useQuery } from "convex/react";
@@ -86,7 +86,7 @@ export function ChatView() {
   }, [activeChannelId, channels, router, scope]);
 
   return (
-    <div className="-mx-4 -my-6 flex h-svh min-w-0 sm:-mx-6">
+    <div className="h-card -mx-4 -mb-10 -mt-6 flex min-w-0 sm:-mx-6">
       <ChannelRail
         scopes={scopes ?? []}
         scope={scope}
@@ -283,6 +283,14 @@ function Room({
     limit: TRANSCRIPT_LIMIT,
   });
   const send = useMutation(api.messages.create);
+  // A card's reply or form answers, posted as the viewer through the
+  // composer's own mutation, in this channel. A failure is the card's to say.
+  const replyFromCard = useCallback(
+    async (body: string) => {
+      await send({ parentType: "channel", parentId: channelId, body });
+    },
+    [send, channelId],
+  );
   const markRead = useMutation(api.chat.markRead);
   const setTopic = useMutation(api.chat.setTopic);
   const createTask = useMutation(api.tasks.create);
@@ -555,6 +563,8 @@ function Room({
                       className={cn(
                         m.authorId === myId ? "text-foreground" : undefined,
                       )}
+                      ui={m.authorIsAgent ? m.ui : undefined}
+                      onCardReply={replyFromCard}
                     />
                   </div>
                 </li>

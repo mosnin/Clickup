@@ -12,6 +12,7 @@ import { notify } from "./notificationCenter";
 import { enqueueAgentPingDelivery } from "./agentPingDeliveries";
 import { bodyPreview, extractRefs } from "./_refs";
 import { scopeChannel } from "./realtime";
+import { checkProgram } from "../src/lib/genui";
 
 async function describeMessageContext(
   ctx: MutationCtx,
@@ -225,6 +226,8 @@ export type CreateMessageArgs = {
   parentMessageId?: Id<"messages">;
   assigneeClerkId?: string;
   mentionIds?: string[];
+  /** An OpenUI Lang program for a card under the words. Agents only, channels only. */
+  ui?: string;
 };
 
 export async function createMessageCore(
@@ -251,6 +254,19 @@ export async function createMessageCore(
   // produce a message whose stored references disagree with its own text.
   const refs = extractRefs(args.body);
 
+  // A card is checked here, in the one core every writer goes through, and
+  // stored as the program alone: nothing the caller sent besides it survives.
+  // Agents only, because a person's card would be a person's words wearing an
+  // interface; channels only, because that is where cards are drawn.
+  let ui: Doc<"messages">["ui"];
+  if (args.ui !== undefined) {
+    if (actor.type !== "agent") throw new ConvexError("Only agents can post cards");
+    if (args.parentType !== "channel") throw new ConvexError("Cards can only be posted in channels");
+    const checked = checkProgram(args.ui);
+    if (!checked.ok) throw new ConvexError(checked.reason);
+    ui = checked.card;
+  }
+
   const messageId = await ctx.db.insert("messages", {
     parentType: args.parentType,
     parentId: args.parentId,
@@ -259,6 +275,7 @@ export async function createMessageCore(
     parentMessageId: args.parentMessageId,
     assigneeClerkId: args.assigneeClerkId,
     refs: refs.length > 0 ? refs : undefined,
+    ui,
     createdAt: Date.now(),
   });
 

@@ -10,6 +10,7 @@ import "@/components/preloader/preloader.css";
 import { Providers } from "./providers";
 import { RegisterServiceWorker } from "@/components/register-service-worker";
 import { OfflineIndicator } from "@/components/offline-indicator";
+import { SquircleRoot } from "@/components/squircle-root";
 
 // Instrument Sans (OFL) — bundled locally so builds never depend on a
 // font CDN. One variable file covers 400–700.
@@ -137,6 +138,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="min-h-dvh bg-background text-foreground antialiased">
+        <SquircleRoot />
         <Providers>{children}</Providers>
         <OfflineIndicator />
         <RegisterServiceWorker />

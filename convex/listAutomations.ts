@@ -3,6 +3,7 @@ import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { requireListAccess } from "./_authz";
+import { isGatedFor, supersedeOnLeave } from "./_gates";
 
 const triggerValidator = v.union(
   v.literal("task_created"),
@@ -121,7 +122,13 @@ export async function applyAutomations(
         const status = await ctx.db.get(
           rule.action.statusId as Id<"listStatuses">,
         );
-        if (status && status.listId === working.listId) {
+        // A rule never carries a task through a gate: only the gate's own
+        // deciders do, so a rule that points into a gated column waits.
+        if (
+          status &&
+          status.listId === working.listId &&
+          !(await isGatedFor(ctx, working, status._id))
+        ) {
           if (working.statusId !== status._id) {
             patch.statusId = status._id;
             if (
@@ -146,6 +153,9 @@ export async function applyAutomations(
     }
     if (Object.keys(patch).length > 0) {
       await ctx.db.patch(working._id, patch);
+      if (patch.statusId !== undefined) {
+        await supersedeOnLeave(ctx, working._id, working.statusId);
+      }
       working = { ...working, ...patch } as Doc<"tasks">;
     }
   }

@@ -8,10 +8,11 @@ import {
 } from "@/components/appearance/customize-provider";
 import { MintablePanelsProvider } from "@/components/appearance/mintable-panels";
 import { StyleStudio } from "@/components/appearance/style-studio";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { SidebarProvider } from "@/components/ui/sidebar";
 // The shell's classes come from the shell, never retyped — see lib/shell.ts
 // for what the drift cost the last time they were written out twice.
-import { SHELL_INSET, SHELL_PAGE, SHELL_PROVIDER } from "@/lib/shell";
+import { SHELL_PROVIDER } from "@/lib/shell";
+import { ShellFrame } from "@/components/dashboard/shell-frame";
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
 import DashboardHome from "@/app/dashboard/page";
 import { galleryData, galleryMutations } from "./stubs/convex-react";
@@ -712,8 +713,7 @@ function Page() {
           <MintablePanelsProvider>
             <SidebarProvider className={SHELL_PROVIDER}>
               <DashboardSidebar />
-              <SidebarInset className={SHELL_INSET}>
-                <div className={SHELL_PAGE}>
+              <ShellFrame>
                   <DashboardHome />
                   {ARRIVAL && (
                     <LapseControl
@@ -731,8 +731,7 @@ function Page() {
                       }}
                     />
                   )}
-                </div>
-              </SidebarInset>
+              </ShellFrame>
             </SidebarProvider>
             {STUDIO && <StudioOpen />}
             <StyleStudio />
