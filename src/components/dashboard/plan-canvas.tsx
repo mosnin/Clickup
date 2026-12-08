@@ -23,6 +23,13 @@ import {
   type QuestionView,
 } from "@/lib/plan";
 import { cn } from "@/lib/utils";
+import {
+  DEFAULT_LEVEL,
+  PLAN_LEVELS,
+  PLAN_LEVEL_LABEL,
+  levelOf,
+  type PlanLevel,
+} from "@/lib/plan-level";
 
 // The plan, as a place.
 //
@@ -61,6 +68,7 @@ export function PlanCanvas({ projectId }: { projectId: string }) {
   const { toast } = useToast();
   const [asking, setAsking] = useState(false);
   const [needsHuman, setNeedsHuman] = useState(false);
+  const [level, setLevel] = useState<PlanLevel>(DEFAULT_LEVEL);
 
   const view = useMemo(() => planView(rows ?? []), [rows]);
 
@@ -84,10 +92,14 @@ export function PlanCanvas({ projectId }: { projectId: string }) {
                 projectId: projectId as Id<"projects">,
                 body,
                 needsHuman,
+                // Unset stays unset: an unchosen level is the default, and
+                // writing it would bind the question's claims to its horizons.
+                level: level === DEFAULT_LEVEL ? undefined : level,
               })
                 .then(() => {
                   setAsking(false);
                   setNeedsHuman(false);
+                  setLevel(DEFAULT_LEVEL);
                 })
                 .catch((e) =>
                   toast(errorMessage(e, "Couldn't raise that"), {
@@ -112,6 +124,20 @@ export function PlanCanvas({ projectId }: { projectId: string }) {
           >
             A person has to settle this one
           </button>
+          {/* The level is known when the question is, like the gate above. */}
+          <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Level">
+            {PLAN_LEVELS.map((l) => (
+              <Button
+                key={l}
+                size="xs"
+                variant={l === level ? "default" : "outline"}
+                aria-pressed={l === level}
+                onClick={() => setLevel(l)}
+              >
+                {PLAN_LEVEL_LABEL[l]}
+              </Button>
+            ))}
+          </div>
         </div>
       ) : (
         <Button variant="outline" size="sm" onClick={() => setAsking(true)}>
@@ -167,7 +193,7 @@ export function PlanCanvas({ projectId }: { projectId: string }) {
       <Stagger className="space-y-4">
         {view.open.map((q) => (
           <StaggerItem key={q.node.id}>
-            <OpenQuestion question={q} />
+            <OpenQuestion question={q} showLevel={view.levels.length > 1} />
           </StaggerItem>
         ))}
       </Stagger>
@@ -179,7 +205,11 @@ export function PlanCanvas({ projectId }: { projectId: string }) {
           </span>
           <div className="mt-2 space-y-1.5">
             {view.settled.map((q) => (
-              <SettledQuestion key={q.node.id} question={q} />
+              <SettledQuestion
+                key={q.node.id}
+                question={q}
+                showLevel={view.levels.length > 1}
+              />
             ))}
           </div>
         </section>
@@ -201,7 +231,14 @@ function StateChip({ state }: { state: QuestionState }) {
   );
 }
 
-function OpenQuestion({ question }: { question: QuestionView }) {
+function OpenQuestion({
+  question,
+  showLevel,
+}: {
+  question: QuestionView;
+  /** Name the level only when the plan holds more than one. */
+  showLevel: boolean;
+}) {
   const addOption = useMutation(api.plans.addOption);
   const decide = useMutation(api.plans.decide);
   const accept = useMutation(api.plans.acceptDecision);
@@ -228,7 +265,13 @@ function OpenQuestion({ question }: { question: QuestionView }) {
             />
             {question.node.authorName} · {timeAgo(question.node.createdAt)}
             {question.node.needsHuman && " · a person settles this"}
+            {showLevel && ` · ${PLAN_LEVEL_LABEL[levelOf(question.node.level)]}`}
           </p>
+          {question.node.servesBody && (
+            <p className="mt-1 text-tiny text-muted-foreground">
+              Serves: {question.node.servesBody}
+            </p>
+          )}
         </div>
         <StateChip state={question.state} />
       </div>
@@ -284,7 +327,7 @@ function OpenQuestion({ question }: { question: QuestionView }) {
           deciding because that is the only moment a baseline means anything —
           one taken later already contains the effect. */}
       {question.decision && (
-        <ExpectationControl decision={question.decision} />
+        <ExpectationControl decision={question.decision} level={question.node.level} />
       )}
 
       {/* What was taken back. The storage decision — retract, never delete —
@@ -515,7 +558,13 @@ function Option({
  * because that is what anybody arriving needs and re-reading the argument is
  * how a plan becomes a transcript again.
  */
-function SettledQuestion({ question }: { question: QuestionView }) {
+function SettledQuestion({
+  question,
+  showLevel,
+}: {
+  question: QuestionView;
+  showLevel: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const retract = useMutation(api.plans.retract);
   const { toast } = useToast();
@@ -529,6 +578,11 @@ function SettledQuestion({ question }: { question: QuestionView }) {
         aria-expanded={open}
         className="flex w-full items-baseline gap-2 text-left"
       >
+        {showLevel && (
+          <span className="flex-shrink-0 text-micro uppercase tracking-wider text-muted-foreground">
+            {PLAN_LEVEL_LABEL[levelOf(question.node.level)]}
+          </span>
+        )}
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           {question.node.body}
         </span>
@@ -554,7 +608,7 @@ function SettledQuestion({ question }: { question: QuestionView }) {
                 {question.decision?.body}
               </p>
               {question.decision && (
-                <ExpectationControl decision={question.decision} />
+                <ExpectationControl decision={question.decision} level={question.node.level} />
               )}
               <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {question.options.map((option) => (

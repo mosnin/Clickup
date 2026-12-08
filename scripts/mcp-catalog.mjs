@@ -4,16 +4,16 @@
 // The route file cannot export its TOOLS array, so this reads the same
 // literals the registry is built from. Used by smoke-mcp.mjs (CI gate) and
 // generate-chatgpt-submission.mjs. The advertised pin is 184:
-// 174 work + 12 chat − 2 excluded payment tools.
+// 177 work + 12 chat − 5 excluded (payment pair, gate trio).
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 
-export const WORK_TOOL_COUNT = 174;
+export const WORK_TOOL_COUNT = 177;
 export const CHAT_TOOL_COUNT = 12;
-export const DIRECTORY_EXCLUDED_TOOL_COUNT = 2;
+export const DIRECTORY_EXCLUDED_TOOL_COUNT = 5;
 export const CHATGPT_ADVERTISED_TOOL_COUNT =
   WORK_TOOL_COUNT + CHAT_TOOL_COUNT - DIRECTORY_EXCLUDED_TOOL_COUNT;
 

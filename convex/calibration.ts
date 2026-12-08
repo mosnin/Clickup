@@ -5,6 +5,7 @@ import type { Id } from "./_generated/dataModel";
 import { requireIdentity, requireProjectAccess, requireScopeAccess } from "./_authz";
 import { resolveEnvelope } from "./dataStream";
 import { emitEvent } from "./events";
+import { checkClaimHorizon } from "./_planLevels";
 
 // Grading a decision against what it claimed.
 //
@@ -126,6 +127,7 @@ export const attach = mutation({
     if (args.dueAt <= Date.now()) {
       throw new ConvexError("A claim has to reach into the future");
     }
+    await checkClaimHorizon(ctx, decision, args.dueAt);
 
     const measured = await measure(ctx, decision.projectId, args.query);
     if (!measured) throw new ConvexError("That question can't be measured here");

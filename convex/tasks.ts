@@ -15,6 +15,7 @@ import {
   normalizeCapabilities,
 } from "./capabilities";
 import { requireDecisionImpactsResolved } from "./decisions";
+import { enforceGate, statusGate, supersedeOnLeave } from "./_gates";
 import { enqueueAgentPingDelivery } from "./agentPingDeliveries";
 import { listUserSpaces } from "./_userSpaces";
 import {
@@ -431,6 +432,14 @@ export async function createTaskCore(
     if (!status || status.listId !== args.listId) {
       throw new ConvexError("statusId must belong to the same list");
     }
+    // A gated column is entered through its gate, and a task that does not
+    // exist yet has nothing to show it. The system's own writes (intake,
+    // schedules) choose their columns and are exempt.
+    if (actor.type !== "system" && statusGate(status)) {
+      throw new ConvexError(
+        `Tasks enter ${status.name} through its gate. Create it in an earlier column and move it.`,
+      );
+    }
     bornCategory = status.category;
   }
   // A task created directly into a Done/Closed column (e.g. Board's
@@ -726,6 +735,11 @@ export async function updateTaskCore(
         }
       }
     }
+    // A column's gate (src/lib/gate.ts): what must be true before a task
+    // enters it. Refuses with what is missing and writes nothing; a ready
+    // gate is decided Go by the person moving the task, or by the system
+    // when the gate is automatic.
+    await enforceGate(ctx, task, args.statusId, actor);
   }
 
   const patch: Record<string, unknown> = {};
@@ -882,6 +896,9 @@ export async function updateTaskCore(
   }
 
   await ctx.db.patch(args.taskId, patch);
+  if (args.statusId !== undefined && args.statusId !== task.statusId) {
+    await supersedeOnLeave(ctx, task._id, task.statusId);
+  }
   const updated = await ctx.db.get(args.taskId);
   if (!updated) return;
 

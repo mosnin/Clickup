@@ -38,6 +38,7 @@ import { useToast } from "@/components/toast";
 import { motion } from "@/components/motion";
 import { TaskContext } from "@/components/dashboard/task-context";
 import { TaskDecisions } from "@/components/dashboard/task-decisions";
+import { TaskGates } from "@/components/dashboard/task-gates";
 import { TaskContextPanel } from "@/components/dashboard/task-context-panel";
 import { RevisionsPanel } from "@/components/dashboard/revisions-panel";
 import { AttachedPages } from "@/components/dashboard/attached-pages";
@@ -445,6 +446,8 @@ function TaskEditor({
               ))}
             </select>
           </Field>
+
+          <TaskGates taskId={task._id} />
 
           <Field label="Priority">
             <select
