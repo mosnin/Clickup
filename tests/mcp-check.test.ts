@@ -189,13 +189,17 @@ const asMetadata = await import("../src/app/.well-known/oauth-authorization-serv
 const register = await import("../src/app/oauth/register/route");
 const token = await import("../src/app/oauth/token/route");
 
-type Handlers = Partial<Record<string, (req: Request) => Response | Promise<Response>>>;
+type Handler = (req: Request) => Response | Promise<Response>;
+type Handlers = Partial<Record<string, Handler>>;
+/** The HTTP methods a route module exports, each called with the request alone. */
+const handlers = (m: Record<string, unknown>): Handlers =>
+  Object.fromEntries(["GET", "POST", "DELETE", "OPTIONS"].filter((k) => typeof m[k] === "function").map((k) => [k, m[k] as Handler]));
 const routes: [RegExp, Handlers][] = [
-  [/^\/api\/mcp$/, mcpRoute as Handlers],
-  [/^(\/api\/mcp)?\/\.well-known\/oauth-protected-resource(\/.*)?$/, prm as Handlers],
-  [/^(\/api\/mcp)?\/\.well-known\/oauth-authorization-server(\/.*)?$/, asMetadata as Handlers],
-  [/^\/oauth\/register$/, register as Handlers],
-  [/^\/oauth\/token$/, token as Handlers],
+  [/^\/api\/mcp$/, handlers(mcpRoute)],
+  [/^(\/api\/mcp)?\/\.well-known\/oauth-protected-resource(\/.*)?$/, handlers(prm)],
+  [/^(\/api\/mcp)?\/\.well-known\/oauth-authorization-server(\/.*)?$/, handlers(asMetadata)],
+  [/^\/oauth\/register$/, handlers(register)],
+  [/^\/oauth\/token$/, handlers(token)],
 ];
 
 // Alice on the consent page, choosing the Checker agent: what oauth-authorize.tsx does when she clicks Allow.
@@ -434,7 +438,7 @@ describe("/api/mcp under MCPJam", () => {
         ],
       },
     );
-    const failures = results.filter((r) => !r.ok);
+    const failures = results.filter((r) => !r.ok).map((r) => `${r.id}: ${r.detail ?? "failed"}`);
     const text = formatMcpCheck({ ok: !failures.length, results, tools: [], failures });
     if (process.env.MCP_CHECK_VERBOSE === "1") console.log(text);
     expect(failures, text).toEqual([]);
