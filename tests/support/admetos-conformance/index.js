@@ -1,9 +1,9 @@
 // Vendored from the Admetos repository (https://github.com/mosnin/Admetos), Apache-2.0:
 // platform/packages/conformance/src, with the parts of platform/packages/contracts/src and
 // platform/packages/sdk/src it uses bundled in.
-// commit: d79bd75348b455eebab58190260e181d4070b183
+// commit: 67d988a0c1814f356563cfd498762768d1a3664f
 // built with esbuild 0.28.2 by scripts/vendor-admetos-conformance.mjs. Do not edit by hand.
-// content-sha256: 738961ff5886c52cfc5461d3dbd7867753f42ac402526b8f392a2210fb299dbe
+// content-sha256: b333484eae62d71c998c7a0be23055cb164dd9a2f319a8aad27d6cf206563386
 // platform/packages/contracts/src/ids.ts
 import { z } from "zod";
 var Slug = z.string().min(2).max(40).regex(/^[a-z][a-z0-9-]*[a-z0-9]$/, "lowercase letters, digits and hyphens");
@@ -36,67 +36,94 @@ var SCOPES = {
   "wallet:read": "Read the workspace wallet balance",
   "wallet:charge": "Charge the workspace wallet within its limits",
   "wallet:govern": "Set the workspace wallet's budgets and caps",
+  "cards:pay": "Pay with cards people granted to agents, within the limits they set",
+  "drive:read": "Read the files you can see in Drive",
+  "drive:write": "Add, change, move, trash and share files in Drive",
+  "drive:app": "Keep this app's attachments in the workspace's Drive",
   "realtime:subscribe": "Receive live updates",
+  "connections:read": "See which connected apps the workspace can use",
+  "connections:use": "Use the workspace's connected apps, as far as each connection's grants allow",
   "research:read": "Search and read the web with citations, paid from the wallet",
   "research:run": "Start deep research tasks, paid from the wallet",
-  "catalog:call": "Call read-only tools from the tool catalog, paid from the wallet"
+  "catalog:call": "Call read-only tools from the tool catalog, paid from the wallet",
+  "messaging:read": "Read messages people send to it",
+  "messaging:send": "Text people who chose it"
 };
 var Scope = z2.enum(Object.keys(SCOPES));
 var PERSON_SCOPES = ["openid", "profile", "email", "offline_access", "org:admin"];
 
 // platform/packages/contracts/src/tokens.ts
+import { z as z4 } from "zod";
+
+// platform/packages/contracts/src/teams.ts
 import { z as z3 } from "zod";
+var TeamId = z3.string().regex(/^tem_[0-9a-z]{26}$/);
+var MAX_TEAMS_PER_MEMBER = 32;
+var TeamName = z3.string().trim().min(1).max(80).refine((s) => !/[\u0000-\u001f\u007f<>]/.test(s), "no control characters or angle brackets").refine((s) => !/@/.test(s), "a team's name is not an address");
+var TeamIds = z3.array(TeamId).max(MAX_TEAMS_PER_MEMBER).refine((ids) => ids.every((id, i) => i === 0 || ids[i - 1] < id), "distinct and sorted");
+
+// platform/packages/contracts/src/tokens.ts
 var ADMETOS_ISSUER = "https://accounts.admetos.org";
-var MemberRole = z3.enum(["owner", "admin", "member"]);
+var MemberRole = z4.enum(["owner", "admin", "member"]);
 var APP_ROLE = "app";
 var AGENT_ROLE = "agent";
-var OrgClaim = z3.object({
-  id: z3.string().min(1),
+var MembershipVersion = z4.number().int().min(1);
+var OrgClaim = z4.object({
+  id: z4.string().min(1),
   slug: Slug,
-  name: z3.string().min(1).max(200),
-  role: z3.enum([...MemberRole.options, APP_ROLE, AGENT_ROLE])
+  name: z4.string().min(1).max(200),
+  role: z4.enum([...MemberRole.options, APP_ROLE, AGENT_ROLE]),
+  /** A person's token: the version of their membership when it was minted (`MembershipVersion`). */
+  membershipVersion: MembershipVersion.optional(),
+  /**
+   * A person's token: the teams they are in, in this workspace, when it was
+   * minted (ADR 0042). Part of the footing `membershipVersion` versions: a
+   * product applies it only when `membershipChangeApplies` lets it. Absent
+   * when they are in none, and on agent and machine tokens.
+   */
+  teams: TeamIds.optional()
 });
-var ActClaim = z3.lazy(
-  () => z3.object({ sub: z3.string().min(1), act: ActClaim.optional() })
+var ActClaim = z4.lazy(
+  () => z4.object({ sub: z4.string().min(1), act: ActClaim.optional() })
 );
-var AccessTokenClaims = z3.object({
-  iss: z3.string().url(),
-  sub: z3.string().min(1),
-  aud: z3.union([z3.string(), z3.array(z3.string()).min(1)]),
-  exp: z3.number().int(),
-  iat: z3.number().int(),
-  jti: z3.string().min(8),
-  client_id: z3.string().min(1),
+var AccessTokenClaims = z4.object({
+  iss: z4.string().url(),
+  sub: z4.string().min(1),
+  aud: z4.union([z4.string(), z4.array(z4.string()).min(1)]),
+  exp: z4.number().int(),
+  iat: z4.number().int(),
+  jti: z4.string().min(8),
+  client_id: z4.string().min(1),
   /** The app the client belongs to, by manifest id. A web and a native client of one app share it; the event bus knows apps by it. */
-  app: z3.string().min(1).optional(),
-  scope: z3.string(),
+  app: z4.string().min(1).optional(),
+  scope: z4.string(),
   org: OrgClaim,
   act: ActClaim.optional(),
   /** Session id; back-channel logout revokes by it. */
-  sid: z3.string().optional()
+  sid: z4.string().optional()
 });
-var IdTokenClaims = z3.object({
-  iss: z3.string().url(),
-  sub: z3.string().min(1),
-  aud: z3.union([z3.string(), z3.array(z3.string())]),
-  exp: z3.number().int(),
-  iat: z3.number().int(),
-  nonce: z3.string().optional(),
-  sid: z3.string().optional(),
-  email: z3.string().email().optional(),
-  email_verified: z3.boolean().optional(),
-  name: z3.string().optional(),
-  picture: z3.string().url().optional(),
+var IdTokenClaims = z4.object({
+  iss: z4.string().url(),
+  sub: z4.string().min(1),
+  aud: z4.union([z4.string(), z4.array(z4.string())]),
+  exp: z4.number().int(),
+  iat: z4.number().int(),
+  nonce: z4.string().optional(),
+  sid: z4.string().optional(),
+  email: z4.string().email().optional(),
+  email_verified: z4.boolean().optional(),
+  name: z4.string().optional(),
+  picture: z4.string().url().optional(),
   org: OrgClaim.optional()
 });
-var LogoutTokenClaims = z3.object({
-  iss: z3.string().url(),
-  aud: z3.union([z3.string(), z3.array(z3.string())]),
-  iat: z3.number().int(),
-  jti: z3.string(),
-  sid: z3.string().optional(),
-  sub: z3.string().optional(),
-  events: z3.object({ "http://schemas.openid.net/event/backchannel-logout": z3.object({}) })
+var LogoutTokenClaims = z4.object({
+  iss: z4.string().url(),
+  aud: z4.union([z4.string(), z4.array(z4.string())]),
+  iat: z4.number().int(),
+  jti: z4.string(),
+  sid: z4.string().optional(),
+  sub: z4.string().optional(),
+  events: z4.object({ "http://schemas.openid.net/event/backchannel-logout": z4.object({}) })
 }).refine((v) => v.sid || v.sub, "logout token needs sid or sub");
 var AGENT_SUBJECT_PREFIX = "agent:";
 function agentSubject(agentId) {
@@ -107,29 +134,29 @@ function agentIdFromSubject(sub) {
   const id = sub.slice(AGENT_SUBJECT_PREFIX.length);
   return AgentId.safeParse(id).success ? id : null;
 }
-var AgentClaim = z3.object({ id: AgentId, name: z3.string().min(1).max(200) });
-var AgentTokenClaims = z3.object({
-  iss: z3.string().url(),
-  sub: z3.string().startsWith(AGENT_SUBJECT_PREFIX),
+var AgentClaim = z4.object({ id: AgentId, name: z4.string().min(1).max(200) });
+var AgentTokenClaims = z4.object({
+  iss: z4.string().url(),
+  sub: z4.string().startsWith(AGENT_SUBJECT_PREFIX),
   /** Exactly one app: one token per audience. */
-  aud: z3.union([z3.string().min(1), z3.array(z3.string().min(1)).length(1)]),
-  exp: z3.number().int(),
-  iat: z3.number().int(),
-  jti: z3.string().min(8),
+  aud: z4.union([z4.string().min(1), z4.array(z4.string().min(1)).length(1)]),
+  exp: z4.number().int(),
+  iat: z4.number().int(),
+  jti: z4.string().min(8),
   /** The client that asked: Govern's. */
-  client_id: z3.string().min(1),
+  client_id: z4.string().min(1),
   /** The app that asked, by manifest id: `AGENT_AUTHORITY_APP`. */
-  app: z3.string().min(1),
-  scope: z3.string(),
-  org: OrgClaim.extend({ role: z3.literal(AGENT_ROLE) }),
+  app: z4.string().min(1),
+  scope: z4.string(),
+  org: OrgClaim.extend({ role: z4.literal(AGENT_ROLE) }),
   agent: AgentClaim,
   /** An agent token is not delegated and belongs to no browser session. */
-  act: z3.undefined().optional(),
-  sid: z3.undefined().optional()
+  act: z4.undefined().optional(),
+  sid: z4.undefined().optional()
 }).refine((c) => agentIdFromSubject(c.sub) === c.agent.id, "sub must be agent:<agent.id>");
 
 // platform/packages/contracts/src/events.ts
-import { z as z4 } from "zod";
+import { z as z5 } from "zod";
 var EVENT_TYPE_PATTERN = /^com\.admetos\.[a-z][a-z0-9-]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
 var EVENT_SOURCE_PATTERN = /^adm:\/\/[a-z][a-z0-9-]*(\/[A-Za-z0-9._~-]{1,128})?$/;
 var MAX_INLINE_DATA_BYTES = 64 * 1024;
@@ -170,42 +197,42 @@ function formatOriginChain(entries) {
   if (!kept.length) return void 0;
   return kept.map((e) => `${e.actortype}:${encodeURIComponent(e.actorid)}#${e.fingerprint}`).join(" ");
 }
-var EventEnvelope = z4.object({
-  specversion: z4.literal("1.0"),
-  id: z4.string().min(8).max(128),
-  source: z4.string().regex(EVENT_SOURCE_PATTERN),
-  type: z4.string().regex(EVENT_TYPE_PATTERN).max(200),
-  time: z4.string().datetime({ offset: true }),
-  subject: z4.string().max(256).optional(),
-  datacontenttype: z4.literal("application/json").default("application/json"),
-  dataschema: z4.string().url().optional(),
-  data: z4.record(z4.string(), z4.unknown()).optional(),
+var EventEnvelope = z5.object({
+  specversion: z5.literal("1.0"),
+  id: z5.string().min(8).max(128),
+  source: z5.string().regex(EVENT_SOURCE_PATTERN),
+  type: z5.string().regex(EVENT_TYPE_PATTERN).max(200),
+  time: z5.string().datetime({ offset: true }),
+  subject: z5.string().max(256).optional(),
+  datacontenttype: z5.literal("application/json").default("application/json"),
+  dataschema: z5.string().url().optional(),
+  data: z5.record(z5.string(), z5.unknown()).optional(),
   /** CloudEvents dataref extension: where an externalized payload lives. */
-  dataref: z4.string().url().optional(),
+  dataref: z5.string().url().optional(),
   // Admetos extensions (CloudEvents requires lowercase alphanumeric names).
-  orgid: z4.string().min(1).max(128),
+  orgid: z5.string().min(1).max(128),
   actortype: ActorType,
-  actorid: z4.string().min(1).max(128),
+  actorid: z5.string().min(1).max(128),
   /** W3C trace context, so a chain of events across products is one trace. */
-  traceparent: z4.string().regex(/^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/).optional(),
+  traceparent: z5.string().regex(/^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/).optional(),
   /** Id of the consent grant that lets this event cross into another org. */
-  consentid: z4.string().max(128).optional(),
+  consentid: z5.string().max(128).optional(),
   /** Id of the event that caused this one. */
-  causationid: z4.string().max(128).optional(),
+  causationid: z5.string().max(128).optional(),
   // Event safety (ADR 0024). All optional: an envelope without them is an
   // origin event, exactly as before. `deriveEvent` in `@admetos/sdk/safety`
   // stamps them from the triggering event; the bus recomputes them from the
   // cause it holds, so a publisher cannot lower them.
   /** Derived hops since the origin event (0 or absent at the origin). The bus refuses one over the org's hop limit. */
-  hopcount: z4.number().int().min(0).max(1e3).optional(),
+  hopcount: z5.number().int().min(0).max(1e3).optional(),
   /** Id of the origin event of this causal chain: every event a trigger leads to shares it. */
-  correlationid: z4.string().min(1).max(128).optional(),
+  correlationid: z5.string().min(1).max(128).optional(),
   /** The chain's ancestors, oldest first: `<actortype>:<actorid>#<fingerprint>` per hop, space separated (see `OriginChain`). */
-  originchain: z4.string().max(MAX_ORIGIN_CHAIN_CHARS).refine((s) => parseOriginChain(s) !== null, "malformed originchain").optional(),
+  originchain: z5.string().max(MAX_ORIGIN_CHAIN_CHARS).refine((s) => parseOriginChain(s) !== null, "malformed originchain").optional(),
   /** The publisher's idempotency key. The bus stores one event per (org, publishing app, key) and answers a repeat with the first id. */
-  idempotencykey: z4.string().regex(/^[\x21-\x7e]{1,200}$/).optional(),
+  idempotencykey: z5.string().regex(/^[\x21-\x7e]{1,200}$/).optional(),
   /** Set by the bus: this event's position among its subject's events in the org, from 1. A publisher's value is replaced. */
-  subjectseq: z4.number().int().min(1).optional()
+  subjectseq: z5.number().int().min(1).optional()
 }).refine((e) => !(e.data && e.dataref), "data and dataref are exclusive");
 function appFromSource(source) {
   const m = /^adm:\/\/([a-z][a-z0-9-]*)/.exec(source);
@@ -217,17 +244,17 @@ function appFromType(type) {
   if (!part) throw new Error(`invalid event type: ${type}`);
   return part;
 }
-var ActivityItem = z4.object({
-  id: z4.string().min(8).max(128),
-  type: z4.string().regex(EVENT_TYPE_PATTERN).max(200),
-  subject: z4.string().max(256).nullish(),
-  source: z4.string().regex(EVENT_SOURCE_PATTERN),
-  time: z4.string().datetime({ offset: true }),
+var ActivityItem = z5.object({
+  id: z5.string().min(8).max(128),
+  type: z5.string().regex(EVENT_TYPE_PATTERN).max(200),
+  subject: z5.string().max(256).nullish(),
+  source: z5.string().regex(EVENT_SOURCE_PATTERN),
+  time: z5.string().datetime({ offset: true }),
   actortype: ActorType,
   /** The trace the event was published in (its `traceparent`'s trace id); its webhook deliveries continue it. */
-  traceId: z4.string().regex(/^[0-9a-f]{32}$/).nullish()
+  traceId: z5.string().regex(/^[0-9a-f]{32}$/).nullish()
 });
-var TypeFilter = z4.string().regex(/^com\.admetos\.(([a-z0-9_.-]+|\*)(\.\*)?|\*\.[a-z][a-z0-9_]*\.([a-z][a-z0-9_]*|\*))$/);
+var TypeFilter = z5.string().regex(/^com\.admetos\.(([a-z0-9_.-]+|\*)(\.\*)?|\*\.[a-z][a-z0-9_]*\.([a-z][a-z0-9_]*|\*))$/);
 var APP_WILDCARD = /^com\.admetos\.\*\.([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*|\*)$/;
 var TYPE_PARTS = /^com\.admetos\.([a-z][a-z0-9-]*)\.([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)$/;
 function parseAppWildcard(filter) {
@@ -255,20 +282,39 @@ var ACCOUNTS_EVENT_TYPES = {
   installationRemoved: "com.admetos.accounts.installation.removed",
   agentRevoked: "com.admetos.accounts.agent.revoked",
   personErased: "com.admetos.accounts.person.erased",
-  signingKeyRetired: "com.admetos.accounts.signing_key.retired"
+  signingKeyRetired: "com.admetos.accounts.signing_key.retired",
+  /** ADR 0042: the teams a person is in changed. Carries their whole footing (role and teams). */
+  memberTeamsChanged: "com.admetos.accounts.member.teams_changed",
+  /** ADR 0042: a team was made or renamed. The one Accounts payload that carries a name: the team's, never a person's. */
+  teamUpdated: "com.admetos.accounts.team.updated",
+  /** ADR 0042: a team was deleted. Its members' `member.teams_changed` come first. */
+  teamDeleted: "com.admetos.accounts.team.deleted"
 };
 function accountsUrn(kind, id) {
   return `urn:admetos:${ACCOUNTS_APP}:${kind}:${id}`;
 }
-var Id = z4.string().min(1).max(128);
-var Role = z4.enum(["owner", "admin", "member"]);
-var MemberRemovedData = z4.object({ org: Id, memberId: Id, userId: Id, role: Role, reason: z4.enum(["removed", "left"]), by: Id });
-var MemberRoleChangedData = z4.object({ org: Id, memberId: Id, userId: Id, role: Role, previousRole: Role, by: Id });
-var OrganizationDeletedData = z4.object({ org: Id, by: Id });
-var InstallationRemovedData = z4.object({ org: Id, appId: Id, installationId: Id, by: Id });
-var AgentRevokedData = z4.object({ org: Id, agentId: Id, by: Id });
-var PersonErasedData = z4.object({ org: Id, userId: Id, by: Id });
-var SigningKeyRetiredData = z4.object({ kid: Id });
+var Id = z5.string().min(1).max(128);
+var Role = z5.enum(["owner", "admin", "member"]);
+var MemberRemovedData = z5.object({ org: Id, memberId: Id, userId: Id, role: Role, reason: z5.enum(["removed", "left"]), by: Id, membershipVersion: MembershipVersion.optional() });
+var MemberRoleChangedData = z5.object({
+  org: Id,
+  memberId: Id,
+  userId: Id,
+  role: Role,
+  previousRole: Role,
+  by: Id,
+  membershipVersion: MembershipVersion.optional(),
+  /** ADR 0042: the teams they are in at this version, so the event is their whole footing. Absent from Accounts before teams. */
+  teams: TeamIds.optional()
+});
+var OrganizationDeletedData = z5.object({ org: Id, by: Id });
+var InstallationRemovedData = z5.object({ org: Id, appId: Id, installationId: Id, by: Id });
+var AgentRevokedData = z5.object({ org: Id, agentId: Id, by: Id });
+var PersonErasedData = z5.object({ org: Id, userId: Id, by: Id, membershipVersion: MembershipVersion.optional() });
+var SigningKeyRetiredData = z5.object({ kid: Id });
+var MemberTeamsChangedData = z5.object({ org: Id, userId: Id, role: Role, teams: TeamIds, by: Id, membershipVersion: MembershipVersion });
+var TeamUpdatedData = z5.object({ org: Id, teamId: TeamId, name: TeamName, by: Id });
+var TeamDeletedData = z5.object({ org: Id, teamId: TeamId, by: Id });
 var ACCOUNTS_EVENT_DATA = {
   [ACCOUNTS_EVENT_TYPES.memberRemoved]: MemberRemovedData,
   [ACCOUNTS_EVENT_TYPES.memberRoleChanged]: MemberRoleChangedData,
@@ -276,22 +322,53 @@ var ACCOUNTS_EVENT_DATA = {
   [ACCOUNTS_EVENT_TYPES.installationRemoved]: InstallationRemovedData,
   [ACCOUNTS_EVENT_TYPES.agentRevoked]: AgentRevokedData,
   [ACCOUNTS_EVENT_TYPES.personErased]: PersonErasedData,
-  [ACCOUNTS_EVENT_TYPES.signingKeyRetired]: SigningKeyRetiredData
+  [ACCOUNTS_EVENT_TYPES.signingKeyRetired]: SigningKeyRetiredData,
+  [ACCOUNTS_EVENT_TYPES.memberTeamsChanged]: MemberTeamsChangedData,
+  [ACCOUNTS_EVENT_TYPES.teamUpdated]: TeamUpdatedData,
+  [ACCOUNTS_EVENT_TYPES.teamDeleted]: TeamDeletedData
 };
 
 // platform/packages/contracts/src/realtime.ts
-import { z as z5 } from "zod";
+import { z as z6 } from "zod";
 var CHANNEL_PATTERN = /^org:[A-Za-z0-9_-]{1,128}:[a-z0-9:_-]{1,200}$/;
-var Channel = z5.string().regex(CHANNEL_PATTERN);
-var SubscribeGrant = z5.object({
-  orgId: z5.string().min(1),
-  clientId: z5.string().min(1).max(128),
-  channels: z5.array(Channel).min(1).max(20),
-  ttlSeconds: z5.number().int().min(60).max(3600)
+var Channel = z6.string().regex(CHANNEL_PATTERN);
+var SubscribeGrant = z6.object({
+  orgId: z6.string().min(1),
+  clientId: z6.string().min(1).max(128),
+  channels: z6.array(Channel).min(1).max(20),
+  ttlSeconds: z6.number().int().min(60).max(3600)
 });
 
 // platform/packages/contracts/src/manifest.ts
-import { z as z10 } from "zod";
+import { z as z16 } from "zod";
+
+// platform/packages/contracts/src/quiet.ts
+import { z as z7 } from "zod";
+var QUIET_TYPE = "com.admetos.events.subscription.quiet";
+var MIN_QUIET_SECONDS = 60;
+var MAX_QUIET_SECONDS = 30 * 24 * 60 * 60;
+var QuietMatch = z7.object({
+  subject: z7.string().min(1).max(256).optional(),
+  correlationid: z7.string().min(1).max(128).optional()
+}).strict();
+var QuietWatch = z7.object({
+  after_seconds: z7.number().int().min(MIN_QUIET_SECONDS).max(MAX_QUIET_SECONDS),
+  match: QuietMatch.default({})
+}).strict();
+var QuietNotice = z7.object({
+  subscriptionId: z7.string().min(1).max(128),
+  app: z7.string().min(1).max(128),
+  /** The window that passed with nothing matching: `from` is the last match (or the subscription's creation), `to` is `from` plus `afterSeconds`. */
+  window: z7.object({
+    from: z7.string().datetime({ offset: true }),
+    to: z7.string().datetime({ offset: true }),
+    afterSeconds: z7.number().int().min(MIN_QUIET_SECONDS).max(MAX_QUIET_SECONDS)
+  }),
+  match: QuietMatch
+}).strict();
+function quietNoticeId(subscriptionId, fromMs) {
+  return `quiet_${subscriptionId}_${Math.trunc(fromMs).toString(36)}`;
+}
 
 // platform/packages/contracts/src/mcp.ts
 var MCP_AUDIENCE = "urn:admetos:mcp";
@@ -300,20 +377,20 @@ var MCP_SCOPES = Object.keys(SCOPES).filter((s) => !PERSON_SCOPES.includes(s));
 var MCP_CLIENT_SCOPES = ["openid", "offline_access", ...MCP_SCOPES];
 
 // platform/packages/contracts/src/billing.ts
-import { z as z6 } from "zod";
+import { z as z8 } from "zod";
 var BILLING_CURRENCY = "USD";
 var CREDIT_MICROS = 1e3;
 var BILLING_APP = "billing";
 var MAX_MICROS = 1e15;
-var Micros = z6.number().int().nonnegative().max(MAX_MICROS);
-var PositiveMicros = z6.number().int().positive().max(MAX_MICROS);
-var PositiveCredits = z6.number().int().positive().max(MAX_MICROS / CREDIT_MICROS);
-var Amount = z6.object({ credits: PositiveCredits.optional(), micros: PositiveMicros.optional() }).refine((a) => a.credits === void 0 !== (a.micros === void 0), "give exactly one of credits or micros");
-var IdempotencyKey = z6.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/);
-var MeterKey = z6.string().min(1).max(64).regex(/^[a-z][a-z0-9_.-]*$/);
-var MeterQuantity = z6.string().max(40).regex(/^(0|[1-9][0-9]{0,19})(\.[0-9]{1,6})?$/);
-var Description = z6.string().max(200);
-var UsageRequest = z6.object({
+var Micros = z8.number().int().nonnegative().max(MAX_MICROS);
+var PositiveMicros = z8.number().int().positive().max(MAX_MICROS);
+var PositiveCredits = z8.number().int().positive().max(MAX_MICROS / CREDIT_MICROS);
+var Amount = z8.object({ credits: PositiveCredits.optional(), micros: PositiveMicros.optional() }).refine((a) => a.credits === void 0 !== (a.micros === void 0), "give exactly one of credits or micros");
+var IdempotencyKey = z8.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/);
+var MeterKey = z8.string().min(1).max(64).regex(/^[a-z][a-z0-9_.-]*$/);
+var MeterQuantity = z8.string().max(40).regex(/^(0|[1-9][0-9]{0,19})(\.[0-9]{1,6})?$/);
+var Description = z8.string().max(200);
+var UsageRequest = z8.object({
   idempotencyKey: IdempotencyKey,
   /** The agent that spent, by its Govern id. The product attests it from the agent token it verified. */
   agentId: AgentId.optional(),
@@ -324,317 +401,879 @@ var UsageRequest = z6.object({
 var HOLD_MIN_TTL_SECONDS = 30;
 var HOLD_MAX_TTL_SECONDS = 7 * 24 * 3600;
 var HOLD_DEFAULT_TTL_SECONDS = 15 * 60;
-var HoldRequest = z6.object({
+var HoldRequest = z8.object({
   idempotencyKey: IdempotencyKey,
   agentId: AgentId.optional(),
   meter: MeterKey.optional(),
   description: Description.optional(),
-  ttlSeconds: z6.number().int().min(HOLD_MIN_TTL_SECONDS).max(HOLD_MAX_TTL_SECONDS).default(HOLD_DEFAULT_TTL_SECONDS)
+  ttlSeconds: z8.number().int().min(HOLD_MIN_TTL_SECONDS).max(HOLD_MAX_TTL_SECONDS).default(HOLD_DEFAULT_TTL_SECONDS)
 }).and(Amount);
-var CaptureRequest = z6.object({
+var CaptureRequest = z8.object({
   idempotencyKey: IdempotencyKey,
   meter: MeterKey.optional(),
   quantity: MeterQuantity.optional(),
   description: Description.optional(),
-  final: z6.boolean().default(false)
+  final: z8.boolean().default(false)
 }).and(Amount);
-var BudgetWindow = z6.enum(["day", "month", "total"]);
-var BudgetSubject = z6.discriminatedUnion("kind", [
-  z6.object({ kind: z6.literal("org") }),
-  z6.object({ kind: z6.literal("app"), app: Slug }),
-  z6.object({ kind: z6.literal("agent"), agentId: AgentId })
+var BudgetWindow = z8.enum(["day", "month", "total"]);
+var BudgetSubject = z8.discriminatedUnion("kind", [
+  z8.object({ kind: z8.literal("org") }),
+  z8.object({ kind: z8.literal("app"), app: Slug }),
+  z8.object({ kind: z8.literal("agent"), agentId: AgentId })
 ]);
-var BudgetRequest = z6.object({
+var BudgetRequest = z8.object({
   subject: BudgetSubject,
   window: BudgetWindow,
   limitCredits: PositiveCredits.nullable(),
   perActionCredits: PositiveCredits.nullable().default(null)
 }).refine((b) => b.limitCredits !== null || b.perActionCredits !== null, "a budget needs a limit or a per-action cap");
-var ChallengeRequest = z6.object({ credits: PositiveCredits });
-var CardTopupRequest = z6.object({
+var ChallengeRequest = z8.object({ credits: PositiveCredits });
+var CardTopupRequest = z8.object({
   credits: PositiveCredits.refine((c) => c % 10 === 0, "card top-ups are whole cents: a multiple of 10 credits"),
-  successUrl: z6.string().url().max(2048).startsWith("https://"),
-  cancelUrl: z6.string().url().max(2048).startsWith("https://")
+  successUrl: z8.string().url().max(2048).startsWith("https://"),
+  cancelUrl: z8.string().url().max(2048).startsWith("https://")
 });
-var ImportRequest = z6.object({
+var ImportRequest = z8.object({
   idempotencyKey: IdempotencyKey,
   /** The product's own id for the wallet it is retiring. A legacy wallet imports at most once. */
-  legacyWalletId: z6.string().min(1).max(200),
+  legacyWalletId: z8.string().min(1).max(200),
   /** The balance moved, converted exactly (`usdDecimalToMicros`, `centsToMicros`, `creditsToMicros`). A zero balance needs no import. */
   micros: PositiveMicros,
   description: Description.optional()
 });
-var ReversalRequest = z6.object({
+var ReversalRequest = z8.object({
   idempotencyKey: IdempotencyKey,
   /** Why, in the operator's words. Shown on the ledger line to the workspace. */
-  reason: z6.string().min(1).max(200)
+  reason: z8.string().min(1).max(200)
 }).and(Amount);
-var TxReference = z6.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9:._-]*$/);
-var SettlementResolution = z6.discriminatedUnion("outcome", [
-  z6.object({
-    outcome: z6.literal("settled"),
+var TxReference = z8.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9:._-]*$/);
+var SettlementResolution = z8.discriminatedUnion("outcome", [
+  z8.object({
+    outcome: z8.literal("settled"),
     idempotencyKey: IdempotencyKey,
     txReference: TxReference,
     /** Why, in the operator's words: what was checked. Recorded in the audit log. */
-    reason: z6.string().min(1).max(200)
+    reason: z8.string().min(1).max(200)
   }),
-  z6.object({
-    outcome: z6.literal("failed"),
+  z8.object({
+    outcome: z8.literal("failed"),
     idempotencyKey: IdempotencyKey,
-    reason: z6.string().min(1).max(200)
+    reason: z8.string().min(1).max(200)
   })
 ]);
 var LEDGER_KINDS = ["topup", "import", "usage", "hold", "capture", "release", "reversal"];
-var LedgerKind = z6.enum(LEDGER_KINDS);
-var LedgerEntry = z6.object({
-  id: z6.string(),
+var LedgerKind = z8.enum(LEDGER_KINDS);
+var LedgerEntry = z8.object({
+  id: z8.string(),
   kind: LedgerKind,
-  amountMicros: z6.number().int(),
-  heldMicros: z6.number().int(),
-  balanceAfterMicros: z6.number().int(),
-  heldAfterMicros: z6.number().int(),
-  app: z6.string().nullable(),
-  agentId: z6.string().nullable(),
-  holdId: z6.string().nullable(),
-  meter: z6.string().nullable(),
-  quantity: z6.string().nullable(),
-  description: z6.string().nullable(),
-  ref: z6.string().nullable(),
-  at: z6.string().datetime({ offset: true })
+  amountMicros: z8.number().int(),
+  heldMicros: z8.number().int(),
+  balanceAfterMicros: z8.number().int(),
+  heldAfterMicros: z8.number().int(),
+  app: z8.string().nullable(),
+  agentId: z8.string().nullable(),
+  holdId: z8.string().nullable(),
+  meter: z8.string().nullable(),
+  quantity: z8.string().nullable(),
+  description: z8.string().nullable(),
+  ref: z8.string().nullable(),
+  at: z8.string().datetime({ offset: true })
 });
-var Wallet = z6.object({
-  orgId: z6.string(),
-  currency: z6.literal(BILLING_CURRENCY),
-  balanceMicros: z6.number().int(),
-  heldMicros: z6.number().int(),
-  availableMicros: z6.number().int(),
+var Wallet = z8.object({
+  orgId: z8.string(),
+  currency: z8.literal(BILLING_CURRENCY),
+  balanceMicros: z8.number().int(),
+  heldMicros: z8.number().int(),
+  availableMicros: z8.number().int(),
   /** Whole credits that can be spent or held now. */
-  availableCredits: z6.number().int()
+  availableCredits: z8.number().int()
 });
 var HOLD_STATES = ["open", "captured", "released", "expired"];
-var Hold = z6.object({
-  id: z6.string(),
-  state: z6.enum(HOLD_STATES),
-  amountMicros: z6.number().int(),
-  capturedMicros: z6.number().int(),
-  remainingMicros: z6.number().int(),
-  agentId: z6.string().nullable(),
-  meter: z6.string().nullable(),
-  expiresAt: z6.string().datetime({ offset: true })
+var Hold = z8.object({
+  id: z8.string(),
+  state: z8.enum(HOLD_STATES),
+  amountMicros: z8.number().int(),
+  capturedMicros: z8.number().int(),
+  remainingMicros: z8.number().int(),
+  agentId: z8.string().nullable(),
+  meter: z8.string().nullable(),
+  expiresAt: z8.string().datetime({ offset: true })
 });
-var Budget = z6.object({
-  id: z6.string(),
+var Budget = z8.object({
+  id: z8.string(),
   subject: BudgetSubject,
   window: BudgetWindow,
-  limitCredits: z6.number().int().nullable(),
-  perActionCredits: z6.number().int().nullable(),
+  limitCredits: z8.number().int().nullable(),
+  perActionCredits: z8.number().int().nullable(),
   /** Spent and held in the current window. */
-  usedMicros: z6.number().int(),
-  heldMicros: z6.number().int()
+  usedMicros: z8.number().int(),
+  heldMicros: z8.number().int()
 });
 var SETTLEMENT_STATES = ["pending", "settled", "failed", "needs_operator"];
-var SettlementState = z6.enum(SETTLEMENT_STATES);
-var OperatorSettlement = z6.object({
-  nonce: z6.string(),
-  intentId: z6.string(),
-  orgId: z6.string(),
+var SettlementState = z8.enum(SETTLEMENT_STATES);
+var OperatorSettlement = z8.object({
+  nonce: z8.string(),
+  intentId: z8.string(),
+  orgId: z8.string(),
   state: SettlementState,
-  micros: z6.number().int(),
-  facilitator: z6.string(),
+  micros: z8.number().int(),
+  facilitator: z8.string(),
   /** The transaction the facilitator reported, when it reported one. */
-  facilitatorTx: z6.string().nullable(),
-  payer: z6.string().nullable(),
-  reason: z6.string().nullable(),
-  reconcileAttempts: z6.number().int(),
-  createdAt: z6.string().datetime({ offset: true }),
-  updatedAt: z6.string().datetime({ offset: true })
+  facilitatorTx: z8.string().nullable(),
+  payer: z8.string().nullable(),
+  reason: z8.string().nullable(),
+  reconcileAttempts: z8.number().int(),
+  createdAt: z8.string().datetime({ offset: true }),
+  updatedAt: z8.string().datetime({ offset: true })
 });
 var X402_VERSION = 1;
-var PaymentRequirements = z6.object({
-  scheme: z6.literal("exact"),
-  network: z6.string(),
+var PaymentRequirements = z8.object({
+  scheme: z8.literal("exact"),
+  network: z8.string(),
   /** Atomic units of `asset`, as a decimal string. */
-  maxAmountRequired: z6.string().regex(/^[1-9][0-9]*$/),
+  maxAmountRequired: z8.string().regex(/^[1-9][0-9]*$/),
   /** Where to send the signed `X-PAYMENT`: a top-up intent of exactly one workspace's wallet. */
-  resource: z6.string().url(),
-  description: z6.string(),
-  mimeType: z6.literal("application/json"),
-  payTo: z6.string(),
-  maxTimeoutSeconds: z6.number().int().positive(),
-  asset: z6.string(),
-  extra: z6.object({
-    name: z6.string(),
-    version: z6.string(),
-    decimals: z6.number().int(),
-    credits: z6.number().int(),
-    orgId: z6.string(),
-    intentId: z6.string(),
-    displayAmount: z6.string()
+  resource: z8.string().url(),
+  description: z8.string(),
+  mimeType: z8.literal("application/json"),
+  payTo: z8.string(),
+  maxTimeoutSeconds: z8.number().int().positive(),
+  asset: z8.string(),
+  extra: z8.object({
+    name: z8.string(),
+    version: z8.string(),
+    decimals: z8.number().int(),
+    credits: z8.number().int(),
+    orgId: z8.string(),
+    intentId: z8.string(),
+    displayAmount: z8.string()
   })
 });
-var PaymentRequired = z6.object({
-  x402Version: z6.literal(X402_VERSION),
-  accepts: z6.array(PaymentRequirements).min(1),
-  error: z6.string().optional()
+var PaymentRequired = z8.object({
+  x402Version: z8.literal(X402_VERSION),
+  accepts: z8.array(PaymentRequirements).min(1),
+  error: z8.string().optional()
 });
-var PaymentPayload = z6.object({
-  x402Version: z6.number().int(),
-  scheme: z6.string(),
-  network: z6.string(),
-  payload: z6.object({
-    signature: z6.string().max(1024).optional(),
-    authorization: z6.object({
-      from: z6.string().max(128).optional(),
-      to: z6.string().max(128).optional(),
-      value: z6.string().max(80).optional(),
-      validAfter: z6.string().max(40).optional(),
-      validBefore: z6.string().max(40).optional(),
-      nonce: z6.string().max(200).optional()
+var PaymentPayload = z8.object({
+  x402Version: z8.number().int(),
+  scheme: z8.string(),
+  network: z8.string(),
+  payload: z8.object({
+    signature: z8.string().max(1024).optional(),
+    authorization: z8.object({
+      from: z8.string().max(128).optional(),
+      to: z8.string().max(128).optional(),
+      value: z8.string().max(80).optional(),
+      validAfter: z8.string().max(40).optional(),
+      validBefore: z8.string().max(40).optional(),
+      nonce: z8.string().max(200).optional()
     }).optional()
   }).passthrough()
 });
-var BillingEventData = z6.object({
+var BillingEventData = z8.object({
   kind: LedgerKind,
-  app: z6.string().nullable(),
-  agentId: z6.string().nullable(),
-  holdId: z6.string().nullable(),
-  meter: z6.string().nullable(),
-  amountMicros: z6.number().int(),
-  heldMicros: z6.number().int(),
-  balanceAfterMicros: z6.number().int(),
-  heldAfterMicros: z6.number().int()
+  app: z8.string().nullable(),
+  agentId: z8.string().nullable(),
+  holdId: z8.string().nullable(),
+  meter: z8.string().nullable(),
+  amountMicros: z8.number().int(),
+  heldMicros: z8.number().int(),
+  balanceAfterMicros: z8.number().int(),
+  heldAfterMicros: z8.number().int()
+});
+
+// platform/packages/contracts/src/cards.ts
+import { z as z9 } from "zod";
+var CARDS_APP = "cards";
+var CARDS_AUDIENCE = `urn:admetos:app:${CARDS_APP}`;
+var CardId = z9.string().regex(/^crd_[A-Za-z0-9]{16,40}$/);
+var GrantId = z9.string().regex(/^cgr_[A-Za-z0-9]{16,40}$/);
+var PaymentId = z9.string().regex(/^cpy_[A-Za-z0-9]{16,40}$/);
+var PrincipalId = z9.string().min(1).max(200);
+var CurrencyCode = z9.string().regex(/^[A-Z]{3}$/, "an ISO 4217 code such as USD");
+var MAX_MINOR_UNITS = 1e10;
+var MinorUnits = z9.number().int().positive().max(MAX_MINOR_UNITS);
+var CardOwner = z9.discriminatedUnion("kind", [
+  z9.object({ kind: z9.literal("person"), userId: PrincipalId }),
+  z9.object({ kind: z9.literal("org"), orgId: PrincipalId })
+]);
+var CardRef = z9.object({
+  id: CardId,
+  owner: CardOwner,
+  brand: z9.string().min(1).max(40),
+  last4: z9.string().regex(/^[0-9]{4}$/),
+  expMonth: z9.number().int().min(1).max(12).nullable(),
+  expYear: z9.number().int().min(2e3).max(2200).nullable(),
+  nickname: z9.string().max(60).nullable(),
+  status: z9.enum(["active", "removed"]),
+  addedAt: z9.string().datetime()
+}).strict();
+var GRANT_PERIODS = ["day", "week", "month"];
+var GrantPeriod = z9.enum(GRANT_PERIODS);
+var MERCHANT_CATEGORIES = ["meals", "groceries", "travel", "software", "ai", "wellness", "retail"];
+var MerchantCategory = z9.enum(MERCHANT_CATEGORIES);
+var MerchantDomain = z9.string().max(253).regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, "a host name such as shop.example.com");
+var GrantLimits = z9.object({
+  currency: CurrencyCode,
+  /** Most one payment may be. */
+  perPayment: MinorUnits,
+  /** Most all payments together may be in one period: the last 24 hours, 7 days or 30 days, rolling. */
+  periodLimit: MinorUnits,
+  period: GrantPeriod,
+  /** Only these merchants. Empty: any merchant. */
+  merchants: z9.array(MerchantDomain).max(20).default([]),
+  /** Only merchants in these categories, judged by the provider. Empty: any category. */
+  categories: z9.array(MerchantCategory).max(MERCHANT_CATEGORIES.length).default([]),
+  expiresAt: z9.string().datetime()
+}).refine((l) => l.perPayment <= l.periodLimit, "a payment cannot be more than the period allows");
+var GRANT_STATUSES = ["active", "revoked", "expired"];
+var GRANT_END_REASONS = ["revoked", "card_removed", "member_removed", "agent_revoked", "installation_removed", "organization_deleted", "person_erased", "expired"];
+var GrantEndReason = z9.enum(GRANT_END_REASONS);
+var CardGrant = z9.object({
+  id: GrantId,
+  cardId: CardId,
+  orgId: PrincipalId,
+  agentId: AgentId,
+  limits: GrantLimits,
+  status: z9.enum(GRANT_STATUSES),
+  endedReason: GrantEndReason.nullable(),
+  /** Spent against the current period so far, payments still in flight included. */
+  periodUsed: z9.number().int().nonnegative(),
+  createdBy: PrincipalId,
+  createdAt: z9.string().datetime()
+});
+var PAYMENT_STATUSES = ["authorized", "awaiting_approval", "approved", "settled", "declined", "expired", "canceled", "unconfirmed"];
+var PaymentStatus = z9.enum(PAYMENT_STATUSES);
+var DECLINE_REASONS = ["card_holder_declined", "provider_refused", "processor_declined", "amount_mismatch", "expired", "canceled", "grant_ended"];
+var DeclineReason = z9.enum(DECLINE_REASONS);
+var PaymentView = z9.object({
+  paymentId: PaymentId,
+  grantId: GrantId,
+  status: PaymentStatus,
+  amount: MinorUnits,
+  currency: CurrencyCode,
+  merchant: MerchantDomain,
+  declineReason: DeclineReason.nullable(),
+  /** Where the card holder approves, while the provider waits for them. */
+  approvalUrl: z9.string().url().nullable(),
+  /** Until when the checkout may be sent (`authorized` only). */
+  checkoutBy: z9.string().datetime().nullable(),
+  createdAt: z9.string().datetime()
+});
+var PayArguments = z9.object({
+  grantId: GrantId,
+  merchantDomain: MerchantDomain,
+  amount: MinorUnits,
+  currency: CurrencyCode,
+  /** One line shown to the card holder on the approval page. */
+  description: z9.string().min(1).max(120),
+  /** The caller's key for this payment: the same key and arguments answer the first result, never a second charge. */
+  idempotencyKey: z9.string().regex(/^[A-Za-z0-9._:-]{8,128}$/)
+}).strict();
+var CARDS_EVENT_TYPES = {
+  cardAdded: "com.admetos.cards.card.added",
+  cardRemoved: "com.admetos.cards.card.removed",
+  grantChanged: "com.admetos.cards.grant.changed",
+  spendRequested: "com.admetos.cards.spend.requested",
+  spendSettled: "com.admetos.cards.spend.settled",
+  spendDeclined: "com.admetos.cards.spend.declined"
+};
+var By = z9.string().min(1).max(200);
+var CARD_REMOVED_REASONS = ["removed", "member_removed", "person_erased", "organization_deleted"];
+var CARDS_EVENT_DATA = {
+  [CARDS_EVENT_TYPES.cardAdded]: z9.object({ org: PrincipalId, cardId: CardId, owner: z9.enum(["person", "org"]), by: By }).strict(),
+  [CARDS_EVENT_TYPES.cardRemoved]: z9.object({ org: PrincipalId, cardId: CardId, owner: z9.enum(["person", "org"]), reason: z9.enum(CARD_REMOVED_REASONS), by: By }).strict(),
+  [CARDS_EVENT_TYPES.grantChanged]: z9.object({
+    org: PrincipalId,
+    grantId: GrantId,
+    cardId: CardId,
+    agentId: AgentId,
+    status: z9.enum(GRANT_STATUSES),
+    reason: GrantEndReason.nullable(),
+    currency: CurrencyCode,
+    perPayment: MinorUnits,
+    periodLimit: MinorUnits,
+    period: GrantPeriod,
+    expiresAt: z9.string().datetime(),
+    by: By
+  }).strict(),
+  [CARDS_EVENT_TYPES.spendRequested]: z9.object({ org: PrincipalId, paymentId: PaymentId, grantId: GrantId, cardId: CardId, agentId: AgentId, amount: MinorUnits, currency: CurrencyCode }).strict(),
+  [CARDS_EVENT_TYPES.spendSettled]: z9.object({ org: PrincipalId, paymentId: PaymentId, grantId: GrantId, agentId: AgentId, amount: MinorUnits, currency: CurrencyCode }).strict(),
+  [CARDS_EVENT_TYPES.spendDeclined]: z9.object({ org: PrincipalId, paymentId: PaymentId, grantId: GrantId, agentId: AgentId, amount: MinorUnits, currency: CurrencyCode, reason: DeclineReason }).strict()
+};
+var PaymentRow = z9.object({
+  paymentId: PaymentId,
+  grantId: GrantId,
+  cardId: CardId,
+  orgId: PrincipalId,
+  agentId: AgentId,
+  merchant: MerchantDomain,
+  amount: MinorUnits,
+  currency: CurrencyCode,
+  status: PaymentStatus,
+  declineReason: DeclineReason.nullable(),
+  createdAt: z9.string().datetime()
 });
 
 // platform/packages/contracts/src/agents.ts
 var AGENT_LAYER_APP = "agents";
 
+// platform/packages/contracts/src/connections.ts
+import { z as z11 } from "zod";
+
+// platform/packages/contracts/src/devplatforms.ts
+import { z as z10 } from "zod";
+var str = (description, extra = {}) => ({ type: "string", description, ...extra });
+var int = (description) => ({ type: "integer", minimum: 1, description });
+var obj = (properties, required) => ({ type: "object", properties, required, additionalProperties: false });
+var GH_OWNER = "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$";
+var GH_REPO = "^[A-Za-z0-9._-]{1,100}$";
+var GH_BRANCH = "^(?!/)(?!.*\\.\\.)(?!.*//)[A-Za-z0-9._/-]{1,200}(?<!/)$";
+var SHA = "^[0-9a-f]{40}$";
+var owner = str("The account that owns the repository.", { pattern: GH_OWNER });
+var repo = str("The repository's name.", { pattern: GH_REPO });
+var branch = (d) => str(d, { pattern: GH_BRANCH });
+var ENV_ARGUMENT = str("Where it lands: production, staging, or development (a preview).", { enum: ["production", "staging", "development"] });
+var VERCEL_ID = (prefix, d) => str(d, { pattern: `^${prefix}_[A-Za-z0-9]{1,64}$` });
+var VERCEL_PROJECT = str("The project's id or name.", { pattern: "^[A-Za-z0-9._-]{1,100}$" });
+var CF_ID = (d) => str(d, { pattern: "^[0-9a-f]{32}$" });
+var read = (name, description, inputSchema) => ({ name, description, effect: "read", output: "untrusted", inputSchema });
+var write = (name, description, inputSchema, compensation = "manual", facts = {}) => ({
+  name,
+  description,
+  effect: "write",
+  output: "untrusted",
+  compensation,
+  inputSchema,
+  ...facts
+});
+var destructive = (name, description, inputSchema, facts = {}) => ({ name, description, effect: "destructive", output: "untrusted", compensation: "none", inputSchema, ...facts });
+var github = {
+  slug: "github",
+  name: "GitHub",
+  kind: "connect",
+  via: "direct",
+  tools: [
+    read("github_get_repository", "Read a repository.", obj({ owner, repo }, ["owner", "repo"])),
+    read("github_list_repository_issues", "List a repository's issues.", obj({ owner, repo, state: str("open, closed or all.", { enum: ["open", "closed", "all"] }) }, ["owner", "repo"])),
+    write("github_create_an_issue", "Open an issue.", obj({ owner, repo, title: str("The title.", { maxLength: 256 }), body: str("The body, in Markdown.", { maxLength: 65536 }) }, ["owner", "repo", "title"])),
+    write("github_create_an_issue_comment", "Comment on an issue or pull request.", obj({ owner, repo, issue_number: int("The issue or pull request number."), body: str("The comment.", { maxLength: 65536 }) }, ["owner", "repo", "issue_number", "body"])),
+    read("github_list_pull_requests", "List a repository's pull requests.", obj({ owner, repo, state: str("open, closed or all.", { enum: ["open", "closed", "all"] }) }, ["owner", "repo"])),
+    write(
+      "github_create_branch",
+      "Create a branch at a commit.",
+      obj({ owner, repo, branch: branch("The new branch's name."), sha: str("The commit it starts at.", { pattern: SHA }) }, ["owner", "repo", "branch", "sha"]),
+      { tool: "github_delete_branch", arguments: { owner: "/arguments/owner", repo: "/arguments/repo", branch: "/arguments/branch" } }
+    ),
+    destructive("github_delete_branch", "Delete a branch.", obj({ owner, repo, branch: branch("The branch to delete.") }, ["owner", "repo", "branch"])),
+    write(
+      "github_create_pull_request",
+      "Open a pull request.",
+      obj(
+        { owner, repo, title: str("The title.", { maxLength: 256 }), head: branch("The branch with the changes."), base: branch("The branch to merge into."), body: str("The description.", { maxLength: 65536 }), draft: { type: "boolean" } },
+        ["owner", "repo", "title", "head", "base"]
+      ),
+      // The number exists only in GitHub's answer; the gateway reads it from the result (ADR 0032).
+      { tool: "github_close_pull_request", arguments: { owner: "/arguments/owner", repo: "/arguments/repo", pull_number: "/result/data/number" } }
+    ),
+    write("github_close_pull_request", "Close a pull request without merging it.", obj({ owner, repo, pull_number: int("The pull request number.") }, ["owner", "repo", "pull_number"])),
+    destructive(
+      "github_merge_pull_request",
+      "Merge a pull request.",
+      obj({ owner, repo, pull_number: int("The pull request number."), sha: str("Merge only if the head is still this commit.", { pattern: SHA }), merge_method: str("merge, squash or rebase.", { enum: ["merge", "squash", "rebase"] }) }, [
+        "owner",
+        "repo",
+        "pull_number"
+      ])
+    ),
+    destructive("github_force_update_branch", "Move a branch to any commit, discarding commits that are no longer on it.", obj({ owner, repo, branch: branch("The branch to move."), sha: str("The commit to move it to.", { pattern: SHA }) }, ["owner", "repo", "branch", "sha"])),
+    read("github_get_file", "Read a file.", obj({ owner, repo, path: str("The file's path.", { maxLength: 1024 }), ref: branch("A branch, tag or commit.") }, ["owner", "repo", "path"])),
+    read("github_list_workflow_runs", "List a repository's workflow runs.", obj({ owner, repo, branch: branch("Only runs on this branch.") }, ["owner", "repo"]))
+  ]
+};
+var vercel = {
+  slug: "vercel",
+  name: "Vercel",
+  kind: "connect",
+  via: "direct",
+  tools: [
+    read("vercel_list_projects", "List projects.", obj({ search: str("Only projects whose name contains this.", { maxLength: 100 }) }, [])),
+    read("vercel_list_deployments", "List deployments.", obj({ project_id: VERCEL_ID("prj", "Only this project's deployments."), environment: str("Only deployments to production or preview.", { enum: ["production", "preview"] }) }, [])),
+    destructive(
+      "vercel_create_deployment",
+      "Redeploy an existing deployment to an environment.",
+      obj({ project: VERCEL_PROJECT, deployment_id: VERCEL_ID("dpl", "The deployment whose source to build again."), environment: ENV_ARGUMENT }, ["project", "deployment_id", "environment"]),
+      { environment: { argument: "environment" } }
+    ),
+    destructive("vercel_promote_deployment", "Point production traffic at a deployment.", obj({ project_id: VERCEL_ID("prj", "The project."), deployment_id: VERCEL_ID("dpl", "The deployment to promote.") }, ["project_id", "deployment_id"]), {
+      environment: "production"
+    }),
+    destructive("vercel_rollback_deployment", "Point production traffic back at an earlier production deployment.", obj({ project_id: VERCEL_ID("prj", "The project."), deployment_id: VERCEL_ID("dpl", "The deployment to roll back to.") }, ["project_id", "deployment_id"]), {
+      environment: "production"
+    }),
+    destructive("vercel_delete_project", "Delete a project and its deployments.", obj({ project: VERCEL_PROJECT }, ["project"]), { environment: "production" }),
+    write(
+      "vercel_create_env_var",
+      "Add an encrypted environment variable to a project.",
+      obj({ project: VERCEL_PROJECT, key: str("The variable's name.", { pattern: "^[A-Za-z_][A-Za-z0-9_]{0,255}$" }), value: str("The value. Never logged or kept by Admetos.", { maxLength: 65536 }), environment: ENV_ARGUMENT }, ["project", "key", "value", "environment"]),
+      "manual",
+      { environment: { argument: "environment" }, areas: ["secrets"] }
+    )
+  ]
+};
+var cloudflare = {
+  slug: "cloudflare",
+  name: "Cloudflare",
+  kind: "connect",
+  via: "direct",
+  tools: [
+    read("cloudflare_list_accounts", "List the accounts the connection reaches.", obj({}, [])),
+    read("cloudflare_list_zones", "List zones.", obj({ account_id: CF_ID("Only this account's zones.") }, [])),
+    read("cloudflare_list_dns_records", "List a zone's DNS records.", obj({ zone_id: CF_ID("The zone.") }, ["zone_id"])),
+    write(
+      "cloudflare_create_dns_record",
+      "Create a DNS record.",
+      obj(
+        {
+          zone_id: CF_ID("The zone."),
+          type: str("The record type.", { enum: ["A", "AAAA", "CNAME", "TXT", "MX", "CAA", "SRV", "NS"] }),
+          name: str("The record's name.", { maxLength: 255 }),
+          content: str("The record's value.", { maxLength: 4096 }),
+          ttl: { type: "integer", minimum: 1, maximum: 86400 },
+          proxied: { type: "boolean" }
+        },
+        ["zone_id", "type", "name", "content"]
+      ),
+      { tool: "cloudflare_delete_dns_record", arguments: { zone_id: "/arguments/zone_id", record_id: "/result/data/result/id" } },
+      { environment: "production" }
+    ),
+    destructive("cloudflare_delete_dns_record", "Delete a DNS record.", obj({ zone_id: CF_ID("The zone."), record_id: CF_ID("The record.") }, ["zone_id", "record_id"]), { environment: "production" }),
+    destructive("cloudflare_purge_cache", "Purge a zone's cache, all of it or the listed URLs.", obj({ zone_id: CF_ID("The zone."), files: { type: "array", items: str("A URL.", { maxLength: 2048 }), maxItems: 30 }, purge_everything: { type: "boolean" } }, ["zone_id"]), {
+      environment: "production"
+    }),
+    read("cloudflare_list_workers", "List an account's Workers.", obj({ account_id: CF_ID("The account.") }, ["account_id"]))
+  ]
+};
+var DEVELOPER_TOOLKITS = [github, vercel, cloudflare];
+var DEVELOPER_EVENT_TYPES = {
+  githubPush: "com.admetos.connections.github.push",
+  githubPullRequest: "com.admetos.connections.github_pull_request.changed",
+  githubWorkflowRun: "com.admetos.connections.github_workflow_run.completed",
+  vercelDeploymentCreated: "com.admetos.connections.vercel_deployment.created",
+  vercelDeploymentReady: "com.admetos.connections.vercel_deployment.ready",
+  vercelDeploymentError: "com.admetos.connections.vercel_deployment.error",
+  vercelDeploymentCanceled: "com.admetos.connections.vercel_deployment.canceled",
+  vercelDeploymentPromoted: "com.admetos.connections.vercel_deployment.promoted",
+  cloudflareAlertFired: "com.admetos.connections.cloudflare_alert.fired",
+  cloudflareAlertResolved: "com.admetos.connections.cloudflare_alert.resolved"
+};
+var ConnectionUrn = z10.string().regex(/^urn:admetos:connections:connection:con_[0-9a-z]{26}$/);
+var Repository = z10.object({ id: z10.string().regex(/^[0-9]{1,20}$/), fullName: z10.string().regex(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/) }).strict();
+var GitRef = z10.string().regex(/^[A-Za-z0-9._/-]{1,250}$/);
+var Sha = z10.string().regex(/^[0-9a-f]{40}$/);
+var Host = z10.string().regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/);
+var VercelTarget = z10.enum(["production", "staging", "preview"]);
+var VercelDeployment = z10.object({
+  connection: ConnectionUrn,
+  deploymentId: z10.string().regex(/^dpl_[A-Za-z0-9]{1,64}$/),
+  projectId: z10.string().regex(/^prj_[A-Za-z0-9]{1,64}$/),
+  target: VercelTarget,
+  host: Host.optional(),
+  /** The provider's event id, for a consumer's own dedupe. */
+  deliveryId: z10.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
+}).strict();
+var CloudflareAlert = z10.object({
+  connection: ConnectionUrn,
+  accountId: z10.string().regex(/^[0-9a-f]{32}$/),
+  alertType: z10.string().regex(/^[a-z][a-z0-9_]{0,99}$/),
+  policyId: z10.string().regex(/^[A-Za-z0-9-]{1,64}$/).optional(),
+  correlationId: z10.string().regex(/^[A-Za-z0-9-]{1,64}$/).optional(),
+  deliveryId: z10.string().regex(/^sha256:[0-9a-f]{64}$/)
+}).strict();
+var DEVELOPER_EVENT_DATA = {
+  [DEVELOPER_EVENT_TYPES.githubPush]: z10.object({ connection: ConnectionUrn, repository: Repository, ref: GitRef, before: Sha, after: Sha, forced: z10.boolean(), deleted: z10.boolean(), deliveryId: z10.string().regex(/^[0-9a-f-]{1,64}$/) }).strict(),
+  [DEVELOPER_EVENT_TYPES.githubPullRequest]: z10.object({
+    connection: ConnectionUrn,
+    repository: Repository,
+    number: z10.number().int().positive(),
+    action: z10.enum(["opened", "reopened", "synchronize", "closed", "merged", "ready_for_review"]),
+    head: Sha,
+    base: GitRef,
+    deliveryId: z10.string().regex(/^[0-9a-f-]{1,64}$/)
+  }).strict(),
+  [DEVELOPER_EVENT_TYPES.githubWorkflowRun]: z10.object({
+    connection: ConnectionUrn,
+    repository: Repository,
+    runId: z10.string().regex(/^[0-9]{1,20}$/),
+    headSha: Sha,
+    conclusion: z10.enum(["success", "failure", "cancelled", "timed_out", "skipped", "neutral", "action_required", "stale"]),
+    deliveryId: z10.string().regex(/^[0-9a-f-]{1,64}$/)
+  }).strict(),
+  [DEVELOPER_EVENT_TYPES.vercelDeploymentCreated]: VercelDeployment,
+  [DEVELOPER_EVENT_TYPES.vercelDeploymentReady]: VercelDeployment,
+  [DEVELOPER_EVENT_TYPES.vercelDeploymentError]: VercelDeployment,
+  [DEVELOPER_EVENT_TYPES.vercelDeploymentCanceled]: VercelDeployment,
+  [DEVELOPER_EVENT_TYPES.vercelDeploymentPromoted]: VercelDeployment,
+  [DEVELOPER_EVENT_TYPES.cloudflareAlertFired]: CloudflareAlert,
+  [DEVELOPER_EVENT_TYPES.cloudflareAlertResolved]: CloudflareAlert
+};
+function developerEventData(type, data) {
+  const schema = DEVELOPER_EVENT_DATA[type];
+  if (!schema) return void 0;
+  const parsed = schema.safeParse(data);
+  return parsed.success ? parsed.data : void 0;
+}
+
+// platform/packages/contracts/src/connections.ts
+var CONNECTIONS_APP = "connections";
+var ConnectionId = z11.string().regex(/^con_[0-9a-z]{26}$/);
+var CONNECTION_STATUSES = ["pending", "active", "failed", "revoked"];
+var ConnectionStatus = z11.enum(CONNECTION_STATUSES);
+var ConnectionOwner = z11.discriminatedUnion("kind", [z11.object({ kind: z11.literal("person"), id: UserId }), z11.object({ kind: z11.literal("org") })]);
+var Grantee = z11.discriminatedUnion("kind", [
+  z11.object({ kind: z11.literal("members") }),
+  z11.object({ kind: z11.literal("person"), id: UserId }),
+  z11.object({ kind: z11.literal("agent"), id: AgentId }),
+  z11.object({ kind: z11.literal("app"), id: Slug })
+]);
+var ConnectionActor = z11.discriminatedUnion("kind", [z11.object({ kind: z11.literal("person"), id: UserId }), z11.object({ kind: z11.literal("agent"), id: AgentId })]);
+var read2 = (name, description, output = "untrusted") => ({ name, description, effect: "read", output });
+var write2 = (name, description, compensation = "manual") => ({ name, description, effect: "write", output: "untrusted", compensation });
+var external = (name, description) => ({ name, description, effect: "external", output: "untrusted", compensation: "none" });
+var destructive2 = (name, description) => ({ name, description, effect: "destructive", output: "untrusted", compensation: "none" });
+var paid = (name, description, maxCredits) => ({ name, description, effect: "read", output: "untrusted", maxCredits });
+var CONNECTIONS_CATALOG = [
+  {
+    slug: "gmail",
+    name: "Gmail",
+    kind: "connect",
+    tools: [
+      read2("gmail_fetch_emails", "List and read messages in the mailbox."),
+      read2("gmail_list_threads", "List threads in the mailbox."),
+      write2("gmail_create_email_draft", "Create a draft without sending it."),
+      external("gmail_send_email", "Send an email."),
+      external("gmail_reply_to_thread", "Reply to a thread."),
+      {
+        ...write2("gmail_move_to_trash", "Move a message to the trash."),
+        compensation: { tool: "gmail_untrash_message", arguments: { message_id: "/arguments/message_id" } }
+      },
+      write2("gmail_untrash_message", "Take a message out of the trash.", "none")
+    ]
+  },
+  {
+    slug: "googlecalendar",
+    name: "Google Calendar",
+    kind: "connect",
+    tools: [
+      read2("googlecalendar_events_list", "List events on a calendar."),
+      read2("googlecalendar_find_free_slots", "Find free time across calendars.", "trusted"),
+      external("googlecalendar_create_event", "Create an event and invite its attendees."),
+      destructive2("googlecalendar_delete_event", "Delete an event.")
+    ]
+  },
+  {
+    slug: "googledrive",
+    name: "Google Drive",
+    kind: "connect",
+    tools: [read2("googledrive_find_file", "Find files by name or query."), write2("googledrive_create_folder", "Create a folder.")]
+  },
+  {
+    slug: "googledocs",
+    name: "Google Docs",
+    kind: "connect",
+    tools: [read2("googledocs_get_document_by_id", "Read a document."), write2("googledocs_create_document", "Create a document.")]
+  },
+  {
+    slug: "googlesheets",
+    name: "Google Sheets",
+    kind: "connect",
+    tools: [read2("googlesheets_batch_get", "Read ranges of a spreadsheet."), write2("googlesheets_batch_update", "Write values into a spreadsheet.")]
+  },
+  {
+    slug: "notion",
+    name: "Notion",
+    kind: "connect",
+    tools: [read2("notion_search_notion_page", "Search pages."), write2("notion_create_notion_page", "Create a page.")]
+  },
+  {
+    slug: "linear",
+    name: "Linear",
+    kind: "connect",
+    tools: [read2("linear_list_linear_issues", "List issues."), write2("linear_create_linear_issue", "Create an issue.")]
+  },
+  {
+    slug: "jira",
+    name: "Jira",
+    kind: "connect",
+    tools: [read2("jira_search_for_issues_using_jql_get", "Search issues with JQL."), write2("jira_create_issue", "Create an issue.")]
+  },
+  {
+    slug: "slack",
+    name: "Slack",
+    kind: "connect",
+    tools: [read2("slack_fetch_conversation_history", "Read a channel's messages."), external("slack_send_message", "Post a message to a channel or person.")]
+  },
+  {
+    slug: "hubspot",
+    name: "HubSpot",
+    kind: "connect",
+    tools: [read2("hubspot_list_contacts", "List contacts."), write2("hubspot_create_contact", "Create a contact.")]
+  },
+  {
+    slug: "salesforce",
+    name: "Salesforce",
+    kind: "connect",
+    tools: [read2("salesforce_run_soql_query", "Run a SOQL query."), write2("salesforce_create_lead", "Create a lead.")]
+  },
+  // Ad accounts: products drive these through the product API under their own approvals; the gateway exposes reads only.
+  { slug: "googleads", name: "Google Ads", kind: "connect", tools: [read2("googleads_get_campaign_by_name", "Read a campaign.", "trusted")] },
+  { slug: "metaads", name: "Meta Ads", kind: "connect", tools: [read2("metaads_get_insights", "Read ad insights.", "trusted")] },
+  // Developer platforms, connected directly (ADR 0045).
+  ...DEVELOPER_TOOLKITS,
+  // Instant: run on the provider's account, paid from the workspace wallet, public data only.
+  { slug: "exa", name: "Exa", kind: "instant", tools: [paid("exa_search", "Search the web.", 50)] },
+  { slug: "firecrawl", name: "Firecrawl", kind: "instant", tools: [paid("firecrawl_scrape", "Fetch a web page as text.", 50), paid("firecrawl_search", "Search the web and fetch results.", 100)] },
+  { slug: "tavily", name: "Tavily", kind: "instant", tools: [paid("tavily_search", "Search the web.", 50)] }
+];
+function toolkitOf(tool) {
+  const lower = tool.toLowerCase();
+  let best;
+  for (const t of CONNECTIONS_CATALOG) {
+    if (lower.startsWith(`${t.slug}_`) && (!best || t.slug.length > best.slug.length)) best = t;
+  }
+  return best;
+}
+function providerToolSlug(name) {
+  return name.toUpperCase();
+}
+var ToolSlug = z11.string().regex(/^[A-Za-z][A-Za-z0-9_]{1,127}$/);
+var ExecuteRequest = z11.object({
+  tool: ToolSlug,
+  arguments: z11.record(z11.string(), z11.unknown()).default({}),
+  /** Who the product acts for. Required to use a person's own connection; recorded on the receipt either way. */
+  actor: ConnectionActor.optional(),
+  /** A specific connection; otherwise the service picks one the caller may use. */
+  connection: ConnectionId.optional()
+});
+var CONNECTIONS_LIFECYCLE_TYPES = [
+  ACCOUNTS_EVENT_TYPES.memberRemoved,
+  ACCOUNTS_EVENT_TYPES.personErased,
+  ACCOUNTS_EVENT_TYPES.organizationDeleted,
+  ACCOUNTS_EVENT_TYPES.installationRemoved,
+  ACCOUNTS_EVENT_TYPES.agentRevoked
+];
+var LifecycleDelivery = z11.object({
+  events: z11.array(z11.object({ id: z11.string().min(8).max(128), type: z11.string().max(200), orgid: z11.string().min(1).max(128), data: z11.record(z11.string(), z11.unknown()).optional() })).min(1).max(100)
+});
+
+// platform/packages/contracts/src/messaging.ts
+import { z as z12 } from "zod";
+var MESSAGING_APP = "messaging";
+var base32 = (prefix) => z12.string().regex(new RegExp(`^${prefix}_[0-9a-z]{26}$`));
+var HandleId = base32("hdl");
+var MessageId = base32("msg");
+var CHANNELS = ["imessage", "whatsapp", "telegram", "sms", "email"];
+var MessagingChannel = z12.enum(CHANNELS);
+var HANDLE_STATUSES = ["pending", "verified"];
+var HandleView = z12.object({
+  id: HandleId,
+  channel: MessagingChannel,
+  address: z12.string(),
+  status: z12.enum(HANDLE_STATUSES),
+  primary: z12.boolean(),
+  /** The person sent STOP from it: nothing is sent to it until they send START. */
+  stopped: z12.boolean(),
+  /** Whether approval prompts may go to it. */
+  approvals: z12.boolean(),
+  verifiedAt: z12.number().optional(),
+  /** Pending only: what the person sends from the handle, and where to. */
+  verify: z12.object({ code: z12.string(), to: z12.string(), expiresAt: z12.number() }).optional()
+});
+var VERIFY_CODE_TTL_SECONDS = 10 * 60;
+var APPROVAL_NONCE_TTL_SECONDS = 30 * 60;
+var CallApprovalRequested = z12.object({
+  object: z12.object({ title: z12.string().min(1).max(300), due: z12.string().datetime().optional() }).passthrough(),
+  approvalsRequired: z12.number().int().min(1).max(10).optional(),
+  requester: z12.object({ kind: z12.enum(["person", "agent"]).optional(), id: z12.string().min(1).max(200) }).passthrough().optional(),
+  sensitive: z12.boolean().optional()
+});
+var Destination = z12.discriminatedUnion("kind", [z12.object({ kind: z12.literal("agent"), id: AgentId }), z12.object({ kind: z12.literal("app"), id: Slug })]);
+var QuietHours = z12.object({
+  start: z12.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  end: z12.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  timeZone: z12.string().min(1).max(64)
+});
+var CONVERSATION_WINDOW_MS = 10 * 60 * 1e3;
+var MAX_TEXT_LENGTH = 1600;
+var SendRequest = z12.object({
+  person: UserId,
+  text: z12.string().trim().min(1).max(MAX_TEXT_LENGTH),
+  /** One logical message across retries; the same key answers the same result. */
+  idempotencyKey: z12.string().regex(/^[\x21-\x7e]{8,128}$/),
+  /** The message this answers, when it answers one the person sent. */
+  replyTo: MessageId.optional()
+});
+var SEND_STATUSES = ["sent", "deferred", "refused", "failed"];
+var SEND_REFUSALS = ["not_permitted", "no_handle", "opted_out", "rate_limited", "provider_unavailable"];
+var SendResult = z12.object({
+  id: MessageId,
+  status: z12.enum(SEND_STATUSES),
+  reason: z12.enum(SEND_REFUSALS).optional(),
+  /** Deferred: when it goes. */
+  sendAfter: z12.number().optional()
+});
+var InboxMessage = z12.object({
+  id: MessageId,
+  person: z12.string(),
+  channel: MessagingChannel,
+  /**
+   * Who vouched for the sender (`CHANNEL_SENDER_PROOF`). A message is what
+   * the person said, never their authority: an agent acts on it under its
+   * own grants and Govern's policy, and treats `carrier` as possibly forged.
+   */
+  senderProof: z12.enum(["platform", "carrier"]),
+  text: z12.string(),
+  receivedAt: z12.number()
+});
+var MESSAGE_RETENTION_MS = 7 * 24 * 3600 * 1e3;
+var MESSAGING_LIFECYCLE_TYPES = [
+  ACCOUNTS_EVENT_TYPES.memberRemoved,
+  ACCOUNTS_EVENT_TYPES.personErased,
+  ACCOUNTS_EVENT_TYPES.organizationDeleted,
+  ACCOUNTS_EVENT_TYPES.installationRemoved,
+  ACCOUNTS_EVENT_TYPES.agentRevoked
+];
+var MessagingLifecycleDelivery = z12.object({
+  events: z12.array(z12.object({ id: z12.string().min(8).max(128), type: z12.string().max(200), orgid: z12.string().min(1).max(128), data: z12.record(z12.string(), z12.unknown()).optional() })).min(1).max(100)
+});
+
 // platform/packages/contracts/src/research.ts
-import { z as z7 } from "zod";
+import { z as z13 } from "zod";
 var RESEARCH_APP = "research";
-var ResearchUrl = z7.string().url().max(2048);
-var Citation = z7.object({
+var ResearchUrl = z13.string().url().max(2048);
+var Citation = z13.object({
   url: ResearchUrl,
-  title: z7.string().max(500).optional(),
-  excerpts: z7.array(z7.string().max(4e3)).max(10).default([])
+  title: z13.string().max(500).optional(),
+  excerpts: z13.array(z13.string().max(4e3)).max(10).default([])
 });
-var SearchHit = z7.object({
+var SearchHit = z13.object({
   url: ResearchUrl,
-  title: z7.string().max(500).optional(),
-  publishedAt: z7.string().max(40).optional(),
-  excerpts: z7.array(z7.string().max(4e3)).max(20)
+  title: z13.string().max(500).optional(),
+  publishedAt: z13.string().max(40).optional(),
+  excerpts: z13.array(z13.string().max(4e3)).max(20)
 });
-var ExtractedPage = z7.object({
+var ExtractedPage = z13.object({
   url: ResearchUrl,
-  title: z7.string().max(500).optional(),
-  publishedAt: z7.string().max(40).optional(),
-  excerpts: z7.array(z7.string().max(8e3)).max(20),
-  content: z7.string().max(2e5).optional()
+  title: z13.string().max(500).optional(),
+  publishedAt: z13.string().max(40).optional(),
+  excerpts: z13.array(z13.string().max(8e3)).max(20),
+  content: z13.string().max(2e5).optional()
 });
-var FoundEntity = z7.object({
-  name: z7.string().max(300),
+var FoundEntity = z13.object({
+  name: z13.string().max(300),
   url: ResearchUrl.optional(),
-  description: z7.string().max(2e3).optional()
+  description: z13.string().max(2e3).optional()
 });
-var Confidence = z7.enum(["high", "medium", "low"]);
-var Basis = z7.object({
-  field: z7.string().max(200),
-  citations: z7.array(Citation).max(20),
-  reasoning: z7.string().max(4e3).optional(),
+var Confidence = z13.enum(["high", "medium", "low"]);
+var Basis = z13.object({
+  field: z13.string().max(200),
+  citations: z13.array(Citation).max(20),
+  reasoning: z13.string().max(4e3).optional(),
   confidence: Confidence.optional()
 });
 var RECEIPT_KINDS = ["search", "extract", "entities", "task", "catalog.call"];
-var ResearchReceipt = z7.object({
-  id: z7.string().regex(/^rsr_[a-z0-9]{16,32}$/),
-  at: z7.string(),
-  kind: z7.enum(RECEIPT_KINDS),
-  provider: z7.string().max(40),
-  providerRef: z7.string().max(200).nullable(),
-  costMicros: z7.number().int().nonnegative(),
-  resultHash: z7.string().regex(/^sha256:[0-9a-f]{64}$/),
-  traceId: z7.string().nullable()
+var ResearchReceipt = z13.object({
+  id: z13.string().regex(/^rsr_[a-z0-9]{16,32}$/),
+  at: z13.string(),
+  kind: z13.enum(RECEIPT_KINDS),
+  provider: z13.string().max(40),
+  providerRef: z13.string().max(200).nullable(),
+  costMicros: z13.number().int().nonnegative(),
+  resultHash: z13.string().regex(/^sha256:[0-9a-f]{64}$/),
+  traceId: z13.string().nullable()
 });
 var AgentRef = AgentId;
-var MaxCost = z7.number().int().positive().max(1e8);
+var MaxCost = z13.number().int().positive().max(1e8);
 var SEARCH_MODES = ["fast", "advanced"];
-var SearchRequest = z7.object({
-  objective: z7.string().min(1).max(5e3),
-  queries: z7.array(z7.string().min(1).max(200)).min(1).max(5),
-  mode: z7.enum(SEARCH_MODES).default("advanced"),
-  maxResults: z7.number().int().min(1).max(20).default(10),
+var SearchRequest = z13.object({
+  objective: z13.string().min(1).max(5e3),
+  queries: z13.array(z13.string().min(1).max(200)).min(1).max(5),
+  mode: z13.enum(SEARCH_MODES).default("advanced"),
+  maxResults: z13.number().int().min(1).max(20).default(10),
   agentId: AgentRef.optional(),
   maxCostMicros: MaxCost.optional()
 });
-var ExtractRequest = z7.object({
-  urls: z7.array(ResearchUrl).min(1).max(10),
-  objective: z7.string().max(5e3).optional(),
-  fullContent: z7.boolean().default(false),
+var ExtractRequest = z13.object({
+  urls: z13.array(ResearchUrl).min(1).max(10),
+  objective: z13.string().max(5e3).optional(),
+  fullContent: z13.boolean().default(false),
   agentId: AgentRef.optional(),
   maxCostMicros: MaxCost.optional()
 });
-var EntitiesRequest = z7.object({
-  entityType: z7.enum(["companies", "people"]),
-  objective: z7.string().min(1).max(5e3),
-  limit: z7.number().int().min(5).max(100).default(10),
+var EntitiesRequest = z13.object({
+  entityType: z13.enum(["companies", "people"]),
+  objective: z13.string().min(1).max(5e3),
+  limit: z13.number().int().min(5).max(100).default(10),
   agentId: AgentRef.optional(),
   maxCostMicros: MaxCost.optional()
 });
 var PROCESSORS = ["lite", "base", "core", "core2x", "pro", "ultra", "ultra2x", "ultra4x", "ultra8x"];
-var OutputSchema = z7.object({ type: z7.literal("object"), properties: z7.record(z7.string(), z7.unknown()) }).passthrough().refine((s) => Object.keys(s.properties).length <= 30, "at most 30 output properties").refine((s) => JSON.stringify(s).length <= 1e4, "output schema over 10 KB");
-var TaskRequest = z7.object({
-  input: z7.union([z7.string().min(1).max(15e3), z7.record(z7.string(), z7.unknown())]),
-  processor: z7.enum(PROCESSORS).default("base"),
+var OutputSchema = z13.object({ type: z13.literal("object"), properties: z13.record(z13.string(), z13.unknown()) }).passthrough().refine((s) => Object.keys(s.properties).length <= 30, "at most 30 output properties").refine((s) => JSON.stringify(s).length <= 1e4, "output schema over 10 KB");
+var TaskRequest = z13.object({
+  input: z13.union([z13.string().min(1).max(15e3), z13.record(z13.string(), z13.unknown())]),
+  processor: z13.enum(PROCESSORS).default("base"),
   outputSchema: OutputSchema.optional(),
   agentId: AgentRef.optional(),
   maxCostMicros: MaxCost.optional()
 });
 var TASK_STATES = ["running", "completed", "failed"];
-var ResearchTask = z7.object({
-  id: z7.string().regex(/^rtk_[a-z0-9]{16,32}$/),
-  state: z7.enum(TASK_STATES),
-  processor: z7.enum(PROCESSORS),
-  createdAt: z7.string(),
-  finishedAt: z7.string().nullable(),
-  output: z7.unknown().optional(),
-  basis: z7.array(Basis).optional(),
-  error: z7.string().max(500).optional(),
+var ResearchTask = z13.object({
+  id: z13.string().regex(/^rtk_[a-z0-9]{16,32}$/),
+  state: z13.enum(TASK_STATES),
+  processor: z13.enum(PROCESSORS),
+  createdAt: z13.string(),
+  finishedAt: z13.string().nullable(),
+  output: z13.unknown().optional(),
+  basis: z13.array(Basis).optional(),
+  error: z13.string().max(500).optional(),
   receipt: ResearchReceipt
 });
-var CatalogToolId = z7.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}(\.[a-z0-9][a-z0-9_-]{0,63}){0,7}$/);
+var CatalogToolId = z13.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}(\.[a-z0-9][a-z0-9_-]{0,63}){0,7}$/);
 var CATALOG_KINDS = ["routed", "data", "utility", "account", "action"];
-var CatalogEntry = z7.object({
+var CatalogEntry = z13.object({
   id: CatalogToolId,
-  title: z7.string().max(300),
-  description: z7.string().max(4e3).optional(),
-  provider: z7.string().max(100).optional(),
-  kind: z7.enum(CATALOG_KINDS),
-  ownAccount: z7.boolean(),
-  method: z7.string().max(10),
-  costMicros: z7.number().int().nonnegative().nullable(),
-  async: z7.boolean(),
-  inputSchema: z7.record(z7.string(), z7.unknown()).optional()
+  title: z13.string().max(300),
+  description: z13.string().max(4e3).optional(),
+  provider: z13.string().max(100).optional(),
+  kind: z13.enum(CATALOG_KINDS),
+  ownAccount: z13.boolean(),
+  method: z13.string().max(10),
+  costMicros: z13.number().int().nonnegative().nullable(),
+  async: z13.boolean(),
+  inputSchema: z13.record(z13.string(), z13.unknown()).optional()
 });
-var CatalogSearchRequest = z7.object({
-  query: z7.string().min(1).max(200),
-  limit: z7.number().int().min(1).max(25).default(10)
+var CatalogSearchRequest = z13.object({
+  query: z13.string().min(1).max(200),
+  limit: z13.number().int().min(1).max(25).default(10)
 });
-var CatalogCallRequest = z7.object({
+var CatalogCallRequest = z13.object({
   tool: CatalogToolId,
-  arguments: z7.record(z7.string(), z7.unknown()).default({}),
+  arguments: z13.record(z13.string(), z13.unknown()).default({}),
   agentId: AgentRef.optional(),
   maxCostMicros: MaxCost.optional()
 });
-var ResearchTaskEventData = z7.object({
-  taskId: z7.string(),
-  app: z7.string(),
+var ResearchTaskEventData = z13.object({
+  taskId: z13.string(),
+  app: z13.string(),
   agentId: AgentRef.nullable(),
-  processor: z7.enum(PROCESSORS),
-  state: z7.enum(["completed", "failed"]),
-  receiptId: z7.string(),
-  costMicros: z7.number().int().nonnegative()
+  processor: z13.enum(PROCESSORS),
+  state: z13.enum(["completed", "failed"]),
+  receiptId: z13.string(),
+  costMicros: z13.number().int().nonnegative()
 });
 
 // platform/packages/contracts/src/objects.ts
-import { z as z8 } from "zod";
+import { z as z14 } from "zod";
 var UNIVERSAL_KINDS = [
   "person",
   // someone you work with: a contact, a member, a lead
@@ -659,11 +1298,11 @@ var UNIVERSAL_KINDS = [
   "claim"
   // what an agent said its work would do, checked later by someone else (ADR 0030)
 ];
-var UniversalKind = z8.enum(UNIVERSAL_KINDS);
-var ObjectKind = z8.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "lowercase letters, digits and underscores");
-var ObjectLocalId = z8.string().regex(/^[A-Za-z0-9._~-]{1,128}$/);
+var UniversalKind = z14.enum(UNIVERSAL_KINDS);
+var ObjectKind = z14.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "lowercase letters, digits and underscores");
+var ObjectLocalId = z14.string().regex(/^[A-Za-z0-9._~-]{1,128}$/);
 var OBJECT_URN_PATTERN = /^urn:admetos:([a-z][a-z0-9-]*[a-z0-9]):([a-z][a-z0-9_]{0,39}):([A-Za-z0-9._~-]{1,128})$/;
-var ObjectUrn = z8.string().max(256).regex(OBJECT_URN_PATTERN, "urn:admetos:<app>:<kind>:<id>");
+var ObjectUrn = z14.string().max(256).regex(OBJECT_URN_PATTERN, "urn:admetos:<app>:<kind>:<id>");
 function parseUrn(urn) {
   const m = OBJECT_URN_PATTERN.exec(urn);
   if (!m || !Slug.safeParse(m[1]).success) return null;
@@ -685,52 +1324,77 @@ var LINK_RELATIONS = [
   "same_as"
   // the same thing recorded in two apps
 ];
-var LinkRelation = z8.enum(LINK_RELATIONS);
-var Ref = z8.object({
+var LinkRelation = z14.enum(LINK_RELATIONS);
+var Ref = z14.object({
   urn: ObjectUrn,
   is: UniversalKind.optional(),
-  title: z8.string().max(200).optional()
+  title: z14.string().max(200).optional()
 });
 var Link = Ref.extend({ rel: LinkRelation });
 var MAX_LINKS = 20;
-var isoTime = z8.string().datetime({ offset: true });
+var isoTime = z14.string().datetime({ offset: true });
 var VERDICT_OUTCOMES = ["met", "missed", "refuted", "unevaluable"];
-var VerdictOutcome = z8.enum(VERDICT_OUTCOMES);
-var ObjectCard = z8.discriminatedUnion("is", [
-  z8.object({
-    is: z8.literal("person"),
-    title: z8.string().max(200),
-    email: z8.string().email().max(254).optional(),
-    org: z8.string().max(200).optional(),
+var VerdictOutcome = z14.enum(VERDICT_OUTCOMES);
+var ObjectCard = z14.discriminatedUnion("is", [
+  z14.object({
+    is: z14.literal("person"),
+    title: z14.string().max(200),
+    email: z14.string().email().max(254).optional(),
+    org: z14.string().max(200).optional(),
     organization: Ref.optional()
   }),
-  z8.object({ is: z8.literal("organization"), title: z8.string().max(200), domain: z8.string().max(253).optional() }),
-  z8.object({ is: z8.literal("agent"), title: z8.string().max(200), status: z8.enum(["active", "paused", "stopped"]).optional() }),
-  z8.object({
-    is: z8.literal("work"),
-    title: z8.string().max(200),
-    state: z8.enum(["open", "active", "done", "canceled"]),
+  z14.object({ is: z14.literal("organization"), title: z14.string().max(200), domain: z14.string().max(253).optional() }),
+  /**
+   * An agent. Past `status`, every field is ADR 0055 (agent federation) and
+   * optional: `health` is the source's own judgement, `lastActiveAt` when it
+   * last did anything, `platform` where it runs (`AGENT_PLATFORMS`),
+   * `owner` the person, team or org it answers to, and `spend` what the
+   * source itself metered for it this month. A source reports only the spend
+   * it incurred, never a figure it mirrored from elsewhere, so the registry
+   * can add records up without counting anything twice.
+   */
+  z14.object({
+    is: z14.literal("agent"),
+    title: z14.string().max(200),
+    status: z14.enum(["active", "paused", "stopped"]).optional(),
+    health: z14.enum(["ok", "degraded", "failing", "unknown"]).optional(),
+    lastActiveAt: isoTime.optional(),
+    platform: z14.string().regex(/^[a-z][a-z0-9-]{0,31}$/).optional(),
+    owner: Ref.optional(),
+    spend: z14.object({
+      /** The calendar month in UTC the figure covers: `2026-12`. */
+      period: z14.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+      /** Integer millionths of `currency`. Never a float near money. */
+      micros: z14.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+      /** `credits` for Admetos credits, otherwise an ISO 4217 code. */
+      currency: z14.string().regex(/^(credits|[A-Z]{3})$/)
+    }).optional()
+  }),
+  z14.object({
+    is: z14.literal("work"),
+    title: z14.string().max(200),
+    state: z14.enum(["open", "active", "done", "canceled"]),
     due: isoTime.optional(),
     assignee: Ref.optional()
   }),
-  z8.object({ is: z8.literal("document"), title: z8.string().max(200), excerpt: z8.string().max(500).optional() }),
-  z8.object({ is: z8.literal("thread"), title: z8.string().max(200) }),
-  z8.object({ is: z8.literal("message"), title: z8.string().max(200), author: Ref.optional(), at: isoTime.optional() }),
-  z8.object({ is: z8.literal("meeting"), title: z8.string().max(200), starts: isoTime.optional(), ends: isoTime.optional() }),
-  z8.object({ is: z8.literal("run"), title: z8.string().max(200), state: z8.enum(["queued", "running", "succeeded", "failed", "canceled"]) }),
-  z8.object({ is: z8.literal("file"), title: z8.string().max(200), mediaType: z8.string().max(100).optional(), bytes: z8.number().int().nonnegative().optional() }),
+  z14.object({ is: z14.literal("document"), title: z14.string().max(200), excerpt: z14.string().max(500).optional() }),
+  z14.object({ is: z14.literal("thread"), title: z14.string().max(200) }),
+  z14.object({ is: z14.literal("message"), title: z14.string().max(200), author: Ref.optional(), at: isoTime.optional() }),
+  z14.object({ is: z14.literal("meeting"), title: z14.string().max(200), starts: isoTime.optional(), ends: isoTime.optional() }),
+  z14.object({ is: z14.literal("run"), title: z14.string().max(200), state: z14.enum(["queued", "running", "succeeded", "failed", "canceled"]) }),
+  z14.object({ is: z14.literal("file"), title: z14.string().max(200), mediaType: z14.string().max(100).optional(), bytes: z14.number().int().nonnegative().optional() }),
   /** The claim's statement as its title; `outcome` once graded. */
-  z8.object({ is: z8.literal("claim"), title: z8.string().max(200), state: z8.enum(["open", "graded"]), due: isoTime.optional(), outcome: VerdictOutcome.optional() }).refine((c) => c.state === "graded" === (c.outcome !== void 0), "an outcome comes with state graded, and only with it")
+  z14.object({ is: z14.literal("claim"), title: z14.string().max(200), state: z14.enum(["open", "graded"]), due: isoTime.optional(), outcome: VerdictOutcome.optional() }).refine((c) => c.state === "graded" === (c.outcome !== void 0), "an outcome comes with state graded, and only with it")
 ]);
-var ObjectDeclaration = z8.object({
+var ObjectDeclaration = z14.object({
   kind: ObjectKind,
   is: UniversalKind,
-  url: z8.string().url().max(300).refine((u) => u.startsWith("https://") && u.split("{id}").length === 2, "https template with exactly one {id}"),
-  description: z8.string().max(200).optional()
+  url: z14.string().url().max(300).refine((u) => u.startsWith("https://") && u.split("{id}").length === 2, "https template with exactly one {id}"),
+  description: z14.string().max(200).optional()
 });
-var EventObjectData = z8.object({
+var EventObjectData = z14.object({
   object: ObjectCard.optional(),
-  links: z8.array(Link).max(MAX_LINKS).optional()
+  links: z14.array(Link).max(MAX_LINKS).optional()
 });
 function objectUrl(urn, objects) {
   const p = parseUrn(urn);
@@ -740,28 +1404,38 @@ function objectUrl(urn, objects) {
 }
 
 // platform/packages/contracts/src/policy.ts
-import { z as z9 } from "zod";
+import { z as z15 } from "zod";
 var POLICY_VERSION = 1;
 var POLICY_EFFECTS = ["read", "write", "destructive", "external"];
-var PolicyEffect = z9.enum(POLICY_EFFECTS);
+var PolicyEffect = z15.enum(POLICY_EFFECTS);
 var POLICY_ENVIRONMENTS = ["production", "staging", "development"];
-var PolicyEnvironment = z9.enum(POLICY_ENVIRONMENTS);
+var PolicyEnvironment = z15.enum(POLICY_ENVIRONMENTS);
 var SENSITIVE_AREAS = ["auth", "billing", "secrets"];
-var SensitiveArea = z9.enum(SENSITIVE_AREAS);
+var SensitiveArea = z15.enum(SENSITIVE_AREAS);
 var POLICY_DECISIONS = ["allow", "deny", "require_approval"];
-var PolicyDecisionKind = z9.enum(POLICY_DECISIONS);
+var PolicyDecisionKind = z15.enum(POLICY_DECISIONS);
 var FLOOR_RULES = {
   /** Agents never write to production. */
   agentProductionWrite: "floor.agent_production_write",
   /** An irreversible action an agent asks for needs two other principals' sign-off. */
   irreversibleTwoAgents: "floor.irreversible_two_agents",
   /** A change to auth, billing or secrets needs a person's approval. */
-  sensitiveHumanApproval: "floor.sensitive_human_approval"
+  sensitiveHumanApproval: "floor.sensitive_human_approval",
+  /**
+   * After an agent read untrusted output, an external, destructive, auth or
+   * secrets call needs a person's approval unless a mandate covers it (ADR 0040).
+   */
+  untrustedInput: "taint.untrusted_input"
 };
 var POLICY_REASON_CODES = [
   FLOOR_RULES.agentProductionWrite,
   FLOOR_RULES.irreversibleTwoAgents,
   FLOOR_RULES.sensitiveHumanApproval,
+  FLOOR_RULES.untrustedInput,
+  /** A mandate covered the call and its budget was used (ADR 0040); the message names the mandate. */
+  "mandate.applied",
+  /** The request named a mandate that does not cover this call; the message names the limit that failed (ADR 0031 decision 7). */
+  "mandate.unusable",
   /** The agent is paused, revoked or retired at the decision point (the kill switch, checked first). */
   "principal.inactive",
   /** The decision point does not know this agent in this org. */
@@ -775,58 +1449,60 @@ var POLICY_REASON_CODES = [
   /** The gateway could not get an answer in time, or got one it cannot read. Never sent by the decision point. */
   "policy.unavailable"
 ];
-var PolicyReasonCode = z9.enum(POLICY_REASON_CODES);
-var Sha256Ref = z9.string().regex(/^sha256:[0-9a-f]{64}$/);
-var TraceId = z9.string().regex(/^(?!0{32})[0-9a-f]{32}$/);
-var DelegationHop = z9.object({
-  kind: z9.enum(["person", "agent", "client"]),
-  id: z9.string().min(1).max(200)
+var PolicyReasonCode = z15.enum(POLICY_REASON_CODES);
+var Sha256Ref = z15.string().regex(/^sha256:[0-9a-f]{64}$/);
+var TraceId = z15.string().regex(/^(?!0{32})[0-9a-f]{32}$/);
+var DelegationHop = z15.object({
+  kind: z15.enum(["person", "agent", "client"]),
+  id: z15.string().min(1).max(200)
 });
-var PolicyPrincipal = z9.object({
-  kind: z9.enum(["person", "agent"]),
+var PolicyPrincipal = z15.object({
+  kind: z15.enum(["person", "agent"]),
   /** The person's user id, or the agent's `agt_…` id. */
-  id: z9.string().min(1).max(200),
-  org: z9.object({ id: z9.string().min(1).max(200), slug: Slug }),
+  id: z15.string().min(1).max(200),
+  org: z15.object({ id: z15.string().min(1).max(200), slug: Slug }),
   /** The token's org role: owner, admin or member for a person, `agent` for an agent. */
-  role: z9.enum([...MemberRole.options, AGENT_ROLE]),
-  scopes: z9.array(z9.string().min(1).max(100)).max(100),
+  role: z15.enum([...MemberRole.options, AGENT_ROLE]),
+  scopes: z15.array(z15.string().min(1).max(100)).max(100),
   /** The chain the token records: for a person through an MCP client, the client; for a delegated token, each `act` hop. */
-  delegation: z9.array(DelegationHop).max(10)
+  delegation: z15.array(DelegationHop).max(10),
+  /** A person's teams in the org, from their token's `org.teams` (ADR 0042). Absent: none, or an agent. A policy reads `principal in Team::"<id>"` from it. */
+  teams: TeamIds.optional()
 });
 var MAX_TOOL_FACTS = 8;
 var MAX_DECLARED_CARDINALITY = 1e5;
-var FactName = z9.string().regex(/^[a-z][A-Za-z0-9]{0,39}$/);
-var FactCount = z9.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+var FactName = z15.string().regex(/^[a-z][A-Za-z0-9]{0,39}$/);
+var FactCount = z15.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 var FACT_ID_PATTERN = /^[A-Za-z0-9._~:-]{1,128}$/;
 var FACT_DOMAIN_PATTERN = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
 var FACT_ENUM_PATTERN = /^[A-Za-z0-9._~-]{1,64}$/;
-var CallFact = z9.discriminatedUnion("type", [
-  z9.object({ name: FactName, type: z9.literal("urn"), value: ObjectUrn }),
-  z9.object({ name: FactName, type: z9.literal("id"), value: z9.string().regex(FACT_ID_PATTERN) }),
-  z9.object({ name: FactName, type: z9.literal("domain"), value: z9.string().regex(FACT_DOMAIN_PATTERN) }),
-  z9.object({ name: FactName, type: z9.literal("count"), value: FactCount }),
-  z9.object({ name: FactName, type: z9.literal("amount"), value: FactCount }),
-  z9.object({ name: FactName, type: z9.literal("enum"), value: z9.string().regex(FACT_ENUM_PATTERN) })
+var CallFact = z15.discriminatedUnion("type", [
+  z15.object({ name: FactName, type: z15.literal("urn"), value: ObjectUrn }),
+  z15.object({ name: FactName, type: z15.literal("id"), value: z15.string().regex(FACT_ID_PATTERN) }),
+  z15.object({ name: FactName, type: z15.literal("domain"), value: z15.string().regex(FACT_DOMAIN_PATTERN) }),
+  z15.object({ name: FactName, type: z15.literal("count"), value: FactCount }),
+  z15.object({ name: FactName, type: z15.literal("amount"), value: FactCount }),
+  z15.object({ name: FactName, type: z15.literal("enum"), value: z15.string().regex(FACT_ENUM_PATTERN) })
 ]);
-var CallFacts = z9.array(CallFact).max(MAX_TOOL_FACTS).refine((fs) => new Set(fs.map((f) => f.name)).size === fs.length, "each fact once");
-var CallCardinality = z9.object({
-  records: z9.number().int().min(0).max(MAX_DECLARED_CARDINALITY).optional(),
-  recipients: z9.number().int().min(0).max(MAX_DECLARED_CARDINALITY).optional()
+var CallFacts = z15.array(CallFact).max(MAX_TOOL_FACTS).refine((fs) => new Set(fs.map((f) => f.name)).size === fs.length, "each fact once");
+var CallCardinality = z15.object({
+  records: z15.number().int().min(0).max(MAX_DECLARED_CARDINALITY).optional(),
+  recipients: z15.number().int().min(0).max(MAX_DECLARED_CARDINALITY).optional()
 });
-var PolicyAction = z9.object({
+var PolicyAction = z15.object({
   /** The app's manifest id. */
   app: Slug,
   /** The tool's name inside the app (not the federated `<app>_<tool>`). */
-  tool: z9.string().regex(/^[A-Za-z0-9_.-]{1,128}$/),
+  tool: z15.string().regex(/^[A-Za-z0-9_.-]{1,128}$/),
   /** The record the call acts on, when the manifest names the argument that holds it. */
   target: ObjectUrn.optional(),
   effect: PolicyEffect,
   /** True for destructive and external effects, and for any tool the manifest marks irreversible. */
-  irreversible: z9.boolean(),
-  areas: z9.array(SensitiveArea).max(SENSITIVE_AREAS.length),
+  irreversible: z15.boolean(),
+  areas: z15.array(SensitiveArea).max(SENSITIVE_AREAS.length),
   environment: PolicyEnvironment.optional(),
   /** False when the manifest says nothing about the tool, so the gateway assumed the worst (see `UNDECLARED_TOOL`). */
-  declared: z9.boolean(),
+  declared: z15.boolean(),
   /** SHA-256 of the canonical JSON of the arguments: what an approval is bound to. */
   argumentsHash: Sha256Ref,
   /**
@@ -840,56 +1516,76 @@ var PolicyAction = z9.object({
   /** How many records and recipients this call touches, from the tool's declared cardinality. Never on a read. */
   cardinality: CallCardinality.optional()
 });
-var PolicyContext = z9.object({
+var MandateId = z15.string().regex(/^mnd_[0-9a-z]{26}$/);
+var TaintLabel = z15.object({
+  since: z15.string().datetime(),
+  app: Slug,
+  tool: z15.string().regex(/^[A-Za-z0-9_.-]{1,128}$/)
+});
+var PolicyContext = z15.object({
   traceId: TraceId,
   /** When the gateway asked, ISO 8601. */
-  at: z9.string().datetime(),
+  at: z15.string().datetime(),
   /**
    * The held call this request re-checks before it runs (ADR 0026), so the
    * decision point's receipt names the approval. It changes nothing about the
    * decision: an approved call runs only if the fresh decision allows it, or
    * asks for approvals the recorded votes already satisfy.
    */
-  approval: z9.string().regex(/^apr_[0-9a-z]{26}$/).optional()
+  approval: z15.string().regex(/^apr_[0-9a-z]{26}$/).optional(),
+  /**
+   * The mandate the agent named for this call (ADR 0031 decision 5, ADR 0040).
+   * Only a claim: the decision point checks the grantee, scope, expiry and
+   * budget, and a mandate that does not cover the call changes nothing.
+   */
+  mandate: MandateId.optional(),
+  /** The principal chain's taint label, when it has one (ADR 0040). */
+  taint: TaintLabel.optional()
 });
-var PolicyRequest = z9.object({
-  version: z9.literal(POLICY_VERSION),
+var PolicyRequest = z15.object({
+  version: z15.literal(POLICY_VERSION),
   principal: PolicyPrincipal,
   action: PolicyAction,
   context: PolicyContext
 });
-var PolicyReason = z9.object({
+var PolicyReason = z15.object({
   code: PolicyReasonCode,
   /** The org policy that decided it, when one did. */
-  policy: z9.string().max(200).optional(),
-  message: z9.string().max(500).optional()
+  policy: z15.string().max(200).optional(),
+  message: z15.string().max(500).optional()
 });
-var ApprovalObligation = z9.object({
-  type: z9.literal("approval"),
+var ApprovalObligation = z15.object({
+  type: z15.literal("approval"),
   /** The rule that asked for it. */
   reason: PolicyReasonCode,
   /** How many distinct principals must approve. */
-  count: z9.number().int().min(1).max(5),
+  count: z15.number().int().min(1).max(5),
   /** Who may approve. A person may always stand in for an agent; an agent never for a person. */
-  approvers: z9.array(z9.enum(["person", "agent"])).min(1),
+  approvers: z15.array(z15.enum(["person", "agent"])).min(1),
   /** A person approver must hold this role (owner counts as admin). */
-  role: z9.literal("admin").optional(),
+  role: z15.literal("admin").optional(),
   /** Agent approvers must hold different roles from each other. */
-  distinctRoles: z9.boolean(),
-  excludeRequester: z9.literal(true),
+  distinctRoles: z15.boolean(),
+  /**
+   * Only people in this team may approve (ADR 0044): `count` distinct members
+   * of it, the requester and its chain excluded. An agent never counts toward
+   * a team's approval. Absent: anyone `approvers` and `role` allow.
+   */
+  team: TeamId.optional(),
+  excludeRequester: z15.literal(true),
   argumentsHash: Sha256Ref
 });
-var PolicyObligation = z9.discriminatedUnion("type", [ApprovalObligation]);
-var PolicyDecision = z9.object({
-  version: z9.literal(POLICY_VERSION),
+var PolicyObligation = z15.discriminatedUnion("type", [ApprovalObligation]);
+var PolicyDecision = z15.object({
+  version: z15.literal(POLICY_VERSION),
   decision: PolicyDecisionKind,
-  reasons: z9.array(PolicyReason).min(1).max(20),
-  obligations: z9.array(PolicyObligation).max(10),
+  reasons: z15.array(PolicyReason).min(1).max(20),
+  obligations: z15.array(PolicyObligation).max(10),
   /** The decision's audit record at the decision point. */
-  receipt: z9.object({ id: z9.string().min(1).max(100), at: z9.string().datetime() }),
+  receipt: z15.object({ id: z15.string().min(1).max(100), at: z15.string().datetime() }),
   traceId: TraceId,
   /** How long the gateway may reuse this answer for the identical request. Clamped by `POLICY_CACHE_CEILING_SECONDS`. */
-  maxAgeSeconds: z9.number().int().min(0).max(60)
+  maxAgeSeconds: z15.number().int().min(0).max(60)
 }).refine((d) => d.decision === "require_approval" === d.obligations.length > 0, "obligations come with require_approval, and only with it");
 function isIrreversibleEffect(effect) {
   return effect === "destructive" || effect === "external";
@@ -903,48 +1599,49 @@ function canonicalJson(value) {
   const entries = Object.entries(value).filter(([, v]) => v !== void 0 && typeof v !== "function" && typeof v !== "symbol").sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
 }
-var ToolName = z9.string().regex(/^[A-Za-z0-9_.-]{1,128}$/);
-var ToolArgument = z9.string().min(1).max(64);
+var ToolName = z15.string().regex(/^[A-Za-z0-9_.-]{1,128}$/);
+var ToolArgument = z15.string().min(1).max(64);
 var FACT_TYPES = ["urn", "id", "domain", "count", "amount", "enum"];
-var FactType = z9.enum(FACT_TYPES);
-var ToolFact = z9.object({
+var FactType = z15.enum(FACT_TYPES);
+var ToolFact = z15.object({
   name: FactName,
   argument: ToolArgument,
   type: FactType,
   /** The values an `enum` fact may take; only with `enum`. */
-  values: z9.array(z9.string().regex(/^[A-Za-z0-9._~-]{1,64}$/)).min(1).max(50).optional()
+  values: z15.array(z15.string().regex(/^[A-Za-z0-9._~-]{1,64}$/)).min(1).max(50).optional()
 }).refine((f) => f.type === "enum" === (f.values !== void 0), "values come with type enum, and only with it");
-var CardinalitySource = z9.union([
-  z9.number().int().min(1).max(MAX_DECLARED_CARDINALITY),
-  z9.object({ argument: ToolArgument, max: z9.number().int().min(1).max(MAX_DECLARED_CARDINALITY).optional() })
+var CardinalitySource = z15.union([
+  z15.number().int().min(1).max(MAX_DECLARED_CARDINALITY),
+  z15.object({ argument: ToolArgument, max: z15.number().int().min(1).max(MAX_DECLARED_CARDINALITY).optional() })
 ]);
-var ToolCardinality = z9.object({ records: CardinalitySource.optional(), recipients: CardinalitySource.optional() }).refine((c) => c.records !== void 0 || c.recipients !== void 0, "name records, recipients or both");
-var CallPointer = z9.string().max(200).regex(/^\/(arguments|result)(\/([^~/]|~[01])*)*$/, "a JSON pointer under /arguments or /result");
-var ToolCallTemplate = z9.object({
+var ToolCardinality = z15.object({ records: CardinalitySource.optional(), recipients: CardinalitySource.optional() }).refine((c) => c.records !== void 0 || c.recipients !== void 0, "name records, recipients or both");
+var CallPointer = z15.string().max(200).regex(/^\/(arguments|result)(\/([^~/]|~[01])*)*$/, "a JSON pointer under /arguments or /result");
+var ToolCallTemplate = z15.object({
   tool: ToolName,
-  arguments: z9.record(ToolArgument, CallPointer).refine((a) => Object.keys(a).length <= 20, "at most 20 arguments")
+  arguments: z15.record(ToolArgument, CallPointer).refine((a) => Object.keys(a).length <= 20, "at most 20 arguments")
 });
-var ToolCompensation = z9.union([z9.enum(["none", "manual"]), ToolCallTemplate]);
+var ToolCompensation = z15.union([z15.enum(["none", "manual"]), ToolCallTemplate]);
+var ReceiptId = z15.string().regex(/^[A-Za-z0-9._~:-]{1,100}$/);
 var TOOL_OUTPUTS = ["trusted", "untrusted"];
-var ToolOutput = z9.enum(TOOL_OUTPUTS);
-var ToolPolicyDeclaration = z9.object({
+var ToolOutput = z15.enum(TOOL_OUTPUTS);
+var ToolPolicyDeclaration = z15.object({
   name: ToolName,
   effect: PolicyEffect,
   /** Mark a write that cannot be taken back (a merge to a protected branch, say). Destructive and external are always irreversible. */
-  irreversible: z9.boolean().optional(),
-  areas: z9.array(SensitiveArea).max(SENSITIVE_AREAS.length).optional(),
+  irreversible: z15.boolean().optional(),
+  areas: z15.array(SensitiveArea).max(SENSITIVE_AREAS.length).optional(),
   /**
    * The environment the tool acts on: fixed, or read from one of its
    * arguments. An argument that is missing or holds another value counts as
    * production.
    */
-  environment: z9.union([PolicyEnvironment, z9.object({ argument: z9.string().min(1).max(64) })]).optional(),
+  environment: z15.union([PolicyEnvironment, z15.object({ argument: z15.string().min(1).max(64) })]).optional(),
   /** The argument holding the URN of the record the tool acts on. */
-  target: z9.object({ argument: ToolArgument }).optional(),
+  target: z15.object({ argument: ToolArgument }).optional(),
   /** How many records and recipients a call touches. Only on a tool that changes something. */
   cardinality: ToolCardinality.optional(),
   /** Argument values the policy point may read, each named and typed. */
-  facts: z9.array(ToolFact).max(MAX_TOOL_FACTS).optional(),
+  facts: z15.array(ToolFact).max(MAX_TOOL_FACTS).optional(),
   /** How a call is taken back. Only on a tool that changes something. */
   compensation: ToolCompensation.optional(),
   /** A `read` tool of the same app that shows the record's current state, called with arguments from the call. */
@@ -998,13 +1695,13 @@ function toolDeclarationProblems(tools) {
   }
   return problems;
 }
-var PendingApproval = z9.object({
-  status: z9.literal("pending_approval"),
-  tool: z9.string(),
-  reasons: z9.array(PolicyReason).min(1),
-  obligations: z9.array(PolicyObligation).min(1),
+var PendingApproval = z15.object({
+  status: z15.literal("pending_approval"),
+  tool: z15.string(),
+  reasons: z15.array(PolicyReason).min(1),
+  obligations: z15.array(PolicyObligation).min(1),
   argumentsHash: Sha256Ref,
-  receipt: z9.object({ id: z9.string(), at: z9.string() }),
+  receipt: z15.object({ id: z15.string(), at: z15.string() }),
   traceId: TraceId,
   /**
    * The held call (ADR 0026): its handle, where to follow it, and when it
@@ -1012,49 +1709,50 @@ var PendingApproval = z9.object({
    * `MAX_HELD_ARGUMENTS_BYTES`); then nothing waits and the caller asks again
    * some other way.
    */
-  approval: z9.object({ id: z9.string(), url: z9.string().url(), expiresAt: z9.string().datetime() }).optional()
+  approval: z15.object({ id: z15.string(), url: z15.string().url(), expiresAt: z15.string().datetime() }).optional()
 });
 
 // platform/packages/contracts/src/manifest.ts
-var HttpsUrl = z10.string().url().refine((u) => new URL(u).protocol === "https:", "must be https");
-var LoopbackRedirectUri = z10.string().url().refine((u) => {
+var HttpsUrl = z16.string().url().refine((u) => new URL(u).protocol === "https:", "must be https");
+var LoopbackRedirectUri = z16.string().url().refine((u) => {
   const url = new URL(u);
   return url.protocol === "http:" && (url.hostname === "127.0.0.1" || url.hostname === "[::1]") && !url.port && !url.hash && !url.username;
 }, "must be http://127.0.0.1/<path> or http://[::1]/<path>, without a port");
-var AppManifest = z10.object({
-  $schema: z10.string().optional(),
-  manifestVersion: z10.literal(1),
+var AppManifest = z16.object({
+  $schema: z16.string().optional(),
+  manifestVersion: z16.literal(1),
   id: Slug,
-  name: z10.string().min(1).max(60),
-  description: z10.string().min(1).max(280),
+  name: z16.string().min(1).max(60),
+  description: z16.string().min(1).max(280),
   homepage: HttpsUrl,
-  publisher: z10.object({
-    name: z10.string().min(1).max(100),
+  publisher: z16.object({
+    name: z16.string().min(1).max(100),
     url: HttpsUrl,
     /** first-party apps are published by Admetos itself */
-    firstParty: z10.boolean().default(false)
+    firstParty: z16.boolean().default(false)
   }),
-  auth: z10.object({
-    redirectUris: z10.array(HttpsUrl).min(1).max(10),
-    postLogoutRedirectUris: z10.array(HttpsUrl).max(10).default([]),
+  auth: z16.object({
+    redirectUris: z16.array(HttpsUrl).min(1).max(10),
+    postLogoutRedirectUris: z16.array(HttpsUrl).max(10).default([]),
     backchannelLogoutUri: HttpsUrl.optional(),
-    scopes: z10.array(Scope).min(1).refine((s) => s.includes("openid"), "openid is required"),
+    scopes: z16.array(Scope).min(1).refine((s) => s.includes("openid"), "openid is required"),
     /**
      * A public client for the app's CLI, desktop app or agents: PKCE with
      * loopback redirects, and the device authorization grant (RFC 8628) for
      * anything that cannot receive a redirect. Same scopes and audience.
      */
-    native: z10.object({ redirectUris: z10.array(LoopbackRedirectUri).min(1).max(10) }).optional(),
+    native: z16.object({ redirectUris: z16.array(LoopbackRedirectUri).min(1).max(10) }).optional(),
     /**
      * Agent tokens this app accepts (ADR 0011): the scopes an agent Govern
      * verified may hold here, from `scopes` and never a person's. Absent: the
      * app accepts no agent tokens, and Accounts mints none for it.
      */
-    agents: z10.object({ scopes: z10.array(Scope).min(1) }).optional()
+    agents: z16.object({ scopes: z16.array(Scope).min(1) }).optional()
   }),
-  events: z10.object({
-    publishes: z10.array(z10.object({ type: z10.string().regex(EVENT_TYPE_PATTERN), description: z10.string().max(200).optional(), schema: HttpsUrl.optional() })).max(200).default([]),
-    subscribes: z10.array(z10.object({ filter: TypeFilter, endpoint: HttpsUrl })).max(50).default([])
+  events: z16.object({
+    publishes: z16.array(z16.object({ type: z16.string().regex(EVENT_TYPE_PATTERN), description: z16.string().max(200).optional(), schema: HttpsUrl.optional() })).max(200).default([]),
+    /** `quiet` (ADR 0039): the bus publishes `com.admetos.events.subscription.quiet` when nothing this subscription receives arrives for `after_seconds`. */
+    subscribes: z16.array(z16.object({ filter: TypeFilter, endpoint: HttpsUrl, quiet: QuietWatch.optional() })).max(50).default([])
   }).default({ publishes: [], subscribes: [] }),
   /**
    * The app's Streamable HTTP MCP endpoint. The org's gateway (ADR 0012)
@@ -1062,7 +1760,7 @@ var AppManifest = z10.object({
    * token for this app's audience: a person's, or an agent's when the app
    * declares `auth.agents`.
    */
-  mcp: z10.object({
+  mcp: z16.object({
     url: HttpsUrl,
     /**
      * What each tool does, for the policy plane (ADR 0025): its effect, the
@@ -1070,21 +1768,22 @@ var AppManifest = z10.object({
      * trusts this and never the caller. A tool left out is treated as
      * destructive and irreversible, so an agent cannot call it without sign-off.
      */
-    tools: z10.array(ToolPolicyDeclaration).max(500).default([])
+    tools: z16.array(ToolPolicyDeclaration).max(500).default([])
   }).optional(),
   /**
    * The app's nouns in the shared model (objects.ts): each kind it owns, the
    * universal kind it is, and where a person opens one. Declaring a kind is
    * what lets every other app link to, show and open this app's records.
    */
-  objects: z10.array(ObjectDeclaration).max(50).default([]).refine((o) => new Set(o.map((d) => d.kind)).size === o.length, "each kind once"),
+  objects: z16.array(ObjectDeclaration).max(50).default([]).refine((o) => new Set(o.map((d) => d.kind)).size === o.length, "each kind once"),
   /** Universal links: URLs this app can open in place, ecosystem-wide. */
-  links: z10.array(z10.object({ pattern: z10.string().max(200), description: z10.string().max(200).optional() })).max(50).default([]),
-  onboarding: z10.object({ intentUrl: HttpsUrl }).optional(),
-  categories: z10.array(z10.string().max(40)).max(5).default([])
+  links: z16.array(z16.object({ pattern: z16.string().max(200), description: z16.string().max(200).optional() })).max(50).default([]),
+  onboarding: z16.object({ intentUrl: HttpsUrl }).optional(),
+  categories: z16.array(z16.string().max(40)).max(5).default([])
 });
-var RESERVED_APP_IDS = ["accounts", "admetos", "agents", "billing", "console", "edge", "events", "mcp", "research"];
-var FIRST_PARTY_SERVICE_IDS = [MCP_GATEWAY_APP, BILLING_APP, AGENT_LAYER_APP, RESEARCH_APP];
+var RESERVED_APP_IDS = ["accounts", "admetos", "agents", "billing", "console", "edge", "events", "mcp", "research", "connections", "cards", "messaging"];
+var WEB_APP = "admetos";
+var FIRST_PARTY_SERVICE_IDS = [MCP_GATEWAY_APP, BILLING_APP, AGENT_LAYER_APP, RESEARCH_APP, CONNECTIONS_APP, CARDS_APP, MESSAGING_APP, WEB_APP];
 function isReservedAppId(id, firstParty) {
   if (firstParty && FIRST_PARTY_SERVICE_IDS.includes(id)) return false;
   return RESERVED_APP_IDS.includes(id);
@@ -1097,6 +1796,9 @@ function manifestProblems(m) {
   }
   if (m.events.publishes.length && !m.auth.scopes.includes("events:publish")) problems.push("publishes events without events:publish scope");
   if (m.events.subscribes.length && !m.auth.scopes.includes("events:subscribe")) problems.push("subscribes to events without events:subscribe scope");
+  if (m.events.subscribes.some((s) => s.quiet) && !m.events.subscribes.some((s) => matchesFilter(s.filter, QUIET_TYPE))) {
+    problems.push(`events.subscribes: a quiet watch needs a subscription that receives ${QUIET_TYPE}`);
+  }
   for (const s of m.auth.agents?.scopes ?? []) {
     if (PERSON_SCOPES.includes(s)) problems.push(`agents.scopes: ${s} belongs to a person`);
     else if (!m.auth.scopes.includes(s)) problems.push(`agents.scopes: ${s} is not in auth.scopes`);
@@ -1124,88 +1826,90 @@ function manifestProblems(m) {
 }
 
 // platform/packages/contracts/src/approvals.ts
-import { z as z11 } from "zod";
+import { z as z17 } from "zod";
 var HELD_CALL_TTL_SECONDS = 24 * 60 * 60;
 var MAX_HELD_ARGUMENTS_BYTES = 64 * 1024;
 var MAX_HELD_RESULT_BYTES = 256 * 1024;
-var ApprovalHandle = z11.string().regex(/^apr_[0-9a-z]{26}$/);
-var ApprovalVote = z11.object({
-  principal: z11.object({
-    kind: z11.enum(["person", "agent"]),
-    id: z11.string().min(1).max(200),
+var ApprovalHandle = z17.string().regex(/^apr_[0-9a-z]{26}$/);
+var ApprovalVote = z17.object({
+  principal: z17.object({
+    kind: z17.enum(["person", "agent"]),
+    id: z17.string().min(1).max(200),
     /** A person's org role (owner, admin, member); an agent's role at Govern. */
-    role: z11.string().min(1).max(64)
+    role: z17.string().min(1).max(64),
+    /** A person's teams when they voted, from their token (ADR 0042). Needed only where an obligation names a team. */
+    teams: TeamIds.optional()
   }),
-  decision: z11.enum(["approve", "deny"]),
-  at: z11.string().datetime()
+  decision: z17.enum(["approve", "deny"]),
+  at: z17.string().datetime()
 });
 var APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "executed", "failed", "refused"];
-var ApprovalStatus = z11.enum(APPROVAL_STATUSES);
-var ApprovalOpen = z11.object({
+var ApprovalStatus = z17.enum(APPROVAL_STATUSES);
+var ApprovalOpen = z17.object({
   handle: ApprovalHandle,
   request: PolicyRequest,
-  obligations: z11.array(ApprovalObligation).min(1).max(10),
-  receipt: z11.object({ id: z11.string().min(1).max(100), at: z11.string().datetime() }),
-  expiresAt: z11.string().datetime()
+  obligations: z17.array(ApprovalObligation).min(1).max(10),
+  receipt: z17.object({ id: z17.string().min(1).max(100), at: z17.string().datetime() }),
+  expiresAt: z17.string().datetime()
 });
-var ApprovalState = z11.object({
+var ApprovalState = z17.object({
   handle: ApprovalHandle,
-  orgId: z11.string().min(1).max(200),
+  orgId: z17.string().min(1).max(200),
   status: ApprovalStatus,
-  obligations: z11.array(ApprovalObligation).min(1).max(10),
+  obligations: z17.array(ApprovalObligation).min(1).max(10),
   argumentsHash: Sha256Ref,
-  votes: z11.array(ApprovalVote).max(50),
-  expiresAt: z11.string().datetime(),
-  decidedAt: z11.string().datetime().optional()
+  votes: z17.array(ApprovalVote).max(50),
+  expiresAt: z17.string().datetime(),
+  decidedAt: z17.string().datetime().optional()
 });
-var ApprovalOutcome = z11.object({
-  outcome: z11.enum(["executed", "failed", "refused"]),
+var ApprovalOutcome = z17.object({
+  outcome: z17.enum(["executed", "failed", "refused"]),
   /** For `refused`: why the re-check would not run it. For `failed`: `interrupted` when the call left and no usable answer came, so it may have run (ADR 0038). */
-  reason: z11.string().max(64).optional(),
+  reason: z17.string().max(64).optional(),
   resultHash: Sha256Ref.optional(),
   /** The decision point's receipt for the re-check at run time. */
-  receipt: z11.object({ id: z11.string().min(1).max(100), at: z11.string().datetime() }).optional(),
+  receipt: z17.object({ id: z17.string().min(1).max(100), at: z17.string().datetime() }).optional(),
   traceId: TraceId
 });
 
 // platform/packages/contracts/src/claims.ts
-import { z as z12 } from "zod";
+import { z as z18 } from "zod";
 var CLAIM_VERSION = 1;
 var CLAIM_NOUN = "claim";
 var CLAIM_MAX_HORIZON_DAYS = 365;
 var ClaimUrn = ObjectUrn.refine((u) => parseUrn(u)?.kind === CLAIM_NOUN, "a claim's URN is urn:admetos:<app>:claim:<id>");
-var AppIdentifier = z12.string().regex(/^[A-Za-z0-9._~-]{1,128}$/);
-var isoTime2 = z12.string().datetime({ offset: true });
+var AppIdentifier = z18.string().regex(/^[A-Za-z0-9._~-]{1,128}$/);
+var isoTime2 = z18.string().datetime({ offset: true });
 var MEASURE_DIRECTIONS = ["down", "up", "at_most", "at_least", "unchanged"];
-var MeasureDirection = z12.enum(MEASURE_DIRECTIONS);
-var ClaimCheck = z12.discriminatedUnion("kind", [
-  z12.object({ kind: z12.literal("measure"), query: AppIdentifier, direction: MeasureDirection, threshold: z12.number().finite().optional(), baseline: z12.number().finite() }).refine((c) => (c.direction === "at_most" || c.direction === "at_least") === (c.threshold !== void 0), "threshold comes with at_most and at_least, and only with them"),
-  z12.object({ kind: z12.literal("probe"), probe: AppIdentifier, version: AppIdentifier }),
-  z12.object({
-    kind: z12.literal("attest"),
-    attester: z12.object({ kind: z12.enum(["person", "agent", "counterparty"]), id: z12.string().min(1).max(200).optional(), role: z12.string().min(1).max(64).optional() })
+var MeasureDirection = z18.enum(MEASURE_DIRECTIONS);
+var ClaimCheck = z18.discriminatedUnion("kind", [
+  z18.object({ kind: z18.literal("measure"), query: AppIdentifier, direction: MeasureDirection, threshold: z18.number().finite().optional(), baseline: z18.number().finite() }).refine((c) => (c.direction === "at_most" || c.direction === "at_least") === (c.threshold !== void 0), "threshold comes with at_most and at_least, and only with them"),
+  z18.object({ kind: z18.literal("probe"), probe: AppIdentifier, version: AppIdentifier }),
+  z18.object({
+    kind: z18.literal("attest"),
+    attester: z18.object({ kind: z18.enum(["person", "agent", "counterparty"]), id: z18.string().min(1).max(200).optional(), role: z18.string().min(1).max(64).optional() })
   }).refine((c) => c.attester.id !== void 0 || c.attester.role !== void 0, "name the attester or its role")
 ]);
-var AgentType = z12.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
-var Claimant = z12.object({ kind: z12.literal("agent"), id: AgentId, version: AppIdentifier.optional(), agentType: AgentType.optional() });
-var ClaimCapability = z12.object({ app: Slug, tool: ToolName });
-var Claim = z12.object({
-  version: z12.literal(CLAIM_VERSION),
+var AgentType = z18.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
+var Claimant = z18.object({ kind: z18.literal("agent"), id: AgentId, version: AppIdentifier.optional(), agentType: AgentType.optional() });
+var ClaimCapability = z18.object({ app: Slug, tool: ToolName });
+var Claim = z18.object({
+  version: z18.literal(CLAIM_VERSION),
   id: ClaimUrn,
   /** The record the claim is about: a task, a deploy, a contact, a send. */
   subject: ObjectUrn,
   claimant: Claimant,
   /** Who the agent acted for, outermost first, as the call's policy request recorded it. */
-  delegation: z12.array(DelegationHop).max(10).default([]),
+  delegation: z18.array(DelegationHop).max(10).default([]),
   /** One line a person can read. */
-  statement: z12.string().min(1).max(200),
+  statement: z18.string().min(1).max(200),
   check: ClaimCheck,
   madeAt: isoTime2,
   dueAt: isoTime2,
-  evidence: z12.array(Ref).max(MAX_LINKS).optional(),
+  evidence: z18.array(Ref).max(MAX_LINKS).optional(),
   /** The call that did the work, when there was one: its trace and its policy receipt (ADR 0025). */
   traceId: TraceId.optional(),
-  receiptId: z12.string().min(1).max(100).optional(),
+  receiptId: z18.string().min(1).max(100).optional(),
   /** The tool the work went through, always one of the claiming app's own. */
   capability: ClaimCapability.optional()
 }).refine((c) => c.subject !== c.id, { message: "a claim is about another record", path: ["subject"] }).refine((c) => c.capability === void 0 || parseUrn(c.id)?.app === c.capability.app, { message: "a claim's capability is a tool of the app that owns the claim", path: ["capability"] }).refine(
@@ -1216,21 +1920,21 @@ var Claim = z12.object({
   { message: `dueAt is after madeAt, and at most ${CLAIM_MAX_HORIZON_DAYS} days after it`, path: ["dueAt"] }
 );
 var GRADER_KINDS = ["person", "agent", "probe", "counterparty"];
-var Grader = z12.object({ kind: z12.enum(GRADER_KINDS), id: z12.string().min(1).max(200), version: AppIdentifier.optional(), agentType: AgentType.optional() }).refine((g) => g.agentType === void 0 || g.kind === "agent", { message: "only an agent grader has an agent type", path: ["agentType"] });
+var Grader = z18.object({ kind: z18.enum(GRADER_KINDS), id: z18.string().min(1).max(200), version: AppIdentifier.optional(), agentType: AgentType.optional() }).refine((g) => g.agentType === void 0 || g.kind === "agent", { message: "only an agent grader has an agent type", path: ["agentType"] });
 function inAnotherRole(claimant, grader) {
   if (grader.id === claimant.id) return false;
   if (!claimant.agentType || !grader.agentType) return null;
   return claimant.agentType !== grader.agentType;
 }
-var Verdict = z12.object({
-  version: z12.literal(CLAIM_VERSION),
+var Verdict = z18.object({
+  version: z18.literal(CLAIM_VERSION),
   claim: ClaimUrn,
   outcome: VerdictOutcome,
   grader: Grader,
   /** What the check read: the measured value or the probe's pass. Never payload content. */
-  observed: z12.union([z12.number().finite(), z12.boolean()]).optional(),
+  observed: z18.union([z18.number().finite(), z18.boolean()]).optional(),
   /** What the grader looked at, in any app. */
-  evidence: z12.array(Ref).max(MAX_LINKS).default([]),
+  evidence: z18.array(Ref).max(MAX_LINKS).default([]),
   at: isoTime2
 }).refine((v) => v.outcome === "unevaluable" || v.observed !== void 0 || v.evidence.length > 0, {
   message: "a verdict that settles a claim shows what it saw: observed, or evidence",
@@ -1283,17 +1987,513 @@ function claimEventProblems(raw) {
 }
 
 // platform/packages/contracts/src/outcomes.ts
-import { z as z13 } from "zod";
-var IndeterminateCall = z13.object({
-  status: z13.literal("indeterminate"),
+import { z as z19 } from "zod";
+var IndeterminateCall = z19.object({
+  status: z19.literal("indeterminate"),
   /** The federated tool name, `<app>_<tool>`. */
-  tool: z13.string(),
+  tool: z19.string(),
   /** The effect the installed declaration gives the tool; never `read`. */
   effect: PolicyEffect.exclude(["read"]),
   /** The same hash a policy request carries, so the call can be matched to its decision and receipt. */
   argumentsHash: Sha256Ref,
   traceId: TraceId
 });
+
+// platform/packages/contracts/src/mandates.ts
+import { z as z20 } from "zod";
+var MANDATE_VERSION = 1;
+var MANDATE_MAX_SECONDS = 30 * 86400;
+var MANDATE_MAX_TOOLS = 20;
+var MANDATE_MAX_CONSTRAINT_BYTES = 4e3;
+var BudgetCount = z20.number().int().min(1).max(1e6);
+var MandateBudget = z20.object({ calls: BudgetCount.optional(), records: BudgetCount.optional(), recipients: BudgetCount.optional(), credits: BudgetCount.optional() }).refine((b) => b.calls !== void 0 || b.records !== void 0 || b.recipients !== void 0 || b.credits !== void 0, "at least one limit");
+var MandateUse = z20.object({
+  calls: z20.number().int().min(0),
+  records: z20.number().int().min(0),
+  recipients: z20.number().int().min(0),
+  credits: z20.number().int().min(0)
+});
+var MandateTools = z20.array(ToolName).min(1).max(MANDATE_MAX_TOOLS).refine((t) => new Set(t).size === t.length, "each tool once");
+var MANDATE_STATUSES = ["granted", "revoked"];
+var Mandate = z20.object({
+  version: z20.literal(MANDATE_VERSION),
+  id: MandateId,
+  org: z20.string().min(1).max(200),
+  /** One agent, and the version it was granted to (ADR 0031 decision 9): Govern's provider and model, as `provider/model`. */
+  grantee: z20.object({ agent: AgentId, version: z20.string().min(1).max(200) }),
+  app: Slug,
+  tools: MandateTools,
+  /** A Cedar condition over `action` (its facts, effect, cardinality); empty means none. Checked by Govern. */
+  constraints: z20.string().max(MANDATE_MAX_CONSTRAINT_BYTES),
+  budget: MandateBudget,
+  purpose: z20.string().min(1).max(200),
+  grantedAt: z20.string().datetime(),
+  /** At most `MANDATE_MAX_SECONDS` after the grant. */
+  expiresAt: z20.string().datetime(),
+  /** Who granted it: a person's user id. */
+  grantedBy: z20.string().min(1).max(200),
+  status: z20.enum(MANDATE_STATUSES),
+  revokedAt: z20.string().datetime().optional()
+}).refine((m) => Date.parse(m.expiresAt) > Date.parse(m.grantedAt), "expires after it is granted").refine((m) => Date.parse(m.expiresAt) - Date.parse(m.grantedAt) <= MANDATE_MAX_SECONDS * 1e3, "lasts at most 30 days").refine((m) => m.status === "revoked" === (m.revokedAt !== void 0), "revokedAt with revoked, and only with it");
+var MandateGrant = z20.object({
+  grantee: z20.object({ agent: AgentId }),
+  app: Slug,
+  tools: MandateTools,
+  constraints: z20.string().max(MANDATE_MAX_CONSTRAINT_BYTES).default(""),
+  budget: MandateBudget.refine((b) => b.credits === void 0, "credits are not metered yet"),
+  purpose: z20.string().min(1).max(200),
+  expiresAt: z20.string().datetime()
+});
+var MANDATE_REVOKE_REASONS = ["revoked", "version_changed"];
+var MandateEventData = z20.object({
+  mandateId: MandateId,
+  agentId: AgentId,
+  app: Slug,
+  tools: MandateTools,
+  budget: MandateBudget,
+  used: MandateUse,
+  expiresAt: z20.string().datetime(),
+  /** On `revoked` only. */
+  reason: z20.enum(MANDATE_REVOKE_REASONS).optional(),
+  /** On `exhausted` only: the limits it reached. */
+  limits: z20.array(z20.enum(["calls", "records", "recipients", "credits"])).min(1).optional(),
+  workspaceId: z20.string().min(1).max(200).optional(),
+  object: z20.unknown().optional(),
+  links: z20.unknown().optional()
+}).strict();
+
+// platform/packages/contracts/src/federation.ts
+import { z as z21 } from "zod";
+var AGENT_HOLD_TYPES = {
+  held: "com.admetos.events.agent.held",
+  released: "com.admetos.events.agent.released"
+};
+var AgentHoldKind = z21.enum(["pause", "stop"]);
+var AGENT_HOLD_REASONS = ["owner", "admin", "budget", "policy", "incident", "source_unverified"];
+var AgentHoldReason = z21.enum(AGENT_HOLD_REASONS);
+var AgentHold = z21.object({
+  urn: ObjectUrn,
+  kind: AgentHoldKind,
+  reason: AgentHoldReason,
+  /** Who put it on: an Admetos subject (`usr_…`), or `events` for a rule. */
+  by: z21.string().min(1).max(128),
+  at: z21.string().datetime({ offset: true }),
+  seq: z21.number().int().positive()
+}).strict();
+var AgentHeldData = z21.object({ hold: AgentHold }).strict();
+var AgentReleasedData = z21.object({ urn: ObjectUrn, by: z21.string().min(1).max(128), at: z21.string().datetime({ offset: true }), seq: z21.number().int().positive() }).strict();
+async function agentHoldNoticeId(org, urn, seq) {
+  const bytes = new TextEncoder().encode(`agent-hold|${org}|${urn}|${seq}`);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return `hold_${[...digest.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+var GOVERNANCE_LEVELS = ["observed", "honoured", "governed"];
+var RegistryRecordView = z21.object({
+  urn: ObjectUrn,
+  app: z21.string(),
+  title: z21.string(),
+  platform: z21.string(),
+  sourceStatus: z21.enum(["active", "paused", "stopped"]),
+  status: z21.enum(["active", "paused", "stopped"]),
+  health: z21.enum(["ok", "degraded", "failing", "unknown"]),
+  lastActiveAt: z21.string().nullable(),
+  governance: z21.enum(GOVERNANCE_LEVELS),
+  hold: AgentHold.nullable(),
+  /** A hold the source has not yet answered by republishing a card at least as restrictive. */
+  holdPending: z21.boolean(),
+  time: z21.string()
+});
+var RegistryEntry = z21.object({
+  id: ObjectUrn,
+  title: z21.string(),
+  status: z21.enum(["active", "paused", "stopped"]),
+  health: z21.enum(["ok", "degraded", "failing", "unknown"]),
+  lastActiveAt: z21.string().nullable(),
+  /** The best reach Admetos has on any record of the group: a hold on that record stops the agent. */
+  governance: z21.enum(GOVERNANCE_LEVELS),
+  owner: Ref.nullable(),
+  /** This month's spend, per currency, summed over the group's live records. */
+  spend: z21.array(z21.object({ currency: z21.string(), micros: z21.number().int().nonnegative() })),
+  period: z21.string(),
+  records: z21.array(RegistryRecordView),
+  /** URNs a record links to with `same_as` that published no card: identities named but not seen. */
+  unresolved: z21.array(ObjectUrn)
+});
+var AgentHoldRequest = z21.object({ urn: ObjectUrn, kind: AgentHoldKind, reason: AgentHoldReason }).strict();
+
+// platform/packages/contracts/src/residents.ts
+import { z as z22 } from "zod";
+var ResidentId = z22.string().regex(/^res_[0-9a-z]{26}$/);
+var ResidentOwner = z22.discriminatedUnion("kind", [
+  z22.object({ kind: z22.literal("person"), sub: z22.string().min(1).max(128) }).strict(),
+  z22.object({ kind: z22.literal("org") }).strict()
+]);
+var ModelRoute = z22.object({
+  via: z22.enum(["admetos", "byok"]),
+  /** `<provider>/<model>`, as AI Gateway's unified API names it. */
+  model: z22.string().regex(/^[a-z0-9][a-z0-9-]{0,31}\/[A-Za-z0-9._:-]{1,96}$/),
+  /** For `byok`: the connection or key alias to use. Required with `byok`, refused with `admetos`. */
+  credential: z22.string().regex(/^[A-Za-z0-9_.-]{1,64}$/).optional()
+}).strict().refine((m) => m.via === "byok" === (m.credential !== void 0), "byok names a credential; admetos does not");
+var Wake = z22.discriminatedUnion("kind", [
+  z22.object({ kind: z22.literal("event"), type: TypeFilter, subject: ObjectUrn.optional() }).strict(),
+  z22.object({ kind: z22.literal("schedule"), cron: z22.string().min(9).max(120) }).strict(),
+  z22.object({ kind: z22.literal("mention"), thread: ObjectUrn.optional() }).strict(),
+  z22.object({ kind: z22.literal("quiet"), type: TypeFilter, subject: ObjectUrn.optional(), afterSeconds: z22.number().int().min(60).max(30 * 24 * 3600) }).strict()
+]);
+var MAX_WAKES = 16;
+var ResidentBudget = z22.object({
+  turnsPerDay: z22.number().int().min(1),
+  microsPerDay: z22.number().int().min(0),
+  stepsPerTurn: z22.number().int().min(1),
+  toolCallsPerTurn: z22.number().int().min(0)
+}).strict();
+var DEFAULT_BUDGET = { turnsPerDay: 100, microsPerDay: 5e6, stepsPerTurn: 8, toolCallsPerTurn: 6 };
+var AUTONOMY = ["propose", "act_with_approval", "act"];
+var Autonomy = z22.enum(AUTONOMY);
+var ResidentSpec = z22.object({
+  name: z22.string().trim().min(1).max(80),
+  /** What it is for, in a sentence or a page. Its system prompt. */
+  instructions: z22.string().min(1).max(16384),
+  owner: ResidentOwner,
+  model: ModelRoute,
+  wakes: z22.array(Wake).max(MAX_WAKES),
+  budget: ResidentBudget.default(DEFAULT_BUDGET),
+  autonomy: Autonomy.default("propose"),
+  /** Gateway tools it may list, `<app>_<tool>` or `<app>_*`. Narrows what the gateway offers; never widens it. */
+  tools: z22.array(z22.string().regex(/^[a-z][a-z0-9-]*_([a-z0-9_]+|\*)$/)).max(64).default([])
+}).strict();
+var TURN_OUTCOMES = ["completed", "failed", "fenced", "resting", "indeterminate"];
+var TurnEventData = z22.object({
+  resident: ResidentId,
+  turn: z22.string().regex(/^trn_[0-9a-z]{26}$/),
+  wake: z22.enum(["event", "schedule", "mention", "quiet", "summons"]),
+  outcome: z22.enum(TURN_OUTCOMES),
+  steps: z22.number().int().nonnegative(),
+  toolCalls: z22.number().int().nonnegative(),
+  micros: z22.number().int().nonnegative()
+}).strict();
+
+// platform/packages/contracts/src/scorecards.ts
+import { z as z23 } from "zod";
+var SCORECARD_VERSION = 1;
+var SCORE_SUBJECT_KINDS = ["agent", "policy", "routing", "prompt", "skill", "loop"];
+var ScoreSubjectKind = z23.enum(SCORE_SUBJECT_KINDS);
+var AppIdentifier2 = z23.string().regex(/^[A-Za-z0-9._~:/-]{1,200}$/);
+var isoTime3 = z23.string().datetime({ offset: true });
+var ScoreSubject = z23.object({
+  kind: ScoreSubjectKind,
+  ref: AppIdentifier2,
+  version: AppIdentifier2,
+  capability: AppIdentifier2.optional()
+});
+var Count = z23.number().int().min(0);
+var OutcomeCounts = z23.object({ met: Count, missed: Count, refuted: Count, unevaluable: Count });
+var Score = z23.object({
+  graded: Count,
+  trials: Count,
+  rate: z23.number().min(0).max(1).nullable(),
+  lower: z23.number().min(0).max(1).nullable(),
+  upper: z23.number().min(0).max(1).nullable()
+});
+var Scorecard = z23.object({
+  version: z23.literal(SCORECARD_VERSION),
+  subject: ScoreSubject,
+  /** The verdicts counted: those given in [from, to). */
+  window: z23.object({ from: isoTime3, to: isoTime3 }),
+  counts: OutcomeCounts,
+  /** Claims made in the window and not yet graded. Not part of the score. */
+  open: Count,
+  score: Score
+}).refine((s) => Date.parse(s.window.from) < Date.parse(s.window.to), { message: "the window ends after it starts", path: ["window"] });
+
+// platform/packages/contracts/src/proposals.ts
+import { z as z24 } from "zod";
+var PROPOSAL_VERSION = 1;
+var PROPOSAL_NOUN = "proposal";
+var CHANGE_TARGET_KINDS = ["policy", "routing", "prompt", "skill", "loop"];
+var ChangeTargetKind = z24.enum(CHANGE_TARGET_KINDS);
+var ProposalUrn = ObjectUrn.refine((u) => parseUrn(u)?.kind === PROPOSAL_NOUN, "a proposal's URN is urn:admetos:<app>:proposal:<id>");
+var isoTime4 = z24.string().datetime({ offset: true });
+var Line = z24.string().min(1).max(200);
+var ChangeTarget = z24.object({ kind: ChangeTargetKind, ref: ObjectUrn, from: Sha256Ref.nullable() });
+var Proposer = z24.object({ kind: z24.enum(["system", "agent", "person"]), id: z24.string().min(1).max(200) });
+var ProposalReason = z24.discriminatedUnion("kind", [
+  z24.object({ kind: z24.literal("regression"), baseline: Scorecard, current: Scorecard }),
+  z24.object({ kind: z24.literal("requested"), note: Line.optional() }),
+  z24.object({ kind: z24.literal("rollback"), restores: Sha256Ref })
+]);
+var DECISION_TRANSITIONS = POLICY_DECISIONS.flatMap((a) => POLICY_DECISIONS.filter((b) => b !== a).map((b) => `${a}>${b}`));
+var Count2 = z24.number().int().min(0);
+var ReplayReport = z24.object({
+  version: z24.literal(PROPOSAL_VERSION),
+  /** The candidate's content hash and the current version's (null when it creates the thing). */
+  candidate: Sha256Ref,
+  current: Sha256Ref.nullable(),
+  /** The recorded decisions sampled: made in [from, to), at most `limit`, newest first. */
+  window: z24.object({ from: isoTime4, to: isoTime4 }),
+  sampled: Count2,
+  /** Decisions that could not be replayed (ADR 0041: recorded before bases, or a text missing). */
+  unreplayable: Count2,
+  unchanged: Count2,
+  changed: Count2,
+  stricter: Count2,
+  looser: Count2,
+  transitions: z24.record(z24.string().regex(/^(allow|deny|require_approval)>(allow|deny|require_approval)$/), Count2).default({}),
+  graded: z24.object({ stricterOnRefuted: Count2, stricterOnMissed: Count2, stricterOnMet: Count2, looserOnRefuted: Count2, looserOnMet: Count2 }),
+  examples: z24.array(z24.string().min(1).max(100)).max(20).default([]),
+  at: isoTime4
+}).refine((r) => r.unreplayable + r.unchanged + r.changed === r.sampled, { message: "unreplayable, unchanged and changed add up to sampled", path: ["sampled"] }).refine((r) => r.stricter + r.looser === r.changed, { message: "stricter and looser add up to changed", path: ["changed"] });
+var PROPOSAL_STATES = ["offered", "accepted", "dismissed", "superseded", "expired", "rolled_back"];
+var ProposalState = z24.enum(PROPOSAL_STATES);
+var PROPOSAL_MAX_DAYS = 14;
+var Decider = z24.object({ kind: z24.enum(["person", "agent"]), id: z24.string().min(1).max(200), mandate: MandateId.optional() }).refine((d) => d.kind === "person" || d.mandate !== void 0, { message: "an agent decides a proposal only under a mandate", path: ["mandate"] });
+var ChangeProposal = z24.object({
+  version: z24.literal(PROPOSAL_VERSION),
+  id: ProposalUrn,
+  target: ChangeTarget,
+  /** The content hash of the candidate version. */
+  to: Sha256Ref,
+  /** What changes, computed from the two versions by the owning product, never written by the proposer. */
+  summary: z24.array(Line).min(1).max(10),
+  reason: ProposalReason,
+  proposer: Proposer,
+  /** Every offered proposal was replayed first (ADR 0048 decision 3). */
+  replay: ReplayReport,
+  state: ProposalState,
+  createdAt: isoTime4,
+  expiresAt: isoTime4,
+  decidedAt: isoTime4.optional(),
+  decidedBy: Decider.optional(),
+  evidence: z24.array(Ref).max(MAX_LINKS).default([])
+}).refine((p) => p.target.from !== p.to, { message: "a proposal changes something", path: ["to"] }).refine((p) => p.replay.candidate === p.to && p.replay.current === p.target.from, { message: "the replay is of this candidate against this target's version", path: ["replay"] }).refine((p) => p.reason.kind !== "rollback" || p.reason.restores === p.to, { message: "a rollback restores exactly the version it names", path: ["reason"] }).refine((p) => (p.state === "offered" || p.state === "expired" || p.state === "superseded") === (p.decidedBy === void 0), { message: "decidedBy exactly when a person or a mandate decided it", path: ["decidedBy"] }).refine((p) => p.decidedBy === void 0 === (p.decidedAt === void 0), { message: "decidedAt with decidedBy", path: ["decidedAt"] }).refine(
+  (p) => {
+    const life = Date.parse(p.expiresAt) - Date.parse(p.createdAt);
+    return life > 0 && life <= PROPOSAL_MAX_DAYS * 864e5;
+  },
+  { message: `expires after it is made, and at most ${PROPOSAL_MAX_DAYS} days after`, path: ["expiresAt"] }
+);
+function onlyStricter(r) {
+  return r.looser === 0 && r.unreplayable === 0;
+}
+function acceptanceProblems(p, decider, at) {
+  const problems = [];
+  if (p.state !== "offered") problems.push(`the proposal is ${p.state}`);
+  if (Date.parse(at) >= Date.parse(p.expiresAt)) problems.push("the proposal has expired");
+  if (p.proposer.kind !== "person" && p.proposer.id === decider.id) problems.push("a proposer never accepts its own proposal");
+  if (decider.kind === "agent") {
+    if (!decider.mandate) problems.push("an agent accepts only under a mandate");
+    if (!onlyStricter(p.replay)) problems.push("only a person accepts a change that loosens anything or could not be replayed in full");
+  }
+  return problems;
+}
+var ChangeVersion = z24.object({
+  version: z24.literal(PROPOSAL_VERSION),
+  target: z24.object({ kind: ChangeTargetKind, ref: ObjectUrn }),
+  seq: z24.number().int().min(1),
+  hash: Sha256Ref,
+  parent: Sha256Ref.nullable(),
+  /** The proposal that made it, when one did. */
+  proposal: ProposalUrn.optional(),
+  restores: Sha256Ref.optional(),
+  by: Decider,
+  at: isoTime4
+});
+function parseProposalEventType(type) {
+  const m = /^com\.admetos\.([a-z][a-z0-9-]*)\.proposal\.(offered|accepted|dismissed|expired|rolled_back)$/.exec(type);
+  return m ? { app: m[1], verb: m[2] } : null;
+}
+var VERB_STATE = { offered: "offered", accepted: "accepted", dismissed: "dismissed", expired: "expired", rolled_back: "rolled_back" };
+var ProposalEventData = EventObjectData.extend({ proposal: ChangeProposal, version: ChangeVersion.optional() });
+function proposalEventProblems(raw) {
+  const env = EventEnvelope.safeParse(raw);
+  if (!env.success) return ["not a valid event envelope"];
+  const e = env.data;
+  const kind = parseProposalEventType(e.type);
+  if (!kind) return [`${e.type} is not a proposal event`];
+  const data = ProposalEventData.safeParse(e.data);
+  if (!data.success) return [`data is not a proposal payload: ${data.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`];
+  const { proposal, version, object } = data.data;
+  const problems = [];
+  if (e.subject !== proposal.id) problems.push(`subject is ${e.subject ?? "missing"}, not the proposal's URN ${proposal.id}`);
+  if (parseUrn(proposal.id)?.app !== kind.app) problems.push(`the proposal ${proposal.id} is not ${kind.app}'s`);
+  if (proposal.state !== VERB_STATE[kind.verb]) problems.push(`a proposal.${kind.verb} carries a proposal in state ${proposal.state}`);
+  if (object && object.is !== "work") problems.push(`data.object is a ${object.is} card, not work`);
+  if (kind.verb === "accepted") {
+    if (!version) problems.push("proposal.accepted carries the version it made");
+    else if (version.hash !== proposal.to || version.parent !== proposal.target.from || version.proposal !== proposal.id) problems.push("the version is not the one this proposal makes");
+    if (proposal.decidedBy) problems.push(...acceptanceProblems({ ...proposal, state: "offered" }, proposal.decidedBy, proposal.decidedAt));
+  }
+  if (kind.verb === "offered" && proposal.proposer.kind === "agent" && proposal.reason.kind === "regression") problems.push("a regression is proposed by the product that measured it (system), not by an agent");
+  return problems;
+}
+
+// platform/packages/contracts/src/corrections.ts
+import { z as z25 } from "zod";
+var CORRECTION_KINDS = ["override", "revert", "reject"];
+var CorrectionKind = z25.enum(CORRECTION_KINDS);
+var CORRECTION_WINDOW_DAYS = 30;
+var CORRECTION_ID_PREFIX = "correction";
+var isoTime5 = z25.string().datetime({ offset: true });
+var DAY = 864e5;
+var Correction = z25.object({
+  kind: CorrectionKind,
+  /** The agent's record that was corrected: a decision, a task, a plan decision. Always the publishing app's own. */
+  work: ObjectUrn,
+  /** The agent that did the work, by its Admetos id, and the version that did it when the app knows it. */
+  agent: AgentId,
+  agentVersion: z25.string().regex(/^[A-Za-z0-9._~-]{1,128}$/).optional(),
+  /** The tool the work went through, when it went through one of the app's declared tools. */
+  capability: ClaimCapability.optional(),
+  receiptId: z25.string().min(1).max(100).optional(),
+  traceId: TraceId.optional(),
+  /** When the agent did the work, and when the person corrected it (the first time: see `correctionClaimId`). */
+  workAt: isoTime5,
+  at: isoTime5,
+  /** The person: their Admetos subject when the app knows it, else the app's own URN for them. Never a name or an address. */
+  by: z25.string().min(1).max(200),
+  /** The record that holds the correction, when there is one (the override, the restoring change). */
+  evidence: Ref.optional()
+});
+function isCorrectionClaim(claimUrn) {
+  const c = parseUrn(claimUrn);
+  return c?.kind === "claim" && new RegExp(`^${CORRECTION_ID_PREFIX}\\.(${CORRECTION_KINDS.join("|")})\\.`).test(c.id);
+}
+function correctionEventProblems(verb, claim, verdict) {
+  const problems = [];
+  if (verb === "made") problems.push("a correction is published graded, never made");
+  if (claim.check.kind !== "attest" || claim.check.attester.kind !== "person") problems.push("a correction's claim is attested by a person");
+  if (claim.delegation.length) problems.push("a correction's claim names no delegation");
+  if (Date.parse(claim.dueAt) - Date.parse(claim.madeAt) !== CORRECTION_WINDOW_DAYS * DAY) problems.push(`a correction's claim is due ${CORRECTION_WINDOW_DAYS} days after the work`);
+  if (verdict && verdict.outcome !== "refuted") problems.push("a correction refutes");
+  if (verdict && verdict.grader.kind !== "person") problems.push("a person corrects");
+  return problems;
+}
+function correctionsInClaimEvent(raw) {
+  const e = raw;
+  const kind = typeof e?.type === "string" ? parseClaimEventType(e.type) : null;
+  if (!kind) return [];
+  const data = (kind.verb === "made" ? ClaimMadeData : ClaimGradedData).safeParse(e.data);
+  if (!data.success || !isCorrectionClaim(data.data.claim.id)) return [];
+  return correctionEventProblems(kind.verb, data.data.claim, kind.verb === "graded" ? data.data.verdict : void 0);
+}
+
+// platform/packages/contracts/src/drive.ts
+import { z as z26 } from "zod";
+var DRIVE_APP = "drive";
+var DRIVE_AUDIENCE = `urn:admetos:app:${DRIVE_APP}`;
+var DriveFileId = z26.string().regex(/^fil_[A-Za-z0-9]{16,40}$/);
+var DriveFolderId = z26.string().regex(/^fld_[A-Za-z0-9]{16,40}$/);
+var DriveVersionId = z26.string().regex(/^ver_[A-Za-z0-9]{16,40}$/);
+var DriveUploadId = z26.string().regex(/^upl_[A-Za-z0-9]{16,40}$/);
+var DriveShareId = z26.string().regex(/^shr_[A-Za-z0-9]{16,40}$/);
+var DriveLinkToken = z26.string().regex(/^dlk_[A-Za-z0-9]{32,64}$/);
+var DriveUploadToken = z26.string().regex(/^dut_[A-Za-z0-9]{32,64}$/);
+var PrincipalId2 = z26.string().min(1).max(200);
+var DRIVE_PART_BYTES = 8 * 1024 * 1024;
+var DRIVE_MAX_FILE_BYTES = 5 * 1024 ** 3;
+var DRIVE_UPLOAD_TTL_SECONDS = 24 * 3600;
+var DRIVE_INLINE_BYTES = 1024 * 1024;
+var DRIVE_INDEX_TEXT_BYTES = 32 * 1024;
+var DRIVE_DEFAULT_QUOTA = { personal: 10 * 1024 ** 3, team: 100 * 1024 ** 3 };
+var DRIVE_FREE_BYTES = 1024 ** 3;
+var DRIVE_SPACES = ["workspace", "private", "app"];
+var DriveSpaceKind = z26.enum(DRIVE_SPACES);
+var DriveSpace = z26.discriminatedUnion("kind", [
+  z26.object({ kind: z26.literal("workspace") }),
+  z26.object({ kind: z26.literal("private"), userId: PrincipalId2 }),
+  z26.object({ kind: z26.literal("app"), appId: z26.string().regex(/^[a-z][a-z0-9-]{1,39}$/) })
+]);
+var DriveName = z26.string().min(1).max(255).refine((n) => !/[/\\\u0000-\u001f\u007f]/.test(n) && n !== "." && n !== "..", "a name without slashes or control characters");
+var DRIVE_SCAN_STATES = ["pending", "clean", "blocked"];
+var DriveFile = z26.object({
+  id: DriveFileId,
+  urn: z26.string(),
+  orgId: PrincipalId2,
+  space: DriveSpace,
+  folderId: DriveFolderId.nullable(),
+  name: DriveName,
+  /** The type Drive found in the bytes; the declared one when the bytes say nothing. */
+  mediaType: z26.string().max(100),
+  bytes: z26.number().int().nonnegative(),
+  sha256: z26.string().regex(/^[0-9a-f]{64}$/),
+  version: z26.number().int().min(1),
+  versionId: DriveVersionId,
+  scan: z26.enum(DRIVE_SCAN_STATES),
+  trashedAt: z26.string().datetime().nullable(),
+  createdBy: z26.object({ type: z26.enum(["user", "agent", "app"]), id: PrincipalId2 }),
+  createdAt: z26.string().datetime(),
+  updatedAt: z26.string().datetime(),
+  /** A short text preview, for text files only. */
+  excerpt: z26.string().max(500).nullable()
+});
+var DriveFolder = z26.object({
+  id: DriveFolderId,
+  urn: z26.string(),
+  orgId: PrincipalId2,
+  space: DriveSpace,
+  parentId: DriveFolderId.nullable(),
+  name: DriveName,
+  trashedAt: z26.string().datetime().nullable(),
+  createdAt: z26.string().datetime()
+});
+var DRIVE_ROLES = ["viewer", "editor"];
+var DriveRole = z26.enum(DRIVE_ROLES);
+var DriveGrantee = z26.discriminatedUnion("kind", [
+  z26.object({ kind: z26.literal("person"), userId: PrincipalId2 }),
+  z26.object({ kind: z26.literal("agent"), agentId: AgentId }),
+  z26.object({ kind: z26.literal("workspace"), orgId: PrincipalId2 }),
+  z26.object({ kind: z26.literal("link") })
+]);
+var DriveShare = z26.object({
+  id: DriveShareId,
+  target: z26.object({ kind: z26.enum(["file", "folder"]), id: z26.string() }),
+  grantee: DriveGrantee,
+  role: DriveRole,
+  expiresAt: z26.string().datetime().nullable(),
+  createdAt: z26.string().datetime()
+});
+var DRIVE_EVENT_TYPES = {
+  fileCreated: "com.admetos.drive.file.created",
+  fileVersioned: "com.admetos.drive.file.versioned",
+  fileMoved: "com.admetos.drive.file.moved",
+  fileTrashed: "com.admetos.drive.file.trashed",
+  fileRestored: "com.admetos.drive.file.restored",
+  fileDeleted: "com.admetos.drive.file.deleted",
+  fileBlocked: "com.admetos.drive.file.blocked",
+  fileShared: "com.admetos.drive.file.shared",
+  fileUnshared: "com.admetos.drive.file.unshared",
+  folderCreated: "com.admetos.drive.folder.created"
+};
+var Actor2 = z26.object({ type: z26.enum(["user", "agent", "app"]), id: PrincipalId2 }).strict();
+var FileBase = { org: PrincipalId2, fileId: DriveFileId, space: DriveSpaceKind, by: Actor2 };
+var DRIVE_EVENT_DATA = {
+  [DRIVE_EVENT_TYPES.fileCreated]: z26.object({ ...FileBase, versionId: DriveVersionId, version: z26.number().int().min(1) }).strict(),
+  [DRIVE_EVENT_TYPES.fileVersioned]: z26.object({ ...FileBase, versionId: DriveVersionId, version: z26.number().int().min(1) }).strict(),
+  [DRIVE_EVENT_TYPES.fileMoved]: z26.object({ ...FileBase, folderId: DriveFolderId.nullable() }).strict(),
+  [DRIVE_EVENT_TYPES.fileTrashed]: z26.object(FileBase).strict(),
+  [DRIVE_EVENT_TYPES.fileRestored]: z26.object(FileBase).strict(),
+  [DRIVE_EVENT_TYPES.fileDeleted]: z26.object({ ...FileBase, reason: z26.enum(["purged", "trash_expired", "organization_deleted"]) }).strict(),
+  [DRIVE_EVENT_TYPES.fileBlocked]: z26.object({ ...FileBase, versionId: DriveVersionId }).strict(),
+  [DRIVE_EVENT_TYPES.fileShared]: z26.object({ ...FileBase, shareId: DriveShareId, grantee: z26.enum(["person", "agent", "workspace", "link"]), role: DriveRole }).strict(),
+  [DRIVE_EVENT_TYPES.fileUnshared]: z26.object({ ...FileBase, shareId: DriveShareId }).strict(),
+  [DRIVE_EVENT_TYPES.folderCreated]: z26.object({ org: PrincipalId2, folderId: DriveFolderId, space: DriveSpaceKind, by: Actor2 }).strict()
+};
+
+// platform/packages/contracts/src/cloud.ts
+var CLOUDFLARE_LIMITS = {
+  verifiedOn: "2026-12-08",
+  workers: { cpuMsMax: 3e5, cpuMsDefault: 3e4, memoryBytes: 128 * 1024 ** 2, subrequests: 1e4, scriptBytes: 64 * 1024 ** 2, envVars: 128, envVarBytes: 5 * 1024, workersPerAccount: 500, cronTriggers: 1e3, openConnections: 6 },
+  /** The request body a zone accepts: 100 MB on Free and Pro, 200 MB on Business, up to 5 GB on Enterprise. */
+  requestBodyBytes: { free: 1e8, pro: 1e8, business: 2e8 },
+  r2: { objectBytes: 5 * 1024 ** 4, singleUploadBytes: 5 * 1024 ** 3, partMinBytes: 5 * 1024 ** 2, partMaxBytes: 5 * 1024 ** 3, parts: 1e4, keyBytes: 1024, metadataBytes: 8192, writesPerKeyPerSecond: 1, incompleteMultipartDays: 7, bucketsIncluded: 1e5 },
+  d1: { databaseBytes: 10 * 1024 ** 3, databasesIncluded: 1e5, databasesMax: 1e6, accountBytes: 1024 ** 4, queriesPerInvocation: 1e3, rowBytes: 2 * 1024 ** 2, statementBytes: 100 * 1024, boundParameters: 100, queryMs: 3e4, timeTravelDays: 30 },
+  queues: { messageBytes: 128 * 1024, batch: 100, messagesPerSecond: 5e3, retentionDays: 14, backlogBytes: 25 * 1024 ** 3, consumers: 250 },
+  kv: { writesPerKeyPerSecond: 1, keyBytes: 512 },
+  durableObjects: { storageBytesPerObject: 10 * 1024 ** 3, classes: 500 },
+  vectorize: { dimensions: 1536, namespacesPerIndex: 5e4, vectorsPerIndex: 2e7, topKWithMetadata: 50 },
+  workflows: { stepResultBytes: 1024 ** 2, steps: 1e4, concurrentInstances: 5e4 }
+};
 
 // platform/packages/sdk/src/auth.ts
 import { jwtVerify } from "jose";
@@ -1321,8 +2521,8 @@ function eventId(now2 = Date.now()) {
   return ts + r;
 }
 function activeTraceparent() {
-  const read = globalThis[/* @__PURE__ */ Symbol.for("@admetos/sdk/trace.currentTraceparent")];
-  return typeof read === "function" ? read() : void 0;
+  const read3 = globalThis[/* @__PURE__ */ Symbol.for("@admetos/sdk/trace.currentTraceparent")];
+  return typeof read3 === "function" ? read3() : void 0;
 }
 function createEvent(input) {
   if (input.data !== void 0 && dataBytes(input.data) > MAX_INLINE_DATA_BYTES) {
@@ -1497,12 +2697,50 @@ var ENDING_ORGS = {
   otherapp: "org_conformance_otherapp"
 };
 var REVOKED_AGENT = { id: "agt_conformance_revoked", name: "Revoked Agent" };
+var HELD_AGENT = { id: "agt_conformance_held", name: "Held Agent" };
+async function agentHoldNotice(urn, change, org = TEST_ORG.id) {
+  const at = (/* @__PURE__ */ new Date()).toISOString();
+  const held = change.kind !== "release";
+  return createEvent({
+    id: await agentHoldNoticeId(org, urn, change.seq),
+    source: "adm://events",
+    type: held ? AGENT_HOLD_TYPES.held : AGENT_HOLD_TYPES.released,
+    subject: urn,
+    orgid: org,
+    actortype: "system",
+    actorid: "events",
+    data: held ? { hold: { urn, kind: change.kind, reason: "admin", by: "usr_conformance_admin", at, seq: change.seq } } : { urn, by: "usr_conformance_admin", at, seq: change.seq }
+  });
+}
 var GOVERN_AGENT_STATUS_CHANGED = "com.admetos.govern.agent.status_changed";
+var QUIET_SUBSCRIPTION = "sub_conformance_quiet";
+function quietNotice(m, at = Date.now()) {
+  const watch = m.events.subscribes.find((s) => s.quiet).quiet;
+  const from = at - watch.after_seconds * 1e3;
+  const data = {
+    subscriptionId: QUIET_SUBSCRIPTION,
+    app: m.id,
+    window: { from: new Date(from).toISOString(), to: new Date(at).toISOString(), afterSeconds: watch.after_seconds },
+    match: watch.match
+  };
+  return createEvent({ id: quietNoticeId(QUIET_SUBSCRIPTION, from), source: "adm://events", type: QUIET_TYPE, subject: QUIET_SUBSCRIPTION, orgid: TEST_ORG.id, actortype: "system", actorid: "events", data });
+}
 function accountsEvent(type, envelopeOrg, subject, data) {
   return createEvent({ source: "adm://accounts", type, subject, orgid: envelopeOrg, actortype: "system", actorid: "accounts", data });
 }
 var removed = (envelopeOrg, dataOrg, userId, role, reason = "removed") => accountsEvent(ACCOUNTS_EVENT_TYPES.memberRemoved, envelopeOrg, accountsUrn("person", userId), { org: dataOrg, memberId: `mem_${userId}`, userId, role, reason, by: reason === "left" ? userId : "usr_conformance_admin" });
-var roleChanged = (envelopeOrg, dataOrg, userId, role, previousRole) => accountsEvent(ACCOUNTS_EVENT_TYPES.memberRoleChanged, envelopeOrg, accountsUrn("person", userId), { org: dataOrg, memberId: `mem_${userId}`, userId, role, previousRole, by: "usr_conformance_admin" });
+var roleChanged = (envelopeOrg, dataOrg, userId, role, previousRole, membershipVersion, teams) => accountsEvent(ACCOUNTS_EVENT_TYPES.memberRoleChanged, envelopeOrg, accountsUrn("person", userId), {
+  org: dataOrg,
+  memberId: `mem_${userId}`,
+  userId,
+  role,
+  previousRole,
+  by: "usr_conformance_admin",
+  ...membershipVersion ? { membershipVersion } : {},
+  ...teams ? { teams } : {}
+});
+var CONFORMANCE_TEAMS = { design: "tem_conformancedesign000000000", support: "tem_conformancesupport00000000" };
+var teamsChanged = (org, userId, role, teams, membershipVersion) => accountsEvent(ACCOUNTS_EVENT_TYPES.memberTeamsChanged, org, accountsUrn("person", userId), { org, userId, role, teams: [...teams].sort(), by: "usr_conformance_admin", membershipVersion });
 var erased = (envelopeOrg, dataOrg, userId) => accountsEvent(ACCOUNTS_EVENT_TYPES.personErased, envelopeOrg, accountsUrn("person", userId), { org: dataOrg, userId, by: userId });
 var orgDeleted = (envelopeOrg, dataOrg) => accountsEvent(ACCOUNTS_EVENT_TYPES.organizationDeleted, envelopeOrg, accountsUrn("organization", dataOrg), { org: dataOrg, by: "usr_conformance_owner" });
 var installationRemoved = (envelopeOrg, dataOrg, appId) => {
@@ -1566,11 +2804,13 @@ async function deliverOk(app, event, what) {
 var PEOPLE = {
   removed: ["Wilhelmina", "Ashcombe"],
   demoted: ["Bartholomew", "Fenwicke"],
+  reordered: ["Philippa", "Wetherall"],
   erased: ["Ysolde", "Brackenridge"],
   crossorg: ["Peregrine", "Holloway"],
   deleted: ["Theodora", "Quarrington"],
   uninstalled: ["Leopold", "Marchbanks"],
-  otherapp: ["Cordelia", "Ravenscroft"]
+  otherapp: ["Cordelia", "Ravenscroft"],
+  teamed: ["Octavian", "Pemberleigh"]
 };
 var person = (key) => {
   const [givenName, familyName] = PEOPLE[key];
@@ -1652,6 +2892,25 @@ var INBOUND_CHECKS = [
     }
   },
   {
+    // A quiet watch (ADR 0039) ends in a notice the app must take like any delivery: acknowledged, and the same
+    // notice again (the bus delivers at least once) changes nothing. A watch with no subscription to the notice is
+    // a watch nobody hears.
+    id: "webhook.quiet-notice-idempotent",
+    needs: ["receiveWebhook", "webhookSecret"],
+    notFor: (m) => m.events.subscribes.some((s) => s.quiet) ? null : "the manifest declares no quiet watch",
+    async run(app, _iss, _appId, m) {
+      if (!subscribesTo(m, QUIET_TYPE)) return `the manifest declares a quiet watch but no subscription receives ${QUIET_TYPE}, so its notice reaches nobody`;
+      const notice = quietNotice(m);
+      const first = await deliver(app, notice);
+      if (!is2xx(first)) return `a quiet notice got ${first}; the bus would retry it and then dead-letter it`;
+      const after = app.snapshot ? await domainState(app) : void 0;
+      const again = await deliver(app, notice, { at: now() - 30 });
+      if (!is2xx(again)) return `the same quiet notice again got ${again}; acknowledge a duplicate so the bus stops retrying it`;
+      if (app.snapshot && !sameState(after, await domainState(app))) return `the same quiet notice (${notice.orgid}, ${notice.id}) again changed the app's state; record each (org, event id) and skip a repeat`;
+      return null;
+    }
+  },
+  {
     // With ordering declared, the same events for one record, numbered by subjectseq as the bus numbers them,
     // delivered out of order (and one twice) end in the same state.
     id: "webhook.out-of-order-converges",
@@ -1722,6 +2981,56 @@ var INBOUND_CHECKS = [
       await deliver(app, roleChanged(TEST_ORG.id, TEST_ORG.id, stranger, "owner", "member"));
       const granted = await app.members.role(TEST_ORG.id, stranger);
       if (granted !== null) problems.push(`a role change for a person the app never held made them ${granted}`);
+      return problems.length ? problems.join("; ") : null;
+    }
+  },
+  {
+    // Role changes arrive in any order. Accounts stamps each with the membership's version, and a
+    // late one older than what the app applied must not stand (specs/tla/MemberLifecycle.tla).
+    id: "lifecycle.role-change-out-of-order",
+    needs: ["receiveWebhook", "webhookSecret", "members"],
+    ...needsLifecycle(ACCOUNTS_EVENT_TYPES.memberRoleChanged),
+    async run(app) {
+      const userId = "usr_conformance_reordered";
+      await app.members.seed({ org: TEST_ORG.id, userId, role: "member", ...person("reordered") });
+      const p1 = await deliverOk(app, roleChanged(TEST_ORG.id, TEST_ORG.id, userId, "member", "admin", 3), "member.role_changed (version 3)");
+      if (p1) return p1;
+      const p2 = await deliverOk(app, roleChanged(TEST_ORG.id, TEST_ORG.id, userId, "admin", "member", 2), "member.role_changed (version 2, delivered late)");
+      if (p2) return p2;
+      const role = await app.members.role(TEST_ORG.id, userId);
+      return role === "member" ? null : `after a role change to member (membershipVersion 3) and a late one to admin (membershipVersion 2) the person holds ${role}; keep the newest membershipVersion applied per workspace and person (membershipChangeApplies in @admetos/contracts) and refuse older changes`;
+    }
+  },
+  {
+    // ADR 0042: a person's teams are part of their footing. Each event carries the whole footing at
+    // its membership version; an app replaces what it holds with the newest and never merges.
+    id: "lifecycle.team-footing-out-of-order",
+    needs: ["receiveWebhook", "webhookSecret", "members", "teams"],
+    ...needsLifecycle(ACCOUNTS_EVENT_TYPES.memberTeamsChanged),
+    async run(app) {
+      const userId = "usr_conformance_teamed";
+      await app.members.seed({ org: TEST_ORG.id, userId, role: "member", ...person("teamed") });
+      const [t1, t2] = [CONFORMANCE_TEAMS.design, CONFORMANCE_TEAMS.support];
+      const steps = [
+        [teamsChanged(TEST_ORG.id, userId, "member", [t1, t2], 3), "member.teams_changed (version 3)"],
+        [teamsChanged(TEST_ORG.id, userId, "member", [t1], 2), "member.teams_changed (version 2, delivered late)"],
+        [roleChanged(TEST_ORG.id, TEST_ORG.id, userId, "admin", "member", 4, [t2]), "member.role_changed (version 4)"],
+        [teamsChanged(TEST_ORG.id, userId, "member", [t1, t2], 3), "member.teams_changed (version 3, again)"]
+      ];
+      for (const [e, what] of steps) {
+        const p = await deliverOk(app, e, what);
+        if (p) return p;
+      }
+      const problems = [];
+      const teams = [...await app.teams(TEST_ORG.id, userId) ?? []].sort();
+      if (JSON.stringify(teams) !== JSON.stringify([t2]))
+        problems.push(`after the footing at version 4 (teams [${t2}]) the app holds [${teams.join(", ")}]; replace a person's teams with the newest footing (membershipChangeApplies), never merge`);
+      const role = await app.members.role(TEST_ORG.id, userId);
+      if (role !== "admin") problems.push(`after the footing at version 4 (admin) the person holds ${role}`);
+      const stranger = "usr_conformance_teamstranger";
+      await deliver(app, teamsChanged(TEST_ORG.id, stranger, "owner", [t1], 7));
+      const granted = await app.members.role(TEST_ORG.id, stranger);
+      if (granted !== null) problems.push(`member.teams_changed for a person the app never held made them ${granted}`);
       return problems.length ? problems.join("; ") : null;
     }
   },
@@ -1885,6 +3194,43 @@ var INBOUND_CHECKS = [
       }
       return problems.length ? problems.join("; ") : null;
     }
+  },
+  {
+    // A source that honours holds hears both halves, or a pause it cannot release.
+    id: "registry.holds-declared",
+    needs: [],
+    notFor: (m) => subscribesTo(m, AGENT_HOLD_TYPES.held) || subscribesTo(m, AGENT_HOLD_TYPES.released) ? null : "the manifest does not subscribe to the registry's holds (ADR 0055)",
+    async run(_app, _iss, _appId, m) {
+      const missing = [AGENT_HOLD_TYPES.held, AGENT_HOLD_TYPES.released].filter((t) => !subscribesTo(m, t));
+      return missing.length ? `add ${missing.join(" and ")} to events.subscribes: a source that honours holds must hear both` : null;
+    }
+  },
+  {
+    // A hold stops the agent at once, a newer release lets it work again, and an older notice changes nothing.
+    id: "registry.holds-honoured",
+    needs: ["receiveWebhook", "webhookSecret", "acceptsAgentToken", "agentUrn"],
+    notFor: (m) => !subscribesTo(m, AGENT_HOLD_TYPES.held) ? `the manifest does not subscribe to ${AGENT_HOLD_TYPES.held}` : m.auth.agents ? null : "the manifest accepts no agent tokens (auth.agents), so there is no agent token to refuse",
+    required: (m) => subscribesTo(m, AGENT_HOLD_TYPES.held) && m.auth.agents ? `subscribes to ${AGENT_HOLD_TYPES.held} and accepts agent tokens` : null,
+    async run(app, iss, appId) {
+      const audience = appAudience(appId);
+      const accepted = async () => {
+        const answer = await app.acceptsAgentToken(await iss.agentToken({ audience, agent: HELD_AGENT }));
+        return answer === true || answer === "agent";
+      };
+      if (app.seedAgent) await app.seedAgent(TEST_ORG.id, HELD_AGENT);
+      const urn = await app.agentUrn(TEST_ORG.id, HELD_AGENT);
+      if (!await accepted()) return `a valid token for ${HELD_AGENT.id} was refused before any hold, so holds cannot be checked: supply seedAgent when the app holds an agent only once it is registered`;
+      let p = await deliverOk(app, await agentHoldNotice(urn, { kind: "pause", seq: 1 }), "agent.held");
+      if (p) return p;
+      if (await accepted()) return `after agent.held (pause) for ${urn}, ${HELD_AGENT.id}'s token was still accepted; pause the agent the hold names`;
+      p = await deliverOk(app, await agentHoldNotice(urn, { kind: "release", seq: 2 }), "agent.released");
+      if (p) return p;
+      if (!await accepted()) return `after agent.released (seq 2) for a pause the hold put on, ${HELD_AGENT.id}'s token was still refused; resume what the hold paused`;
+      p = await deliverOk(app, await agentHoldNotice(urn, { kind: "pause", seq: 1 }, TEST_ORG.id).then((e) => ({ ...e, id: `${e.id}r` })), "a late agent.held");
+      if (p) return p;
+      if (!await accepted()) return `a hold with seq 1, delivered after the release with seq 2, paused ${HELD_AGENT.id} again; apply a notice only when its seq is above the last applied (holdNoticeApplies)`;
+      return null;
+    }
   }
 ];
 async function deliverAll(app, events) {
@@ -1998,7 +3344,7 @@ function recordingBus(opts) {
     const org = bearerOrg(headers.authorization);
     const mine = subscriptions.filter((s) => s.org === org);
     if (id === void 0 && method === "GET")
-      return { status: 200, json: { subscriptions: mine.map((s) => ({ id: s.id, filter: s.filter, endpoint: s.endpoint, createdAt: s.createdAt, status: "active", disabledAt: null, disabledReason: null })) } };
+      return { status: 200, json: { subscriptions: mine.map((s) => ({ id: s.id, filter: s.filter, endpoint: s.endpoint, createdAt: s.createdAt, ...s.quiet ? { quiet: s.quiet } : {}, status: "active", disabledAt: null, disabledReason: null })) } };
     if (id === void 0 && method === "POST") {
       let input;
       try {
@@ -2007,7 +3353,9 @@ function recordingBus(opts) {
         return { status: 400, json: { error: "body must be {filter, endpoint}" } };
       }
       if (typeof input.filter !== "string" || !input.filter || typeof input.endpoint !== "string" || !/^https:\/\//.test(input.endpoint)) return { status: 400, json: { error: "body must be {filter, endpoint}" } };
-      const sub = { id: `sub_conformance${++created}`, filter: input.filter, endpoint: input.endpoint, createdAt: Date.now() };
+      const quiet = input.quiet === void 0 ? void 0 : QuietWatch.safeParse(input.quiet);
+      if (quiet && !quiet.success) return { status: 400, json: { error: "quiet must be {after_seconds, match?}", issues: quiet.error.issues } };
+      const sub = { id: `sub_conformance${++created}`, filter: input.filter, endpoint: input.endpoint, createdAt: Date.now(), ...quiet ? { quiet: quiet.data } : {} };
       const secret = `whsec_conformance_${crypto.randomUUID().replaceAll("-", "")}`;
       subscriptions.push({ ...sub, org });
       secrets[sub.id] = secret;
@@ -2424,8 +3772,349 @@ var POLICY_CHECKS = [
       }
       return problems.length ? problems.join("; ") : null;
     }
+  },
+  {
+    // The gateway labels a caller after any tool not declared `output: "trusted"` answers it, and holds its
+    // external, destructive, auth and secrets calls for a while (ADR 0040). A tool the app itself annotates
+    // open-world reaches content from outside the org, so its output is never trusted.
+    id: "policy.untrusted-output-declared",
+    needs: ["mcpTools"],
+    notFor: (m) => noMcp(m) ?? ((m.mcp?.tools ?? []).some((d) => d.output === "trusted") ? null : "no tool in mcp.tools declares output: trusted"),
+    async run(app, _iss, _appId, m) {
+      const tools = await listedTools(app);
+      if (typeof tools === "string") return tools;
+      const declared = declarations(m);
+      const trusted = tools.filter((t) => t.annotations?.openWorldHint === true && declared.get(t.name)?.output === "trusted").map((t) => t.name);
+      return trusted.length ? `annotated openWorldHint but declared output: trusted: ${trusted.join(", ")}; content from outside the org is untrusted (ADR 0040)` : null;
+    }
   }
 ];
+
+// platform/packages/conformance/src/connections.ts
+var KNOWN_ARGUMENTS = {
+  GMAIL_MOVE_TO_TRASH: ["message_id"],
+  GMAIL_UNTRASH_MESSAGE: ["message_id"]
+};
+function schemaFor(slug) {
+  const props = Object.fromEntries((KNOWN_ARGUMENTS[slug] ?? []).map((a) => [a, { type: "string" }]));
+  return { type: "object", properties: props, additionalProperties: true };
+}
+function fakeConnectionsProvider(opts = {}) {
+  const accounts = /* @__PURE__ */ new Map();
+  const calls = [];
+  let seq = 0;
+  let next;
+  const set = (id, status) => {
+    const a = accounts.get(id);
+    if (a) accounts.set(id, { ...a, status });
+  };
+  const fake = {
+    name: "fake",
+    calls,
+    accounts,
+    instantChargeMicros: opts.instantChargeMicros,
+    down: false,
+    complete: (id) => set(id, "active"),
+    fail: (id) => set(id, "failed"),
+    failNext(code) {
+      next = code;
+    },
+    async startLink({ userId, toolkit, callbackUrl }) {
+      if (fake.down) throw new Error("provider down");
+      if (new URL(callbackUrl).protocol !== "https:") throw new Error("callback must be https");
+      const id = `fake_acct_${String(++seq).padStart(4, "0")}`;
+      accounts.set(id, { id, toolkit, status: "pending", userId });
+      return { redirectUrl: `https://provider.example/connect/${id}?toolkit=${encodeURIComponent(toolkit)}`, accountId: id };
+    },
+    async account(id) {
+      if (fake.down) throw new Error("provider down");
+      const a = accounts.get(id);
+      return a ? { id: a.id, toolkit: a.toolkit, status: a.status } : void 0;
+    },
+    async remove(id) {
+      if (fake.down) throw new Error("provider down");
+      accounts.delete(id);
+    },
+    async execute(input) {
+      calls.push(structuredClone(input));
+      if (fake.down) return { ok: false, error: "provider_unavailable" };
+      if (next) {
+        const code = next;
+        next = void 0;
+        return { ok: false, error: code };
+      }
+      const toolkit = toolkitOf(input.tool);
+      if (!toolkit || input.tool !== input.tool.toUpperCase()) return { ok: false, error: "invalid_arguments" };
+      if (input.account.kind === "instant") {
+        if (input.account.toolkit !== toolkit.slug || toolkit.kind !== "instant") return { ok: false, error: "not_connected" };
+        const charge = fake.instantChargeMicros;
+        return { ok: true, data: { tool: input.tool, source: "instant" }, ...charge !== void 0 ? { chargeMicros: charge } : {} };
+      }
+      const a = accounts.get(input.account.id);
+      if (!a || a.status !== "active" || a.userId !== input.userId || a.toolkit !== toolkit.slug) return { ok: false, error: "not_connected" };
+      return { ok: true, data: { tool: input.tool, account: a.id } };
+    },
+    async listTools(toolkit) {
+      if (fake.down) throw new Error("provider down");
+      const k = CONNECTIONS_CATALOG.find((t) => t.slug === toolkit);
+      return (k?.tools ?? []).map((t) => {
+        const slug = providerToolSlug(t.name);
+        return { slug, name: slug, description: t.description, inputSchema: schemaFor(slug) };
+      });
+    }
+  };
+  return fake;
+}
+var CALLBACK = "https://accounts.admetos.example/orgs/acme/connections/return";
+var USER = "adm:org_conformance:usr_conformance";
+var OTHER = "adm:org_conformance:usr_someoneelse";
+var ACCOUNT_KEYS = /* @__PURE__ */ new Set(["id", "toolkit", "status"]);
+async function checkConnectionsProvider(subject) {
+  const { provider } = subject;
+  const results = [];
+  const check = async (id, run) => {
+    try {
+      const problem = await run();
+      results.push(problem ? { id, passed: false, detail: problem } : { id, passed: true });
+    } catch (err) {
+      results.push({ id, passed: false, detail: `threw: ${err instanceof Error ? err.message : String(err)}` });
+    }
+  };
+  let accountId = "";
+  await check("provider.link-is-https-and-pending", async () => {
+    const link = await provider.startLink({ userId: USER, toolkit: subject.toolkit, callbackUrl: CALLBACK });
+    if (new URL(link.redirectUrl).protocol !== "https:") return `redirect is not https: ${link.redirectUrl}`;
+    if (!link.accountId) return "no account id";
+    accountId = link.accountId;
+    const a = await provider.account(link.accountId);
+    if (!a) return "the new account is unknown";
+    return a.status === "pending" ? null : `a new account is ${a.status}, not pending`;
+  });
+  await check("provider.account-carries-no-credentials", async () => {
+    if (!accountId) return "no account to read";
+    await subject.complete(accountId);
+    const a = await provider.account(accountId);
+    if (!a) return "the account is unknown";
+    const extra = Object.keys(a).filter((k) => !ACCOUNT_KEYS.has(k));
+    if (extra.length) return `account carries ${extra.join(", ")}: only id, toolkit and status may leave the adapter`;
+    if (a.status !== "active") return `a completed account is ${a.status}`;
+    return a.toolkit === subject.toolkit ? null : `toolkit ${a.toolkit}, expected ${subject.toolkit}`;
+  });
+  await check("provider.executes-on-the-account-it-names", async () => {
+    const r = await provider.execute({ tool: subject.tool, arguments: {}, userId: USER, account: { kind: "connected", id: accountId } });
+    return r.ok ? null : `an active account's call failed: ${r.error}`;
+  });
+  await check("provider.refuses-another-users-account", async () => {
+    const r = await provider.execute({ tool: subject.tool, arguments: {}, userId: OTHER, account: { kind: "connected", id: accountId } });
+    return r.ok ? "a call ran on an account that belongs to another user" : null;
+  });
+  await check("provider.remove-is-idempotent", async () => {
+    await provider.remove(accountId);
+    await provider.remove(accountId);
+    return await provider.account(accountId) ? "a removed account is still there" : null;
+  });
+  await check("provider.removed-account-runs-nothing", async () => {
+    const r = await provider.execute({ tool: subject.tool, arguments: {}, userId: USER, account: { kind: "connected", id: accountId } });
+    if (r.ok) return "a call ran on a removed account";
+    return r.error ? null : "a failed call carries no error code";
+  });
+  await check("provider.lists-the-toolkit-tools", async () => {
+    const tools = await provider.listTools(subject.toolkit);
+    if (!tools.length) return "no tools listed";
+    const stray = tools.find((t) => toolkitOf(t.slug)?.slug !== subject.toolkit && !t.slug.toLowerCase().startsWith(`${subject.toolkit}_`));
+    if (stray) return `${stray.slug} is not a ${subject.toolkit} tool`;
+    const bad = tools.find((t) => typeof t.inputSchema !== "object" || t.inputSchema === null);
+    return bad ? `${bad.slug} has no input schema` : null;
+  });
+  if (subject.instant) {
+    const { toolkit, tool } = subject.instant;
+    await check("provider.instant-reports-a-whole-micro-charge", async () => {
+      const r = await provider.execute({ tool, arguments: {}, userId: USER, account: { kind: "instant", toolkit } });
+      if (!r.ok) return `an Instant call failed: ${r.error}`;
+      if (r.chargeMicros === void 0) return null;
+      return Number.isInteger(r.chargeMicros) && r.chargeMicros >= 0 ? null : `charge ${r.chargeMicros} is not whole micro-dollars`;
+    });
+  }
+  return results;
+}
+var FORBIDDEN_KEYS = ["message", "author", "committer", "email", "name", "title", "body", "text", "login", "pusher", "sender", "token", "secret"];
+function checkDeveloperEvent(type, data) {
+  const problems = [];
+  if (!Object.values(DEVELOPER_EVENT_TYPES).includes(type)) return [`${type}: not a developer event type`];
+  if (!developerEventData(type, data)) problems.push(`${type}: data does not hold to its schema`);
+  const walk = (v, at) => {
+    if (!v || typeof v !== "object") return;
+    for (const [k, x] of Object.entries(v)) {
+      if (FORBIDDEN_KEYS.includes(k.toLowerCase())) problems.push(`${at}${k}: free text or a person never goes on the bus`);
+      walk(x, `${at}${k}.`);
+    }
+  };
+  walk(data, "data.");
+  const urn = data?.connection;
+  if (typeof urn !== "string" || !urn.startsWith("urn:admetos:connections:connection:")) problems.push(`${type}: data.connection names no connection`);
+  return problems;
+}
+function fakeDirectConnector(toolkit = "github") {
+  const calls = [];
+  const removed2 = [];
+  const fake = {
+    toolkit,
+    calls,
+    removed: removed2,
+    owned: /* @__PURE__ */ new Set(["1001"]),
+    begin: ({ state }) => `https://fake.example/${toolkit}/install?state=${encodeURIComponent(state)}`,
+    async complete({ params, state, candidate }) {
+      if (params.error) return { kind: "refused", reason: "denied" };
+      if (params.installation_id && !params.code) return { kind: "continue", url: `https://fake.example/${toolkit}/authorize?state=${encodeURIComponent(state)}`, candidate: params.installation_id };
+      if (!params.code || !candidate) return { kind: "refused", reason: "invalid_request" };
+      if (!fake.owned.has(candidate)) return { kind: "refused", reason: "mismatch" };
+      return { kind: "linked", externalId: candidate, label: `fake ${candidate}`, ...toolkit === "github" ? {} : { credential: { token: `fake-token-${candidate}` } } };
+    },
+    async execute(input) {
+      calls.push(input);
+      return { ok: true, data: { tool: input.tool } };
+    },
+    async remove(link) {
+      removed2.push(link.externalId);
+    }
+  };
+  return fake;
+}
+
+// platform/packages/conformance/src/messaging.ts
+var FAKE_MESSAGING_SECRET = "fake-messaging-webhook-secret";
+var WINDOW_SECONDS = 5 * 60;
+async function hmacHex3(secret, value) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value)));
+  return [...mac].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function equal(a, b) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+var FAKE_LINES = {
+  imessage: "+15550100900",
+  sms: "+15550100901",
+  whatsapp: "+15550100902",
+  telegram: "https://t.me/example_admetos_bot",
+  email: "messages@example.com"
+};
+function fakeMessagingProvider(opts = {}) {
+  const secret = opts.secret ?? FAKE_MESSAGING_SECRET;
+  const channels = [...opts.channels ?? CHANNELS];
+  const sent = [];
+  const keys = /* @__PURE__ */ new Map();
+  const lines = /* @__PURE__ */ new Map();
+  let seq = 0;
+  const fake = {
+    name: "fake",
+    sent,
+    lines,
+    down: false,
+    channels: () => channels,
+    async prepare({ channel, address, key }) {
+      if (fake.down) throw new Error("provider down");
+      const line = `line_${key}`;
+      if (channel === "imessage") lines.set(line, { channel, address });
+      return channel === "imessage" ? { to: FAKE_LINES.imessage, line } : { to: FAKE_LINES[channel] };
+    },
+    async release({ line }) {
+      if (fake.down) throw new Error("provider down");
+      lines.delete(line);
+    },
+    async send(req) {
+      if (fake.down) throw new Error("provider down");
+      const known = keys.get(req.key);
+      if (known) return { providerMessageId: known, conversation: req.conversation ?? `conv_${req.to}` };
+      const id = `fake_msg_${++seq}`;
+      keys.set(req.key, id);
+      sent.push({ channel: req.channel, to: req.to, text: req.text, key: req.key, conversation: req.conversation, line: req.line, replyTo: req.replyTo });
+      return { providerMessageId: id, conversation: req.conversation ?? `conv_${req.to}` };
+    },
+    async receive({ headers, body, now: now2 }) {
+      const id = headers.get("fake-id");
+      const ts = headers.get("fake-timestamp");
+      const sig = headers.get("fake-signature");
+      if (!id || !ts || !sig || !/^\d+$/.test(ts)) return null;
+      if (Math.abs(Math.floor(now2 / 1e3) - Number(ts)) > WINDOW_SECONDS) return null;
+      if (!equal(sig, await hmacHex3(secret, `${id}.${ts}.${body}`))) return null;
+      try {
+        const m = JSON.parse(body);
+        return [{ ...m, deliveryId: id }];
+      } catch {
+        return [];
+      }
+    },
+    async delivery(m) {
+      const at = m.at ?? Date.now();
+      const body = JSON.stringify({
+        providerMessageId: `fake_in_${m.id}`,
+        channel: m.channel,
+        from: m.from,
+        conversation: `conv_${m.from}`,
+        line: `line_for_${m.channel}`,
+        text: m.text,
+        senderKind: m.senderKind ?? "human",
+        at
+      });
+      const ts = String(m.timestamp ?? Math.floor(at / 1e3));
+      const headers = new Headers({ "content-type": "application/json", "fake-id": m.id, "fake-timestamp": ts, "fake-signature": await hmacHex3(m.secret ?? secret, `${m.id}.${ts}.${body}`) });
+      return { headers, body };
+    },
+    textsTo(address) {
+      return sent.filter((s) => s.to === address).map((s) => s.text);
+    }
+  };
+  return fake;
+}
+async function checkMessagingProvider(t, now2 = Date.now()) {
+  const out = [];
+  const check = async (name, fn) => {
+    try {
+      const problem = await fn();
+      out.push(problem ? { name, ok: false, detail: problem } : { name, ok: true });
+    } catch (err) {
+      out.push({ name, ok: false, detail: err instanceof Error ? err.message : String(err) });
+    }
+  };
+  const { channel, from, normalized } = t.sample;
+  const base = { id: "dlv_conformance_1", channel, from, text: "hello", at: now2 };
+  await check("names its channels", async () => t.provider.channels().includes(channel) ? void 0 : `channels() lacks ${channel}`);
+  await check("reads a signed delivery", async () => {
+    const d = await t.provider.receive({ ...await t.delivery(base), now: now2 });
+    if (!d || d.length !== 1) return `expected one message, got ${d === null ? "a refusal" : d.length}`;
+    const m = d[0];
+    if (m.text !== "hello" || m.channel !== channel || m.from !== normalized) return "the message was not read as sent (text, channel, normalized sender)";
+    if (m.senderKind !== "human") return "a person's message was not classified human";
+    return void 0;
+  });
+  await check("keeps the delivery id across a retry", async () => {
+    const d = await t.delivery(base);
+    const a = await t.provider.receive({ ...d, now: now2 });
+    const b = await t.provider.receive({ ...d, now: now2 + 3e4 });
+    return a?.[0]?.deliveryId && a[0].deliveryId === b?.[0]?.deliveryId ? void 0 : "the same delivery read twice has two ids";
+  });
+  await check("refuses an unsigned delivery", async () => {
+    const d = await t.delivery(base);
+    return await t.provider.receive({ headers: new Headers({ "content-type": "application/json" }), body: d.body, now: now2 }) === null ? void 0 : "an unsigned delivery was read";
+  });
+  await check("refuses a forged signature", async () => {
+    const d = await t.delivery({ ...base, secret: "whsec_" + btoa("not-the-secret-not-the-secret!!!") });
+    return await t.provider.receive({ ...d, now: now2 }) === null ? void 0 : "a delivery signed with another secret was read";
+  });
+  await check("refuses an altered body", async () => {
+    const d = await t.delivery(base);
+    return await t.provider.receive({ headers: d.headers, body: d.body.replace("hello", "hellp"), now: now2 }) === null ? void 0 : "an altered delivery was read";
+  });
+  await check("refuses a stale delivery", async () => {
+    const d = await t.delivery({ ...base, timestamp: Math.floor(now2 / 1e3) - 10 * 60 });
+    return await t.provider.receive({ ...d, now: now2 }) === null ? void 0 : "a ten-minute-old delivery was read";
+  });
+  return out;
+}
 
 // platform/packages/conformance/src/index.ts
 var RETIRED = ACCOUNTS_EVENT_TYPES.signingKeyRetired;
@@ -2599,9 +4288,24 @@ var CHECKS = [
         const c = e?.data?.claim?.capability;
         return typeof c?.tool === "string" && !tools.has(c.tool) ? [`the claim's capability ${c.tool} is not a tool mcp.tools declares`] : [];
       };
-      const problems = events.flatMap((e, i) => [...objectEventProblems(m, e), ...claimEventProblems(e), ...undeclared(e)].map((p) => `events[${i}]: ${p}`));
+      const problems = events.flatMap((e, i) => [...objectEventProblems(m, e), ...claimEventProblems(e), ...correctionsInClaimEvent(e), ...undeclared(e)].map((p) => `events[${i}]: ${p}`));
       const seen = new Set(events.map((e) => e?.type));
       const unseen = publishedClaimTypes(m).filter((t) => !seen.has(t));
+      if (unseen.length) problems.push(`no event of ${unseen.join(", ")}`);
+      return problems.length ? problems.join("; ") : null;
+    }
+  },
+  {
+    id: "proposals.events-valid",
+    needs: ["proposalEvents"],
+    notFor: (m) => publishedProposalTypes(m).length ? null : "the manifest publishes no proposal events",
+    required: (m) => publishedProposalTypes(m).length ? `publishes ${publishedProposalTypes(m).join(", ")}` : null,
+    async run(app, _iss, _appId, m) {
+      const events = await app.proposalEvents();
+      if (!events.length) return "proposalEvents returned no events";
+      const problems = events.flatMap((e, i) => [...objectEventProblems(m, e), ...proposalEventProblems(e)].map((p) => `events[${i}]: ${p}`));
+      const seen = new Set(events.map((e) => e?.type));
+      const unseen = publishedProposalTypes(m).filter((t) => !seen.has(t));
       if (unseen.length) problems.push(`no event of ${unseen.join(", ")}`);
       return problems.length ? problems.join("; ") : null;
     }
@@ -2616,6 +4320,7 @@ var CHECKS = [
     }
   }
 ];
+var publishedProposalTypes = (m) => m.events.publishes.map((p) => p.type).filter((t) => parseProposalEventType(t)?.app === m.id);
 var publishedClaimTypes = (m) => m.events.publishes.map((p) => p.type).filter((t) => parseClaimEventType(t)?.app === m.id);
 function objectEventProblems(m, input) {
   const parsed = EventEnvelope.safeParse(input);
@@ -2661,6 +4366,7 @@ var SIGNATURE_RULES = [
 var LIFECYCLE_RULES = [
   "lifecycle.member-removed-ends-access",
   "lifecycle.role-change-never-widens",
+  "lifecycle.role-change-out-of-order",
   "lifecycle.person-erased-replaces-names",
   "lifecycle.cross-org-ignored",
   "lifecycle.org-end-declared",
@@ -2670,9 +4376,10 @@ var LIFECYCLE_RULES = [
   "lifecycle.other-app-removal-ignored",
   "lifecycle.agent-revoked-ends-access"
 ];
+var REGISTRY_RULES = ["registry.holds-declared", "registry.holds-honoured"];
 var REACTION_RULES = ["events.idempotency-key-stable", "events.cause-carried", "events.hop-not-lowered", "trace.outbound-traceparent", "trace.inbound-continued"];
-var POLICY_RULES = ["policy.tools-declared", "policy.irreversible-declared", "policy.spend-declared", "policy.environment-declared", "policy.declarations-match-tools"];
-var RULE_GROUPS = { TOKEN_RULES, AGENT_TOKEN_RULES, SIGNATURE_RULES, LIFECYCLE_RULES, REACTION_RULES, POLICY_RULES };
+var POLICY_RULES = ["policy.tools-declared", "policy.irreversible-declared", "policy.spend-declared", "policy.environment-declared", "policy.declarations-match-tools", "policy.untrusted-output-declared"];
+var RULE_GROUPS = { TOKEN_RULES, AGENT_TOKEN_RULES, SIGNATURE_RULES, LIFECYCLE_RULES, REGISTRY_RULES, REACTION_RULES, POLICY_RULES };
 function readNotApplicable(listed) {
   const rules = /* @__PURE__ */ new Map();
   const refused = [];
@@ -2751,15 +4458,21 @@ function formatResults(results) {
 }
 export {
   AGENT_TOKEN_RULES,
+  CONFORMANCE_TEAMS,
   DELIVERY_TRACEPARENT,
   ENDING_ORGS,
   ENVELOPE_TRACEPARENT,
+  FAKE_LINES,
+  FAKE_MESSAGING_SECRET,
   FAKE_TOKEN_TTL_SECONDS,
   GOVERN_AGENT_STATUS_CHANGED,
+  HELD_AGENT,
   LIFECYCLE_RULES,
   OTHER_ORG_ID,
   POLICY_RULES,
+  QUIET_SUBSCRIPTION,
   REACTION_RULES,
+  REGISTRY_RULES,
   RETIRING_KID,
   REVOKED_AGENT,
   RULE_GROUPS,
@@ -2770,9 +4483,16 @@ export {
   TEST_AGENT,
   TEST_ORG,
   TOKEN_RULES,
+  agentHoldNotice,
   byCausation,
   bySubject,
+  checkConnectionsProvider,
+  checkDeveloperEvent,
+  checkMessagingProvider,
   expandNotApplicable,
+  fakeConnectionsProvider,
+  fakeDirectConnector,
+  fakeMessagingProvider,
   formatResults,
   grantedScopes,
   holdsAgents,
@@ -2780,6 +4500,7 @@ export {
   mockIssuer,
   objectEventProblems,
   orgClaim,
+  quietNotice,
   recordingBus,
   runConformance,
   touchesRuntime,

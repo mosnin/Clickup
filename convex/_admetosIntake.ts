@@ -1,11 +1,14 @@
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
+import { notify } from "./notificationCenter";
 import type { Actor } from "./_agentAuth";
 import { createTaskCore, updateTaskCore } from "./tasks";
 import { seedDefaultStatuses } from "./listStatuses";
 import { adminsDescription, heldDescription, type ActionItem, type CallApprovalEscalation } from "./_admetosInbound";
 import { teamName, workspaceOfTask } from "./_admetosTeams";
 import {
+  awaitingApproval,
   callApprovalGranted,
   mergeCallApproval,
   type CallApprovalStatus,
@@ -132,16 +135,20 @@ export async function createTaskFromActionItem(
     await ctx.db.patch(taskId, { approverTeamId: item.approverTeamId });
   }
   if (held) {
-    // Govern settled the call before its request reached us: settle the
-    // task now, so it ends where it would have had the events come in order.
+    // Govern escalated or settled the call before its request reached us:
+    // apply that now, so the task ends where it would have had the events
+    // come in order (escalated first: a settled call is never escalated).
     const early = await earlyOutcome(ctx, workspaceId, item.sourceUrn);
     if (early) {
       await ctx.db.delete(early._id);
-      await settleHeldCall(ctx, workspaceId, {
-        sourceUrn: item.sourceUrn,
-        status: early.status,
-      });
+      if (early.escalatedFrom !== undefined) {
+        await escalateHeldCall(ctx, workspaceId, { sourceUrn: item.sourceUrn, team: early.escalatedFrom });
+      }
+      if (early.status !== undefined) {
+        await settleHeldCall(ctx, workspaceId, { sourceUrn: item.sourceUrn, status: early.status });
+      }
     }
+    await askApprovers(ctx, workspaceId, taskId);
   }
   return { taskId, created: true };
 }
@@ -192,21 +199,43 @@ async function heldTask(ctx: MutationCtx, workspaceId: Id<"workspaces">, sourceU
   return null;
 }
 
+/** The id of the task held for this call in the workspace, if there is one. */
+export async function heldTaskId(ctx: MutationCtx, workspaceId: Id<"workspaces">, sourceUrn: string): Promise<Id<"tasks"> | null> {
+  return (await heldTask(ctx, workspaceId, sourceUrn))?._id ?? null;
+}
+
 /**
  * Govern handed a held call's team obligation to the org's admins (ADR 0044
  * decision 3d): the task stops waiting on the team and waits on an owner or
  * admin. Approvals already given by someone who is not one are taken back,
  * as Govern no longer counts them; an admin's stays. Only a task still held
  * for that team moves, so a redelivery, or an escalation of a task already
- * decided, changes nothing.
+ * decided, changes nothing. An escalation that overtook its request is kept
+ * in admetosHeldCallOutcomes (pruned with inbound events) until it lands.
  */
 export async function escalateHeldCall(
   ctx: MutationCtx,
   workspaceId: Id<"workspaces">,
   update: CallApprovalEscalation,
-): Promise<boolean> {
+): Promise<"moved" | "kept" | "ignored"> {
   const task = await heldTask(ctx, workspaceId, update.sourceUrn);
-  if (!task || task.approverTeamId !== update.team || task.callApproval !== undefined || task.approvedAt !== undefined) return false;
+  if (!task) {
+    // The escalation overtook the request: keep it beside any early outcome,
+    // and the intake applies it when the request lands.
+    const early = await earlyOutcome(ctx, workspaceId, update.sourceUrn);
+    if (!early) {
+      await ctx.db.insert("admetosHeldCallOutcomes", {
+        workspaceId,
+        sourceUrn: update.sourceUrn,
+        escalatedFrom: update.team,
+        receivedAt: Date.now(),
+      });
+    } else if (early.escalatedFrom === undefined) {
+      await ctx.db.patch(early._id, { escalatedFrom: update.team });
+    }
+    return "kept";
+  }
+  if (task.approverTeamId !== update.team || task.callApproval !== undefined || task.approvedAt !== undefined) return "ignored";
   const kept: string[] = [];
   for (const id of task.approverIds ?? []) {
     const membership = await ctx.db
@@ -221,7 +250,60 @@ export async function escalateHeldCall(
     approverIds: kept.length ? kept : undefined,
     description: adminsDescription(task.approvalsRequired ?? 1, update.sourceUrn),
   });
-  return true;
+  return "moved";
+}
+
+/** At most this many people are asked about one held call. */
+const MAX_ASKED = 50;
+
+/**
+ * Ask the people who may now decide a held call: an in-app notice and an
+ * email, as request_approval asks a person. Held for a team, that is the
+ * team's members; held for admins (escalated) or for no one in particular,
+ * the workspace's owners and admins. Nothing is sent for a task that no
+ * longer waits on anyone.
+ */
+export async function askApprovers(
+  ctx: MutationCtx,
+  workspaceId: Id<"workspaces">,
+  taskId: Id<"tasks">,
+): Promise<number> {
+  const task = await ctx.db.get(taskId);
+  if (!task || !awaitingApproval(task)) return 0;
+  const members = await ctx.db
+    .query("memberships")
+    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+    .collect();
+  const team = task.approverRole === "admin" ? undefined : task.approverTeamId;
+  const asked = members.filter((m) =>
+    team ? Boolean(m.admetosTeams?.includes(team)) : m.role === "owner" || m.role === "admin",
+  );
+  let sent = 0;
+  for (const m of asked) {
+    if (sent === MAX_ASKED) break;
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_clerk_id", (q) => q.eq("clerkId", m.userClerkId))
+      .unique();
+    if (!user || user.erasedAt !== undefined) continue;
+    await notify(ctx, {
+      userClerkId: m.userClerkId,
+      type: "approval",
+      title: `${GOVERN_ACTOR.name} needs your approval`,
+      body: task.title,
+      href: `/dashboard/l/${task.listId}/t/${task._id}`,
+    });
+    if (user.email) {
+      await ctx.scheduler.runAfter(0, internal.notifications.sendApprovalEmail, {
+        toEmail: user.email,
+        toName: user.name,
+        agentName: GOVERN_ACTOR.name,
+        taskTitle: task.title,
+      });
+    }
+    sent++;
+  }
+  return sent;
 }
 
 export async function settleHeldCall(

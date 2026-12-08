@@ -2246,6 +2246,105 @@ describe("Admetos teams (ADR 0042, 0044)", () => {
     expect((await reload(task._id))!.approverIds).toEqual([ADA]);
   });
 
+  const asked = () =>
+    t.run(async (ctx) =>
+      (await ctx.db.query("notifications").collect())
+        .filter((n) => n.type === "approval")
+        .map((n) => n.userClerkId)
+        .sort(),
+    );
+
+  it("asks the team when a call is held, and the admins when it is escalated to them", async () => {
+    const { ws, task } = await heldForDesign(1);
+    // Held for Design: Bob and Cat are asked, Ada (not in Design) is not.
+    expect(await asked()).toEqual([BOB, CAT].sort());
+    await t.run(async (ctx) => {
+      const ada = (await ctx.db.query("memberships").collect()).find((m) => m.workspaceId === ws && m.userClerkId === ADA)!;
+      await ctx.db.patch(ada._id, { role: "admin" });
+      for (const n of await ctx.db.query("notifications").collect()) await ctx.db.delete(n._id);
+    });
+    const escalated = (id: string) => ({
+      ...envelope(GOVERN_CALL_APPROVAL_ESCALATED, { handle: HANDLE, team: DESIGN, reason: "team_unreachable", needs: [{ count: 1, approvers: ["person"], role: "admin" }] }),
+      id,
+      subject: CALL_URN,
+    });
+    expect((await deliver(escalated("evt_esc_a"))).status).toBe(204);
+    // The admins who must now decide get the notice a held call gives; the team does not again.
+    expect(await asked()).toEqual([ADA]);
+    const notice = await t.run(async (ctx) => (await ctx.db.query("notifications").collect())[0]!);
+    expect(notice).toMatchObject({ title: "Govern needs your approval", body: task.title });
+    // A redelivery asks nobody again.
+    await deliver(escalated("evt_esc_b"));
+    expect(await asked()).toEqual([ADA]);
+  });
+
+  it("keeps an escalation that arrives before its request, and applies it when the request lands", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    await seedPeople(ws);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("users", { clerkId: CAT, email: `${CAT}@example.com`, name: CAT });
+      await ctx.db.insert("memberships", { workspaceId: ws, userClerkId: CAT, role: "member", joinedAt: Date.now() });
+      const ada = (await ctx.db.query("memberships").collect()).find((m) => m.workspaceId === ws && m.userClerkId === ADA)!;
+      await ctx.db.patch(ada._id, { role: "admin" });
+    });
+    await deliver(footing(BOB, [DESIGN], 2));
+    await deliver(footing(CAT, [DESIGN], 2));
+    const escalated = {
+      ...envelope(GOVERN_CALL_APPROVAL_ESCALATED, { handle: HANDLE, team: DESIGN, reason: "team_unreachable", needs: [{ count: 1, approvers: ["person"], role: "admin" }] }),
+      id: "evt_esc_early",
+      subject: CALL_URN,
+    };
+    expect((await deliver(escalated)).status).toBe(204);
+    // No task yet: the escalation is kept, not dropped.
+    const kept = await t.run(async (ctx) => ctx.db.query("admetosHeldCallOutcomes").collect());
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({ workspaceId: ws, sourceUrn: CALL_URN, escalatedFrom: DESIGN });
+    expect(kept[0]!.status).toBeUndefined();
+    const held = envelope(GOVERN_CALL_APPROVAL_REQUESTED, {
+      handle: HANDLE,
+      approvalsRequired: 1,
+      approverTeam: DESIGN,
+      object: { is: "work", title: "Approve drop_table in warehouse", state: "open" },
+    });
+    expect((await deliver({ ...held, subject: CALL_URN })).status).toBe(204);
+    const task = (await t.run(async (ctx) => (await ctx.db.query("tasks").collect()).find((x) => x.sourceUrn === CALL_URN)))!;
+    // It ends where in-order delivery would have left it: with the admins, who alone are asked.
+    expect(task).toMatchObject({ approverRole: "admin", requiresApproval: true });
+    expect(task.approverTeamId).toBeUndefined();
+    expect(task.description).toContain("an admin approves");
+    expect(await asked()).toEqual([ADA]);
+    expect(await t.run(async (ctx) => ctx.db.query("admetosHeldCallOutcomes").collect())).toEqual([]);
+    await expect(t.withIdentity({ subject: BOB }).mutation(api.tasks.approve, { taskId: task._id })).rejects.toThrow(/Only admins/);
+  });
+
+  it("keeps an early escalation beside an early decision, and the decision wins", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    await seedPeople(ws);
+    await deliver(footing(BOB, [DESIGN], 2));
+    await deliver({
+      ...envelope(GOVERN_CALL_APPROVAL_ESCALATED, { handle: HANDLE, team: DESIGN, reason: "team_unreachable", needs: [{ count: 1, approvers: ["person"], role: "admin" }] }),
+      id: "evt_esc_early2",
+      subject: CALL_URN,
+    });
+    await deliver({ ...envelope(GOVERN_CALL_APPROVAL_DECIDED, { handle: HANDLE, status: "denied" }), id: "evt_dec_early", subject: CALL_URN });
+    const kept = await t.run(async (ctx) => ctx.db.query("admetosHeldCallOutcomes").collect());
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({ escalatedFrom: DESIGN, status: "denied" });
+    const held = envelope(GOVERN_CALL_APPROVAL_REQUESTED, {
+      handle: HANDLE,
+      approvalsRequired: 1,
+      approverTeam: DESIGN,
+      object: { is: "work", title: "Approve drop_table in warehouse", state: "open" },
+    });
+    await deliver({ ...held, subject: CALL_URN });
+    const task = (await t.run(async (ctx) => (await ctx.db.query("tasks").collect()).find((x) => x.sourceUrn === CALL_URN)))!;
+    expect(task.callApproval).toBe("denied");
+    // A decided call asks nobody.
+    expect(await asked()).toEqual([]);
+  });
+
   it("subscribes to call_approval.escalated", () => {
     expect(CONSUMED_EVENT_TYPES).toContain(GOVERN_CALL_APPROVAL_ESCALATED);
   });
