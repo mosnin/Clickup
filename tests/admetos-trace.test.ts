@@ -180,20 +180,27 @@ async function deliver(body: unknown, traceparent?: string, secret = SECRET) {
 }
 
 type PublishArgs = {
-  eventId: Id<"events">;
-  orgId: string;
-  attempt: number;
-  traceId?: string;
+  outboxId: Id<"admetosOutbox">;
   agent?: { id: string; token: string; expiresAt: number };
 };
 
-async function pendingPublishes(): Promise<PublishArgs[]> {
-  return t.run(async (ctx) =>
-    (await ctx.db.system.query("_scheduled_functions").collect())
+/** The scheduled first attempts, each with the trace its outbox row keeps. */
+async function pendingPublishes(): Promise<(PublishArgs & { traceId?: string })[]> {
+  return t.run(async (ctx) => {
+    const jobs = (await ctx.db.system.query("_scheduled_functions").collect())
       .filter((f) => f.name.startsWith("admetosBus") && f.state.kind === "pending")
-      .map((f) => f.args[0] as PublishArgs),
-  );
+      .map((f) => f.args[0] as PublishArgs);
+    return Promise.all(
+      jobs.map(async (j) => {
+        const row = await ctx.db.get(j.outboxId);
+        return { ...j, ...(row?.traceId ? { traceId: row.traceId } : {}) };
+      }),
+    );
+  });
 }
+
+/** The first attempt, with only the arguments the scheduler holds. */
+const firstAttempt = ({ outboxId, agent }: PublishArgs) => ({ outboxId, ...(agent ? { agent } : {}) });
 
 const inboundLines = () => lines.filter((l) => l.includes(" /admetos/events "));
 const traceOf = (tp: string | null) => tp?.split("-")[1];
@@ -209,7 +216,7 @@ describe("a delivery from the bus", () => {
     expect(jobs).toHaveLength(1);
     expect(jobs[0]!.traceId).toBe(INCOMING);
 
-    await t.action(internal.admetosBus.publish, jobs[0]!);
+    await t.action(internal.admetosBus.publish, firstAttempt(jobs[0]!));
     // The token mint and the publish, both on the delivery's trace, each
     // in its own span.
     expect(outbound.map((o) => o.url)).toEqual([
@@ -247,9 +254,18 @@ describe("a delivery from the bus", () => {
     await seed();
     await deliver(actionItem(), VALID);
     busStatus = 503;
-    await t.action(internal.admetosBus.publish, (await pendingPublishes())[0]!);
-    const retry = (await pendingPublishes()).find((j) => j.attempt === 1);
-    expect(retry?.traceId).toBe(INCOMING);
+    const [job] = await pendingPublishes();
+    await t.action(internal.admetosBus.publish, firstAttempt(job!));
+    const row = await t.run((ctx) => ctx.db.get(job!.outboxId));
+    expect(row).toMatchObject({ status: "pending", attempts: 1, traceId: INCOMING });
+    // The drain retries it once due, on the same trace.
+    outbound = [];
+    busStatus = 202;
+    await t.run((ctx) => ctx.db.patch(job!.outboxId, { nextAttemptAt: Date.now() - 1 }));
+    await t.action(internal.admetosBus.drain, {});
+    expect(outbound.length).toBeGreaterThan(0);
+    for (const o of outbound) expect(traceOf(o.traceparent)).toBe(INCOMING);
+    expect(await t.run((ctx) => ctx.db.get(job!.outboxId))).toMatchObject({ status: "sent" });
   });
 
   it("an event that causes no publish carries nothing", async () => {
@@ -295,7 +311,7 @@ describe("an MCP call's trace, on the credential", () => {
     await t.mutation(api.agentApi.createTask, { apiKey: key, listId, title: "Plain" });
     const plain = (await pendingPublishes()).filter((j) => j.traceId === undefined);
     expect(plain).toHaveLength(1);
-    await t.action(internal.admetosBus.publish, plain[0]!);
+    await t.action(internal.admetosBus.publish, firstAttempt(plain[0]!));
     expect(traceOf(outbound.at(-1)!.traceparent)).toMatch(/^[0-9a-f]{32}$/);
     expect(traceOf(outbound.at(-1)!.traceparent)).not.toBe(INCOMING);
   });

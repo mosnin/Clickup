@@ -1,13 +1,15 @@
 import { v } from "convex/values";
-import { internalAction, internalQuery } from "./_generated/server";
-import type { QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import type { ActionCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import {
+  ADMETOS_EVENT_TYPES,
   AGENT_EVENT_TYPES,
-  BUS_RETRY_DELAYS_MS,
+  type AdmetosBusConfig,
   type BusFacts,
   BusTokenCache,
+  type PublishOutcome,
   admetosBusConfig,
   buildEnvelope,
   isTraceId,
@@ -15,12 +17,32 @@ import {
   publishToBus,
 } from "./_admetosBus";
 import { AGENT_PROOF_SEND_MARGIN_MS } from "./_admetosAgentProof";
+import {
+  DEAD_RETENTION_MS,
+  DRAIN_LIMIT,
+  FIRST_ATTEMPT_CLAIM,
+  SENT_RETENTION_MS,
+  claimDelivery,
+  claimToken,
+  newDelivery,
+  redriveDelivery,
+  settleDelivery,
+  type DeliveryState,
+  type PublishVerdict,
+} from "./_admetosOutbox";
 
-// Publishes one Operate event to the Admetos event bus. Scheduled from
-// emitEvent() (convex/events.ts) only when the bus is configured and the
-// workspace mirrors an Admetos org, so the mutation that caused the event
-// never waits on, or fails because of, the bus. Transient failures retry
-// with backoff a bounded number of times; refusals are logged and dropped.
+// Operate's way to the Admetos event bus (Admetos ADR 0060). emitEvent()
+// (convex/events.ts) writes an admetosOutbox row in the mutation that made
+// the change, only when the bus is configured and the workspace mirrors an
+// Admetos org, and schedules the first attempt (`publish`), so the mutation
+// never waits on, or fails because of, the bus. Each attempt builds the
+// envelope from the event as it reads now, publishes it, and settles the
+// row: sent, retried on the delivery contract's backoff by the cron drain
+// (`drain`, every minute, which also takes any row a crashed attempt left
+// behind once its lease lapses), or a dead letter after eight attempts, or
+// at once on a refusal. Dead letters are an operator's: `npx convex run
+// admetosBus:deadLetters` lists them and `npx convex run admetosBus:redrive
+// '{"eventId":"<bus event id>"}'` puts one back with the same envelope id.
 
 const tokens = new BusTokenCache();
 
@@ -103,70 +125,302 @@ export const _event = internalQuery({
   },
 });
 
+// ── The outbox ─────────────────────────────────────────────────────────────
+
+const verdict = v.union(v.literal("published"), v.literal("retry"), v.literal("dead"));
+
+function deliveryOf(row: Doc<"admetosOutbox">): DeliveryState {
+  return {
+    status: row.status,
+    attempts: row.attempts,
+    nextAttemptAt: row.nextAttemptAt,
+    claimId: row.claimId,
+    lastError: row.lastError,
+    sentAt: row.sentAt,
+    deadAt: row.deadAt,
+    redrivenAt: row.redrivenAt,
+  };
+}
+
+/** A claimed row, as an attempt needs it. */
+type ClaimedRow = {
+  id: Id<"admetosOutbox">;
+  eventId: Id<"events">;
+  orgId: string;
+  traceId?: string;
+};
+
+const claimed = (row: Doc<"admetosOutbox">): ClaimedRow => ({
+  id: row._id,
+  eventId: row.eventId,
+  orgId: row.orgId,
+  ...(row.traceId ? { traceId: row.traceId } : {}),
+});
+
+/** The row the first attempt holds, while it still holds it. */
+export const _heldByFirst = internalQuery({
+  args: { id: v.id("admetosOutbox") },
+  handler: async (ctx, { id }): Promise<ClaimedRow | null> => {
+    const row = await ctx.db.get(id);
+    if (!row || row.status !== "pending" || row.claimId !== FIRST_ATTEMPT_CLAIM) return null;
+    return claimed(row);
+  },
+});
+
+/** Lease up to `limit` due rows to `claimId`. */
+export const _claimDue = internalMutation({
+  args: { now: v.number(), claimId: v.string(), limit: v.number() },
+  handler: async (ctx, { now, claimId, limit }): Promise<ClaimedRow[]> => {
+    const due = await ctx.db
+      .query("admetosOutbox")
+      .withIndex("by_status_due", (q) => q.eq("status", "pending").lte("nextAttemptAt", now))
+      .take(limit);
+    const out: ClaimedRow[] = [];
+    for (const row of due) {
+      const next = claimDelivery(deliveryOf(row), now, claimId);
+      if (!next) continue;
+      await ctx.db.patch(row._id, { claimId, nextAttemptAt: next.nextAttemptAt, updatedAt: now });
+      out.push(claimed(row));
+    }
+    return out;
+  },
+});
+
+/** Record one attempt, if `claimId` still holds the row. */
+export const _settle = internalMutation({
+  args: {
+    id: v.id("admetosOutbox"),
+    claimId: v.string(),
+    verdict,
+    now: v.number(),
+    error: v.optional(v.string()),
+    busEventId: v.optional(v.string()),
+    subject: v.optional(v.string()),
+    traceId: v.string(),
+  },
+  handler: async (ctx, { id, claimId, verdict, now, error, busEventId, subject, traceId }) => {
+    const row = await ctx.db.get(id);
+    if (!row) return;
+    const next = settleDelivery(deliveryOf(row), claimId, verdict, now, error);
+    if (!next) return;
+    await ctx.db.patch(id, {
+      ...next,
+      ...(busEventId ? { busEventId } : {}),
+      ...(subject ? { subject } : {}),
+      updatedAt: now,
+    });
+    if (next.status === "dead") {
+      // Names the trace, so the attempt can be found on the Admetos side.
+      console.warn(
+        `admetos bus: dead letter ${row.type} ${busEventId ?? row.busEventId ?? row.eventId} for ${row.orgId} trace=${traceId} after ${next.attempts} attempts: ${next.lastError ?? ""}`,
+      );
+    }
+  },
+});
+
+/** The event is gone or no longer one Operate publishes: nothing to report. */
+export const _discard = internalMutation({
+  args: { id: v.id("admetosOutbox"), claimId: v.string() },
+  handler: async (ctx, { id, claimId }) => {
+    const row = await ctx.db.get(id);
+    if (row && row.status === "pending" && row.claimId === claimId) await ctx.db.delete(id);
+  },
+});
+
+/** Sent rows after a week, dead letters after thirty days. Bounded per call. */
+export const _prune = internalMutation({
+  args: { now: v.number() },
+  handler: async (ctx, { now }) => {
+    const sent = await ctx.db
+      .query("admetosOutbox")
+      .withIndex("by_status_updated", (q) => q.eq("status", "sent").lt("updatedAt", now - SENT_RETENTION_MS))
+      .take(100);
+    const dead = await ctx.db
+      .query("admetosOutbox")
+      .withIndex("by_status_updated", (q) => q.eq("status", "dead").lt("updatedAt", now - DEAD_RETENTION_MS))
+      .take(100);
+    for (const row of [...sent, ...dead]) await ctx.db.delete(row._id);
+  },
+});
+
+type AgentProofArg = { id: string; token: string; expiresAt: number };
+
+/**
+ * One attempt at one claimed row: build the envelope from the event as it
+ * reads now, publish it, settle the row. `agent` is the acting agent's own
+ * token, given only to the first attempt (ADR 0019). Never throws for the
+ * row's sake: a failure to read is a retry, a missing event is discarded.
+ */
+async function attempt(
+  ctx: ActionCtx,
+  row: ClaimedRow,
+  claimId: string,
+  cfg: AdmetosBusConfig,
+  agent?: AgentProofArg,
+): Promise<void> {
+  // The trace of the request that caused the event, kept on the row so
+  // retries keep it; absent, each attempt starts its own.
+  const traceId = row.traceId && isTraceId(row.traceId) ? row.traceId : newTraceId();
+  const settle = (v: PublishVerdict, extra: { error?: string; busEventId?: string; subject?: string } = {}) =>
+    ctx.runMutation(internal.admetosBus._settle, { id: row.id, claimId, verdict: v, now: Date.now(), traceId, ...extra });
+
+  let found;
+  try {
+    found = await ctx.runQuery(internal.admetosBus._event, { eventId: row.eventId });
+  } catch (err) {
+    await settle("retry", { error: `could not read the event: ${err instanceof Error ? err.message : String(err)}` });
+    return;
+  }
+  // Expiring before the bus can check it: send as `system` instead.
+  const proof = agent && Date.now() < agent.expiresAt - AGENT_PROOF_SEND_MARGIN_MS ? agent : undefined;
+  const envelope = found
+    ? await buildEnvelope(found.event, row.orgId, found.facts, proof ? { admetosAgentId: proof.id } : undefined)
+    : null;
+  if (!found || !envelope) {
+    await ctx.runMutation(internal.admetosBus._discard, { id: row.id, claimId });
+    return;
+  }
+  const token = envelope.actortype === "agent" ? proof?.token : undefined;
+  const deps = { fetch, now: Date.now, cache: tokens, traceId };
+  let sent = envelope;
+  let outcome: PublishOutcome = await publishToBus(envelope, cfg, deps, token);
+  // A refusal, or a 401 (the bus could not verify what it was sent), while
+  // carrying the agent's token is a refused proof.
+  if (token && outcome.kind !== "published" && (outcome.kind === "dropped" || outcome.status === 401)) {
+    const refused = outcome.reason;
+    // The event still goes out, at once, as `system`, in the same attempt. An
+    // outage while carrying it is an ordinary retry, and retries never carry
+    // it.
+    console.warn(
+      `admetos bus: agent actor refused for ${envelope.type} ${envelope.id} trace=${traceId}: ${refused}; publishing as system`,
+    );
+    const asSystem = await buildEnvelope(found.event, row.orgId, found.facts);
+    if (asSystem) {
+      sent = asSystem;
+      outcome = await publishToBus(asSystem, cfg, deps);
+    }
+  }
+  const final: PublishOutcome = outcome;
+  await settle(final.kind === "published" ? "published" : final.kind === "retry" ? "retry" : "dead", {
+    ...(final.kind === "published" ? {} : { error: final.reason }),
+    busEventId: sent.id,
+    ...(sent.subject ? { subject: sent.subject } : {}),
+  });
+}
+
+/**
+ * The first attempt, scheduled by emitEvent as the mutation commits. It holds
+ * the row from the start, so it alone may carry the agent's token. Arguments
+ * of the old shape (`eventId`, `orgId`, `attempt`: a publish scheduled before
+ * the outbox) are queued as a row and left to the drain; that branch can go
+ * once no such job can still be pending.
+ */
 export const publish = internalAction({
   args: {
-    eventId: v.id("events"),
-    orgId: v.string(),
-    attempt: v.number(),
+    outboxId: v.optional(v.id("admetosOutbox")),
     // The acting agent's own Admetos token (ADR 0019), only on the first
-    // attempt and only while it has time left (convex/events.ts). Retries
-    // never carry it: they publish as `system`.
-    agent: v.optional(
-      v.object({ id: v.string(), token: v.string(), expiresAt: v.number() }),
-    ),
-    // The trace of the request from Admetos that caused the event (a bus
-    // delivery, an MCP call; convex/_admetosTrace.ts). Retries keep it.
-    // Absent, each attempt starts its own trace.
+    // attempt and only while it has time left (convex/events.ts).
+    agent: v.optional(v.object({ id: v.string(), token: v.string(), expiresAt: v.number() })),
+    eventId: v.optional(v.id("events")),
+    orgId: v.optional(v.string()),
+    attempt: v.optional(v.number()),
     traceId: v.optional(v.string()),
   },
-  handler: async (ctx, { eventId, orgId, attempt, agent, traceId: caused }) => {
+  handler: async (ctx, { outboxId, agent, eventId, orgId, traceId }) => {
     const cfg = admetosBusConfig();
     if (!cfg) return;
-    const found = await ctx.runQuery(internal.admetosBus._event, { eventId });
-    if (!found) return;
-    // Expiring before the bus can check it: send as `system` instead.
-    const proof =
-      agent && Date.now() < agent.expiresAt - AGENT_PROOF_SEND_MARGIN_MS
-        ? agent
-        : undefined;
-    const envelope = await buildEnvelope(
-      found.event,
-      orgId,
-      found.facts,
-      proof ? { admetosAgentId: proof.id } : undefined,
-    );
-    if (!envelope) return;
-    const token = envelope.actortype === "agent" ? proof?.token : undefined;
-
-    const traceId = caused && isTraceId(caused) ? caused : newTraceId();
-    const outcome = await publishToBus(
-      envelope,
-      cfg,
-      { fetch, now: Date.now, cache: tokens, traceId },
-      token,
-    );
-    if (outcome.kind === "published") return;
-    // The bus refused the agent's proof, or the attempt failed while carrying
-    // it: the event still goes out, as `system`, at once for a refusal and
-    // after the usual backoff for an outage.
-    if (token && outcome.kind === "dropped") {
-      console.warn(
-        `admetos bus: agent actor refused for ${envelope.type} ${envelope.id} trace=${traceId}: ${outcome.reason}; publishing as system`,
-      );
-    }
-    if (
-      (outcome.kind === "retry" || token) &&
-      attempt < BUS_RETRY_DELAYS_MS.length
-    ) {
-      await ctx.scheduler.runAfter(
-        outcome.kind === "retry" ? BUS_RETRY_DELAYS_MS[attempt] : 0,
-        internal.admetosBus.publish,
-        { eventId, orgId, attempt: attempt + 1, ...(caused ? { traceId } : {}) },
-      );
+    if (!outboxId) {
+      if (eventId && orgId) await ctx.runMutation(internal.admetosBus._requeue, { eventId, orgId, ...(traceId ? { traceId } : {}) });
       return;
     }
-    console.warn(
-      `admetos bus: dropped ${envelope.type} ${envelope.id} for ${orgId} trace=${traceId}: ${outcome.reason}`,
-    );
+    const row = await ctx.runQuery(internal.admetosBus._heldByFirst, { id: outboxId });
+    if (!row) return;
+    await attempt(ctx, row, FIRST_ATTEMPT_CLAIM, cfg, agent);
+  },
+});
+
+/** Work through what is due: retries, and rows a crashed attempt left behind. Every minute (crons.ts). */
+export const drain = internalAction({
+  args: {},
+  handler: async (ctx) => {
+    const cfg = admetosBusConfig();
+    if (!cfg) return;
+    const now = Date.now();
+    const claimId = claimToken();
+    const rows = await ctx.runMutation(internal.admetosBus._claimDue, { now, claimId, limit: DRAIN_LIMIT });
+    for (const row of rows) {
+      try {
+        await attempt(ctx, row, claimId, cfg);
+      } catch (err) {
+        // The row stays leased and comes due again when the lease lapses.
+        console.warn(`admetos bus: drain attempt failed for ${row.eventId}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    await ctx.runMutation(internal.admetosBus._prune, { now });
+  },
+});
+
+/** A publish scheduled before the outbox: queue its event once, due now. */
+export const _requeue = internalMutation({
+  args: { eventId: v.id("events"), orgId: v.string(), traceId: v.optional(v.string()) },
+  handler: async (ctx, { eventId, orgId, traceId }) => {
+    if (await ctx.db.query("admetosOutbox").withIndex("by_event", (q) => q.eq("eventId", eventId)).first()) return;
+    const event = await ctx.db.get(eventId);
+    if (!event) return;
+    const now = Date.now();
+    await ctx.db.insert("admetosOutbox", {
+      eventId,
+      orgId,
+      type: ADMETOS_EVENT_TYPES[event.type] ?? event.type,
+      ...(traceId && isTraceId(traceId) ? { traceId } : {}),
+      ...newDelivery(now),
+      createdAt: now,
+      updatedAt: now,
+    });
+  },
+});
+
+/** The newest dead letters, in the shape every Admetos product lists them (`DeadLetter`). Never the event's data. */
+export const deadLetters = internalQuery({
+  args: { limit: v.optional(v.number()) },
+  handler: async (ctx, { limit }) => {
+    const rows = await ctx.db
+      .query("admetosOutbox")
+      .withIndex("by_status_updated", (q) => q.eq("status", "dead"))
+      .order("desc")
+      .take(Math.max(1, Math.min(500, Math.floor(limit ?? 100))));
+    return rows.map((r) => ({
+      eventId: r.busEventId ?? r.eventId,
+      type: r.type,
+      ...(r.subject ? { subject: r.subject } : {}),
+      orgid: r.orgId,
+      attempts: Math.max(1, r.attempts),
+      error: r.lastError ?? "",
+      failedAt: r.deadAt ?? r.updatedAt,
+      ...(r.redrivenAt !== undefined ? { redrivenAt: r.redrivenAt } : {}),
+    }));
+  },
+});
+
+/**
+ * Put one dead letter back: due now, a fresh set of attempts, the same
+ * envelope id, so the bus dedupes it if an earlier attempt did land.
+ * `eventId` is the dead letter's (the bus event id, or Operate's event id
+ * when no envelope was ever built).
+ */
+export const redrive = internalMutation({
+  args: { eventId: v.string() },
+  handler: async (ctx, { eventId }) => {
+    const operateId = ctx.db.normalizeId("events", eventId);
+    const row =
+      (await ctx.db.query("admetosOutbox").withIndex("by_bus_event", (q) => q.eq("busEventId", eventId)).first()) ??
+      (operateId ? await ctx.db.query("admetosOutbox").withIndex("by_event", (q) => q.eq("eventId", operateId)).first() : null);
+    if (!row) return { redriven: false };
+    const now = Date.now();
+    const back = redriveDelivery(deliveryOf(row), now);
+    if (!back) return { redriven: false };
+    await ctx.db.patch(row._id, { ...back, updatedAt: now });
+    await ctx.scheduler.runAfter(0, internal.admetosBus.drain, {});
+    return { redriven: true };
   },
 });

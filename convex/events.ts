@@ -8,6 +8,7 @@ import type { Actor } from "./_agentAuth";
 import { ADMETOS_EVENT_TYPES, admetosBusConfig } from "./_admetosBus";
 import { admetosAgentProofFor } from "./_admetosAgentProof";
 import { traceFor } from "./_admetosTrace";
+import { FIRST_ATTEMPT_CLAIM, claimDelivery, newDelivery } from "./_admetosOutbox";
 
 // Append-only activity log. emitEvent() is called from inside mutations
 // (tasks, messages, sprints, scheduled tasks) so the event row commits in
@@ -95,42 +96,60 @@ export async function emitEvent(
     },
   });
 
-  await scheduleAdmetosPublish(ctx, eventId, e);
+  await queueAdmetosPublish(ctx, eventId, e);
 
   return eventId;
 }
 
 // The Admetos event bus (convex/_admetosBus.ts). Inert unless the bus is
 // configured, the event is one of the few Operate publishes, and the
-// workspace mirrors an Admetos org. Scheduled, never awaited, for the same
-// reason as the realtime nudge above.
+// workspace mirrors an Admetos org.
+//
+// The event's outbox row is written here, in the mutation that made the
+// change, so a crash after the commit cannot lose it (Admetos ADR 0060). The
+// first attempt is scheduled, never awaited, for the same reason as the
+// realtime nudge above, and holds the row under a lease from the start; if
+// it never settles, the cron drain takes the row once the lease lapses.
 //
 // When the actor is an agent that called with its Admetos agent token, and
-// the token has at least a minute left, the publish carries it so the event
-// goes out as the agent (Admetos ADR 0019). The token then sits only in this
-// one scheduled call, which runs as soon as the mutation commits; retries
-// never carry it. Any other agent, or a token too close to expiry, publishes
-// as `system` with the agent in `data.actor`, as before.
+// the token has at least a minute left, the first attempt carries it so the
+// event goes out as the agent (Admetos ADR 0019). The token then sits only in
+// that one scheduled call's arguments, never on the row; retries never carry
+// it. Any other agent, or a token too close to expiry, publishes as `system`
+// with the agent in `data.actor`, as before.
 //
 // When a request from Admetos caused this mutation (a bus delivery, an MCP
-// call), the publish goes out on that request's trace (_admetosTrace.ts).
-async function scheduleAdmetosPublish(
+// call), the row keeps that request's trace (_admetosTrace.ts), so every
+// attempt goes out on it.
+async function queueAdmetosPublish(
   ctx: MutationCtx,
   eventId: Id<"events">,
   e: EventInput,
 ): Promise<void> {
-  if (e.scopeType !== "workspace" || !ADMETOS_EVENT_TYPES[e.type]) return;
+  const type = ADMETOS_EVENT_TYPES[e.type];
+  if (e.scopeType !== "workspace" || !type) return;
   if (!admetosBusConfig()) return;
   const workspaceId = ctx.db.normalizeId("workspaces", e.scopeId);
   const workspace = workspaceId ? await ctx.db.get(workspaceId) : null;
   if (!workspace?.admetosOrgId) return;
-  const proof = admetosAgentProofFor(ctx.db, e.actor, workspace._id, Date.now());
+  const now = Date.now();
+  const proof = admetosAgentProofFor(ctx.db, e.actor, workspace._id, now);
   const traceId = traceFor(ctx.db);
-  await ctx.scheduler.runAfter(0, internal.admetosBus.publish, {
+  const held = claimDelivery(newDelivery(now), now, FIRST_ATTEMPT_CLAIM)!;
+  const outboxId = await ctx.db.insert("admetosOutbox", {
     eventId,
     orgId: workspace.admetosOrgId,
-    attempt: 0,
+    type,
     ...(traceId ? { traceId } : {}),
+    status: held.status,
+    attempts: held.attempts,
+    nextAttemptAt: held.nextAttemptAt,
+    claimId: held.claimId,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await ctx.scheduler.runAfter(0, internal.admetosBus.publish, {
+    outboxId,
     ...(proof
       ? {
           agent: {
