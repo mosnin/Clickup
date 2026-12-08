@@ -27,6 +27,11 @@ import { timeAgo } from "@/lib/time";
 import { uiSound, type UiSoundName } from "@/lib/sound";
 import { AnimatedBar, AnimatePresence, EASE, motion } from "@/components/motion";
 import { errorMessage } from "@/lib/errors";
+import {
+  CALL_APPROVAL_LINE,
+  awaitingApproval,
+  callApprovalEnded,
+} from "@/lib/call-approval";
 
 // Collaboration sections for the task detail page: approval/claim banners,
 // assignees (humans AND agents), sprint membership, acceptance-criteria
@@ -222,7 +227,27 @@ export function TaskBanners({
             {holdSentence(task)}
           </Fact>
         )}
-        {task.requiresApproval && (
+        {/* A held call Govern decided is the same fact, finished: how it
+            ended, with nothing left to approve or remove. */}
+        {task.requiresApproval && task.callApproval !== undefined && (
+          <Fact
+            icon={ShieldCheck}
+            tone={
+              // A lapse is nobody's refusal and nothing broke, so it is the
+              // quiet line; a no or a run that did not happen is not.
+              task.callApproval === "expired"
+                ? undefined
+                : callApprovalEnded(task.callApproval) ||
+                    task.callApproval === "failed" ||
+                    task.callApproval === "refused"
+                  ? "border-danger/30 text-danger"
+                  : "border-emerald-500/30 text-emerald-700 dark:text-emerald-400"
+            }
+          >
+            {CALL_APPROVAL_LINE[task.callApproval]}
+          </Fact>
+        )}
+        {task.requiresApproval && task.callApproval === undefined && (
           <Fact
             icon={ShieldCheck}
             tone={
@@ -251,7 +276,7 @@ export function TaskBanners({
             clicking it would believe they had approved the work while the
             finished completion sat unapplied above. The handback card's own
             Approve is the one that completes the task. */}
-        {task.requiresApproval && !task.approvedAt && !handback && (
+        {awaitingApproval(task) && !handback && (
           <Button
             size="sm"
             onClick={() =>

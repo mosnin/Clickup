@@ -12,6 +12,7 @@ import {
 import { api } from "@convex/_generated/api";
 import type { Doc } from "@convex/_generated/dataModel";
 import { Tooltip } from "@/components/beui/tooltip";
+import { awaitingApproval as waitsOnApproval } from "@/lib/call-approval";
 
 // Compact inline badges shown next to task titles in List/Board views so
 // humans can see agent-collaboration state (claimed / blocked / awaiting
@@ -63,7 +64,7 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
   // An approval gate on a task an agent has already finished is not the same
   // fact, and the stronger one wins: "waiting on you" beats "will need you".
   const awaitingApproval =
-    task.requiresApproval && !task.approvedAt && !finished;
+    waitsOnApproval(task) && !finished;
   if (
     !task.claimedByActorId &&
     !blocked &&

@@ -1,9 +1,14 @@
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { Actor } from "./_agentAuth";
-import { createTaskCore } from "./tasks";
+import { createTaskCore, updateTaskCore } from "./tasks";
 import { seedDefaultStatuses } from "./listStatuses";
 import type { ActionItem } from "./_admetosInbound";
+import {
+  callApprovalGranted,
+  mergeCallApproval,
+  type CallApprovalStatus,
+} from "../src/lib/call-approval";
 
 // Work that arrives from another Admetos app becomes an ordinary Operate task.
 //
@@ -131,4 +136,79 @@ export async function createTaskFromActionItem(
     await ctx.db.patch(taskId, { approvalsRequired: item.approvalsRequired });
   }
   return { taskId, created: true };
+}
+
+/**
+ * Govern settled a held call, or the gateway reported how its run ended.
+ * The task that asked people about it (this workspace's task linked `from`
+ * the call approval) records it, and stops asking:
+ *
+ * - denied or expired: the call will never run, so the task is closed as
+ *   Govern, which publishes `task.completed` canceled and never
+ *   `task.approved`, and the gate stops asking anyone.
+ * - approved, or a run's outcome (which only follows an approval): the gate
+ *   opens as Govern decided, counting no new votes, and the task completes.
+ *
+ * The recorded status only moves forward (mergeCallApproval), so executed
+ * before decided ends where decided before executed does, and a redelivery
+ * changes nothing. No matching task: nothing changes. A task a person already
+ * finished or closed keeps its status; only the record is added. If the core
+ * refuses the move (a blocker, an impact review), the record still stands and
+ * the gate still stops asking. Returns whether a task matched.
+ */
+export async function settleHeldCall(
+  ctx: MutationCtx,
+  workspaceId: Id<"workspaces">,
+  update: { sourceUrn: string; status: CallApprovalStatus },
+): Promise<boolean> {
+  const same = await ctx.db
+    .query("tasks")
+    .withIndex("by_source_urn", (q) => q.eq("sourceUrn", update.sourceUrn))
+    .collect();
+  let task: Doc<"tasks"> | null = null;
+  for (const candidate of same) {
+    const linked = (candidate.sourceLinks ?? []).some(
+      (l) => l.rel === "from" && l.urn === update.sourceUrn,
+    );
+    if (linked && (await workspaceOfTask(ctx, candidate)) === workspaceId) {
+      task = candidate;
+      break;
+    }
+  }
+  if (!task) return false;
+
+  const status = mergeCallApproval(task.callApproval, update.status);
+  const granted = callApprovalGranted(status);
+  const patch: Partial<Doc<"tasks">> = {};
+  if (status !== task.callApproval) patch.callApproval = status;
+  // Govern counted the votes; the gate opens without one being cast here.
+  if (granted && task.approvedAt === undefined) patch.approvedAt = Date.now();
+  if (Object.keys(patch).length > 0) await ctx.db.patch(task._id, patch);
+
+  const current = await ctx.db.get(task.statusId);
+  if (current?.category === "complete" || current?.category === "closed") {
+    return true;
+  }
+  const category = granted ? "complete" : "closed";
+  const target = (
+    await ctx.db
+      .query("listStatuses")
+      .withIndex("by_list", (q) => q.eq("listId", task.listId))
+      .collect()
+  )
+    .filter((st) => st.category === category)
+    .sort((a, b) => a.position - b.position)[0];
+  if (!target) return true;
+  try {
+    await updateTaskCore(ctx, { taskId: task._id, statusId: target._id }, GOVERN_ACTOR);
+  } catch (err) {
+    // Refused before it wrote anything (every refusal in the core comes
+    // before its patch), so the record above stands on its own.
+    console.warn(
+      `admetos: held call ${update.sourceUrn} is ${status}, task ${task._id} left open: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    );
+  }
+  return true;
 }

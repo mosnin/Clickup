@@ -34,6 +34,7 @@ import { ViewCustomizePanel } from "@/components/dashboard/view-customize-panel"
 import { useViewSettings } from "@/lib/use-view-settings";
 import { useListPath } from "@/lib/use-list-path";
 import { resolveVisibleFields } from "@/lib/view-settings";
+import { awaitingApproval } from "@/lib/call-approval";
 import { useListScope } from "./use-list-scope";
 
 // Quick filters, persisted in the URL (?f=mine,active,blocked&pri=high) so
@@ -581,7 +582,7 @@ function applyFilters(
       return false;
     if (flags.has("unassigned") && t.assigneeClerkIds.length > 0) return false;
     if (flags.has("blocked") && !hasOpenBlocker(t)) return false;
-    if (flags.has("approval") && !(t.requiresApproval && !t.approvedAt))
+    if (flags.has("approval") && !awaitingApproval(t))
       return false;
     if (priority && t.priority !== priority) return false;
     return true;

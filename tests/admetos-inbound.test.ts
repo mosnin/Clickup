@@ -9,6 +9,8 @@ import {
   GOVERN_AGENT_STATUS_CHANGED,
   PODIUM_ACTION_ITEM_CREATED,
   GOVERN_CALL_APPROVAL_REQUESTED,
+  GOVERN_CALL_APPROVAL_DECIDED,
+  GOVERN_CALL_APPROVAL_EXECUTED,
   ACCOUNTS_AGENT_REVOKED,
   ACCOUNTS_INSTALLATION_REMOVED,
   ACCOUNTS_MEMBER_REMOVED,
@@ -735,6 +737,204 @@ describe("Govern tool calls held for approval (Admetos ADR 0026)", () => {
     const found = await t.query(internal.admetosBus._event, { eventId: completed._id });
     const out = await buildEnvelope(found!.event, ORG, found!.facts);
     expect(out?.data?.object).toMatchObject({ state: "canceled" });
+  });
+
+  // Govern's decided and executed events, shaped as agentid's bus.ts
+  // builds them: subject the call approval's URN, the handle and the step in
+  // data, never the arguments.
+  function settled(
+    type: typeof GOVERN_CALL_APPROVAL_DECIDED | typeof GOVERN_CALL_APPROVAL_EXECUTED,
+    value: string,
+    over: { orgid?: string; subject?: string; handle?: string } = {},
+  ) {
+    const step = type === GOVERN_CALL_APPROVAL_DECIDED ? { status: value } : { outcome: value };
+    const subject = over.subject ?? CALL_URN;
+    return {
+      ...envelope(
+        type,
+        {
+          handle: over.handle ?? HANDLE,
+          app: "warehouse",
+          tool: "drop_table",
+          workspaceId: "gov-ws",
+          ...step,
+          object: { is: "work", title: "Approve drop_table in warehouse", state: "canceled" },
+        },
+        over.orgid ?? ORG,
+      ),
+      subject,
+    };
+  }
+  const decided = (status: string, over?: Parameters<typeof settled>[2]) =>
+    settled(GOVERN_CALL_APPROVAL_DECIDED, status, over);
+  const executed = (outcome: string, over?: Parameters<typeof settled>[2]) =>
+    settled(GOVERN_CALL_APPROVAL_EXECUTED, outcome, over);
+
+  async function categoryOf(taskId: Id<"tasks">) {
+    return await t.run(async (ctx) => {
+      const task = await ctx.db.get(taskId);
+      return (await ctx.db.get(task!.statusId))!.category;
+    });
+  }
+
+  async function setup(approvalsRequired = 2) {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    await seedPeople(ws);
+    await deliver(heldCall({ approvalsRequired }));
+    return { ws, task: (await heldTask())! };
+  }
+
+  for (const status of ["denied", "expired"] as const) {
+    it(`${status}: closes the task as Govern, says so, and refuses a later approval`, async () => {
+      const { task } = await setup();
+      const ada = t.withIdentity({ subject: ADA });
+      await ada.mutation(api.tasks.approve, { taskId: task._id });
+
+      expect((await deliver(decided(status))).status).toBe(204);
+      const after = (await heldTask())!;
+      expect(after.callApproval).toBe(status);
+      expect(after.approvedAt).toBeUndefined();
+      expect(await categoryOf(task._id)).toBe("closed");
+
+      const [completed] = await events("task.completed");
+      expect(completed.actorId).toBe("govern");
+      const found = await t.query(internal.admetosBus._event, { eventId: completed._id });
+      const out = await buildEnvelope(found!.event, ORG, found!.facts);
+      expect(out?.data).toMatchObject({ actor: { type: "system", id: "govern" }, object: { state: "canceled" } });
+      // Ada's vote, and nothing more.
+      expect((await events("task.approved")).map((e) => e.actorId)).toEqual([ADA]);
+
+      const bob = t.withIdentity({ subject: BOB });
+      await expect(bob.mutation(api.tasks.approve, { taskId: task._id })).rejects.toThrow(
+        status === "denied" ? /was denied/ : /expired/,
+      );
+      // Reopened and finished by hand, it still cannot pass for an approval.
+      const statuses = await t.run(async (ctx) =>
+        (await ctx.db.query("listStatuses").collect()).filter((st) => st.listId === task.listId),
+      );
+      const open = statuses.find((st) => st.category === "open")!._id;
+      const done = statuses.find((st) => st.category === "complete")!._id;
+      await bob.mutation(api.tasks.update, { taskId: task._id, statusId: open });
+      await expect(bob.mutation(api.tasks.update, { taskId: task._id, statusId: done })).rejects.toThrow(
+        /can no longer run/,
+      );
+      expect(await events("task.approved")).toHaveLength(1);
+      // And nobody is asked about it any more.
+      expect(await bob.query(api.tasks.pendingApprovals, {})).toEqual([]);
+    });
+  }
+
+  it("approved elsewhere: completes the open task as Govern, with no new votes", async () => {
+    const { task } = await setup();
+    const ada = t.withIdentity({ subject: ADA });
+    expect(await ada.query(api.tasks.pendingApprovals, {})).toHaveLength(1);
+
+    expect((await deliver(decided("approved"))).status).toBe(204);
+    const after = (await heldTask())!;
+    expect(after.callApproval).toBe("approved");
+    expect(after.approvedAt).toBeTypeOf("number");
+    expect(after.approverIds).toBeUndefined();
+    expect(await categoryOf(task._id)).toBe("complete");
+    expect(await events("task.approved")).toEqual([]);
+    const [completed] = await events("task.completed");
+    expect(completed.actorId).toBe("govern");
+    expect(await ada.query(api.tasks.pendingApprovals, {})).toEqual([]);
+    await expect(ada.mutation(api.tasks.approve, { taskId: task._id })).rejects.toThrow(/already approved/);
+    // Reopening it does not take Govern's decision back: it can be finished again.
+    const statuses = await t.run(async (ctx) =>
+      (await ctx.db.query("listStatuses").collect()).filter((st) => st.listId === task.listId),
+    );
+    await ada.mutation(api.tasks.update, { taskId: task._id, statusId: statuses.find((st) => st.category === "open")!._id });
+    expect((await heldTask())!.approvedAt).toBeTypeOf("number");
+    await ada.mutation(api.tasks.update, { taskId: task._id, statusId: statuses.find((st) => st.category === "complete")!._id });
+    expect(await categoryOf(task._id)).toBe("complete");
+    expect(await events("task.approved")).toEqual([]);
+  });
+
+  it("records each run outcome where the approval state is", async () => {
+    for (const outcome of ["executed", "failed", "refused"] as const) {
+      t = convexTest(schema, modules);
+      await setup(1);
+      await deliver(decided("approved"));
+      expect((await deliver(executed(outcome))).status).toBe(204);
+      expect((await heldTask())!.callApproval).toBe(outcome);
+      // A late decision never walks the outcome back.
+      await deliver(decided("approved"));
+      expect((await heldTask())!.callApproval).toBe(outcome);
+      expect(await events("task.completed")).toHaveLength(1);
+    }
+  });
+
+  it("executed before decided ends where decided before executed does", async () => {
+    const { task } = await setup();
+    await deliver(executed("executed"));
+    await deliver(decided("approved"));
+    const after = (await heldTask())!;
+    expect(after.callApproval).toBe("executed");
+    expect(after.approvedAt).toBeTypeOf("number");
+    expect(await categoryOf(task._id)).toBe("complete");
+    expect(await events("task.completed")).toHaveLength(1);
+    expect(await events("task.approved")).toEqual([]);
+  });
+
+  it("a redelivery, under the same id or a new one, changes nothing more", async () => {
+    const { task } = await setup();
+    const e = decided("expired");
+    await deliver(e);
+    const first = (await heldTask())!;
+    expect((await deliver(e)).status).toBe(204);
+    expect((await deliver({ ...decided("expired"), id: "01JTESTREDELIVERED00000000" })).status).toBe(204);
+    expect((await heldTask())!).toEqual(first);
+    expect(await categoryOf(task._id)).toBe("closed");
+    expect(await events("task.completed")).toHaveLength(1);
+  });
+
+  it("another org's decision, a handle with no task, or a bad signature changes nothing", async () => {
+    await setup();
+    const other = await seedWorkspace(OTHER_ORG);
+    await seedSubscription(OTHER_ORG);
+    // The other org holds a task from the same call URN (it should not, but
+    // nothing may cross between workspaces even if it did).
+    const before = (await heldTask())!;
+    const OTHER_HANDLE = "apr_00000000000000000000000009";
+    for (const e of [
+      decided("denied", { orgid: OTHER_ORG }),
+      decided("denied", { subject: `urn:admetos:govern:call_approval:${OTHER_HANDLE}`, handle: OTHER_HANDLE }),
+      decided("denied", { handle: OTHER_HANDLE }),
+      decided("denied", { subject: "urn:admetos:podium:call_approval:" + HANDLE }),
+      decided("maybe"),
+      executed("approved"),
+    ]) {
+      expect((await deliver(e)).status).toBe(204);
+    }
+    expect((await deliver(decided("denied"), { secret: "whsec_wrong" })).status).toBe(401);
+    expect((await heldTask())!).toEqual(before);
+    expect(await events("task.completed")).toEqual([]);
+    expect(other).toBeDefined();
+  });
+
+  it("closes nothing in another workspace that took the same call", async () => {
+    await setup();
+    const otherWs = await seedWorkspace(OTHER_ORG);
+    await seedSubscription(OTHER_ORG);
+    await deliver({ ...heldCall(), orgid: OTHER_ORG, id: "01JTESTOTHERORGREQUEST0000" });
+    const tasks = await t.run(async (ctx) =>
+      (await ctx.db.query("tasks").collect()).filter((x) => x.sourceUrn === CALL_URN),
+    );
+    expect(tasks).toHaveLength(2);
+    await deliver(decided("denied", { orgid: OTHER_ORG }));
+    const after = await t.run(async (ctx) =>
+      (await ctx.db.query("tasks").collect()).filter((x) => x.sourceUrn === CALL_URN),
+    );
+    const settledOnes = after.filter((x) => x.callApproval === "denied");
+    expect(settledOnes).toHaveLength(1);
+    const inOther = await t.run(async (ctx) => {
+      const list = await ctx.db.get(settledOnes[0].listId);
+      const space = await ctx.db.get(list!.parentId as Id<"spaces">);
+      return space!.parentId;
+    });
+    expect(inOther).toBe(otherWs);
   });
 
   it("ignores anything that is not a held call from Govern", async () => {

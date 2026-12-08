@@ -158,6 +158,27 @@ function Gallery() {
       </Case>
 
       <Case
+        title="A held call, decided by Govern"
+        note="Admetos ADR 0026. Once the call is approved, denied or lapses, the gate's line says how it ended and nothing is left to approve or remove."
+        handback={null}
+      >
+        <div className="stack">
+          {(["denied", "expired", "approved", "executed", "failed", "refused"] as const).map((status) => (
+            <TaskBanners
+              key={status}
+              task={task({
+                title: "Approve drop_table in warehouse",
+                requiresApproval: true,
+                callApproval: status,
+                ...(status === "denied" || status === "expired" ? {} : { approvedAt: NOW }),
+              })}
+              listId={"list_1" as Id<"lists">}
+            />
+          ))}
+        </div>
+      </Case>
+
+      <Case
         title="Everything at once"
         note="Handed back, held, gated and claimed. This is the composition nobody looked at: four full cards, three of them alarm. One card for the thing that needs deciding, one line for the rest."
         handback={HANDBACK}
@@ -212,6 +233,14 @@ function Gallery() {
               _id: "task_gated" as Id<"tasks">,
               title: "Gated, nothing waiting yet",
               requiresApproval: true,
+            })}
+          />
+          <Row
+            t={task({
+              _id: "task_lapsed" as Id<"tasks">,
+              title: "Held call that lapsed, asks nobody",
+              requiresApproval: true,
+              callApproval: "expired",
             })}
           />
           <Row

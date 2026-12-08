@@ -20,6 +20,7 @@ import { EmptyState } from "@/components/dashboard/empty-state";
 import { useToast } from "@/components/toast";
 import { formatDate } from "@/lib/dates";
 import { useNow } from "@/lib/use-now";
+import { awaitingApproval, type CallApprovalStatus } from "@/lib/call-approval";
 
 // "My Work": every open task assigned to me across my personal space and
 // every workspace I belong to, grouped by urgency — Overdue, Today, This week,
@@ -37,6 +38,7 @@ type Row = {
   statusColor: string;
   requiresApproval?: boolean;
   approvedAt?: number;
+  callApproval?: CallApprovalStatus;
 };
 
 function startOfDay(ts: number): number {
@@ -209,8 +211,7 @@ function TaskRow({
   }
 
   const href = `/dashboard/l/${row.listId as Id<"lists">}/t/${row._id}`;
-  const needsApproval =
-    row.requiresApproval && row.approvedAt === undefined;
+  const needsApproval = awaitingApproval(row);
   return (
     <div
       className={cn(

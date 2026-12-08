@@ -76,6 +76,7 @@ import { unreadForChannels } from "./readState";
 import { searchMessagesCore, type SearchHit } from "./search";
 import type { EventRow, Scope } from "./log";
 import { isChatNotification, parseRoomKey, taskRefToken } from "../../src/lib/buzz/bridge";
+import { awaitingApproval } from "../../src/lib/call-approval";
 
 const scopeArgs = {
   scopeType: v.union(v.literal("user"), v.literal("workspace")),
@@ -1321,7 +1322,7 @@ async function countApprovals(ctx: QueryCtx): Promise<number> {
     .take(BADGE_SCAN);
   let count = 0;
   for (const task of gated) {
-    if (task.approvedAt !== undefined) continue;
+    if (!awaitingApproval(task)) continue;
     const status = await ctx.db.get(task.statusId);
     if (status?.category === "complete" || status?.category === "closed") continue;
     try {

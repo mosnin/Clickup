@@ -8,6 +8,7 @@ import {
   accountsAction,
   actionItem,
   callApproval,
+  callApprovalUpdate,
   WEBHOOK_SIGNATURE_HEADER,
   type AccountsAction,
   admetosConsumerConfig,
@@ -24,7 +25,7 @@ import {
   revokeAdmetosAgentTokens,
 } from "./_admetosAgentBlock";
 import { emitEvent } from "./events";
-import { createTaskFromActionItem } from "./_admetosIntake";
+import { createTaskFromActionItem, settleHeldCall } from "./_admetosIntake";
 import type { Actor } from "./_agentAuth";
 import { unownedMarker } from "./_admetos";
 import { roomKey } from "../src/lib/buzz/bridge";
@@ -44,7 +45,9 @@ import { roomKey } from "../src/lib/buzz/bridge";
 //
 // A Podium action item becomes a task in the Inbox list of the workspace
 // mirroring the event's org (convex/_admetosIntake.ts), at most once per
-// workspace however often it is delivered.
+// workspace however often it is delivered. So does a tool call Govern holds
+// for approval, and when Govern decides it (or the gateway runs it) the same
+// task records how it ended and stops asking anyone (settleHeldCall).
 //
 // Accounts' lifecycle events end or narrow access here the moment they end
 // or narrow it in Admetos, because a membership Operate mirrored from an ID
@@ -131,10 +134,23 @@ export const apply = internalMutation({
         ),
       }),
     ),
+    heldCall: v.optional(
+      v.object({
+        sourceUrn: v.string(),
+        status: v.union(
+          v.literal("approved"),
+          v.literal("denied"),
+          v.literal("expired"),
+          v.literal("executed"),
+          v.literal("failed"),
+          v.literal("refused"),
+        ),
+      }),
+    ),
   },
   handler: async (
     ctx,
-    { orgId, eventId, type, action, accounts, actionItem: item },
+    { orgId, eventId, type, action, accounts, actionItem: item, heldCall },
   ) => {
     const seen = await ctx.db
       .query("admetosInboundEvents")
@@ -149,7 +165,7 @@ export const apply = internalMutation({
       type,
       receivedAt: Date.now(),
     });
-    if (!action && !item && !accounts) {
+    if (!action && !item && !accounts && !heldCall) {
       return { outcome: "ignored" as const, paused: 0 };
     }
 
@@ -162,6 +178,10 @@ export const apply = internalMutation({
     if (item) {
       await createTaskFromActionItem(ctx, workspace._id, item);
       return { outcome: "applied" as const, paused: 0 };
+    }
+    if (heldCall) {
+      const matched = await settleHeldCall(ctx, workspace._id, heldCall);
+      return { outcome: matched ? ("applied" as const) : ("ignored" as const), paused: 0 };
     }
     if (accounts) {
       const paused = await applyAccounts(ctx, workspace, orgId, accounts);
@@ -616,6 +636,7 @@ export const receive = httpAction(async (ctx, request) => {
     action: agentAction(envelope),
     accounts: accountsAction(envelope) ?? undefined,
     actionItem: actionItem(envelope) ?? callApproval(envelope) ?? undefined,
+    heldCall: callApprovalUpdate(envelope) ?? undefined,
   });
   return reply(204);
 });

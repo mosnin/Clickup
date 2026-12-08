@@ -4,6 +4,7 @@ import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireScopeAccess } from "./_authz";
 import { allListsInScope, listsInScope, listsInScopeAs } from "./_scope";
+import { awaitingApproval } from "../src/lib/call-approval";
 
 // The one resolver.
 //
@@ -226,7 +227,7 @@ function taskMatches(
   if (from !== null && task._creationTime < from) return false;
 
   if (filter.blocked && (task.blockedByTaskIds ?? []).length === 0) return false;
-  if (filter.needsApproval && !(task.requiresApproval && !task.approvedAt)) {
+  if (filter.needsApproval && !awaitingApproval(task)) {
     return false;
   }
   if (

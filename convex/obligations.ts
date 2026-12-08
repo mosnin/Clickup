@@ -2,6 +2,7 @@ import { query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { requireTaskAccess } from "./_authz";
+import { awaitingApproval } from "../src/lib/call-approval";
 
 // The one queue of things waiting on a person.
 //
@@ -106,7 +107,7 @@ export const forCurrentUser = query({
       .withIndex("by_approval", (q) => q.eq("requiresApproval", true))
       .take(200);
     for (const task of gated) {
-      if (task.approvedAt !== undefined) continue;
+      if (!awaitingApproval(task)) continue;
       // Already represented by its handback, which says more and does more.
       if (handedBack.has(task._id)) continue;
       const status = await ctx.db.get(task.statusId);
@@ -341,7 +342,7 @@ export const countForCurrentUser = query({
       .withIndex("by_approval", (q) => q.eq("requiresApproval", true))
       .take(200);
     for (const task of gated) {
-      if (task.approvedAt !== undefined) continue;
+      if (!awaitingApproval(task)) continue;
       if (countHandedBack.has(task._id)) continue;
       const status = await ctx.db.get(task.statusId);
       if (status?.category === "complete" || status?.category === "closed") {

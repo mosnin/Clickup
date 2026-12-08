@@ -569,6 +569,19 @@ export default defineSchema({
     // Admetos ADR 0026), and who has so far. Absent means one, as before.
     approvalsRequired: v.optional(v.number()),
     approverIds: v.optional(v.array(v.string())),
+    // Where the held tool call behind this task ended up, as Govern reported
+    // it (call_approval.decided, then .executed; src/lib/call-approval.ts).
+    // Absent while it waits, and for every task that is not a held call.
+    callApproval: v.optional(
+      v.union(
+        v.literal("approved"),
+        v.literal("denied"),
+        v.literal("expired"),
+        v.literal("executed"),
+        v.literal("failed"),
+        v.literal("refused"),
+      ),
+    ),
     // Phase F — scrum planning:
     //   - estimatePoints: story-point estimate; sums drive sprint capacity
     //     bars, points-based velocity, and workload balancing.

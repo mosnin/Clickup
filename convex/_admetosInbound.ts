@@ -1,15 +1,18 @@
 import { admetosBusConfig, type AdmetosBusConfig } from "./_admetosBus";
 import { clip, parseUrn, readLinks, type Link } from "./_admetosObjects";
+import type { CallApprovalStatus } from "../src/lib/call-approval";
 
 // Consuming the Admetos event bus. Pure: WebCrypto and injected values only,
 // so every rule here runs offline in a test. convex/admetosInbound.ts is the
 // HTTP route and the mutation that applies an event; convex/
 // admetosSubscriptions.ts registers the subscriptions that deliver them.
 //
-// Operate consumes two Govern events, so that an agent Govern suspends or
+// Operate consumes Govern's agent events, so that an agent Govern suspends or
 // deletes stops working here at once instead of when its five-minute agent
 // token runs out; Podium's action items, so that what a call decided
-// someone should do lands in Operate as a task; and Accounts' lifecycle
+// someone should do lands in Operate as a task; Govern's held tool calls,
+// so that people are asked to approve one and stop being asked once Govern
+// has decided it; and Accounts' lifecycle
 // events, so that a person removed from the org (or the org, or Operate's
 // installation in it) loses access here too.
 //
@@ -33,6 +36,10 @@ export const PODIUM_ACTION_ITEM_CREATED = "com.admetos.podium.action_item.create
 
 /** Admetos ADR 0026: the MCP gateway held a tool call until people approve it. */
 export const GOVERN_CALL_APPROVAL_REQUESTED = "com.admetos.govern.call_approval.requested";
+/** Govern settled it: approved, denied, or the hold lapsed. */
+export const GOVERN_CALL_APPROVAL_DECIDED = "com.admetos.govern.call_approval.decided";
+/** The gateway ran an approved call, or would not: executed, failed, refused. */
+export const GOVERN_CALL_APPROVAL_EXECUTED = "com.admetos.govern.call_approval.executed";
 
 /** ACCOUNTS_EVENT_TYPES in @admetos/contracts: a footing in a workspace changed or ended. */
 export const ACCOUNTS_MEMBER_REMOVED = "com.admetos.accounts.member.removed";
@@ -55,6 +62,8 @@ export const CONSUMED_EVENT_TYPES = [
   GOVERN_AGENT_DELETED,
   PODIUM_ACTION_ITEM_CREATED,
   GOVERN_CALL_APPROVAL_REQUESTED,
+  GOVERN_CALL_APPROVAL_DECIDED,
+  GOVERN_CALL_APPROVAL_EXECUTED,
   ACCOUNTS_MEMBER_REMOVED,
   ACCOUNTS_MEMBER_ROLE_CHANGED,
   ACCOUNTS_ORGANIZATION_DELETED,
@@ -396,6 +405,48 @@ export function callApproval(e: InboundEnvelope): ActionItem | null {
     description: `Held until ${approvalsRequired === 1 ? "someone approves" : `${approvalsRequired} people approve`} it. Details: ${ADMETOS_LINK_BASE}${e.subject}`,
     approvalsRequired,
   };
+}
+
+/** ApprovalHandle in @admetos/contracts: `apr_` and 26 base32 characters. */
+const APPROVAL_HANDLE = /^apr_[0-9a-z]{26}$/;
+
+/** Where a held call ended up, for the task that asked people about it. */
+export type CallApprovalUpdate = {
+  /** `urn:admetos:govern:call_approval:<handle>`: the task links `from` it. */
+  sourceUrn: string;
+  status: CallApprovalStatus;
+};
+
+const DECIDED: readonly string[] = ["approved", "denied", "expired"];
+const EXECUTED: readonly string[] = ["executed", "failed", "refused"];
+
+/**
+ * Govern's `call_approval.decided` (`data.status`) and `.executed`
+ * (`data.outcome`) name the held call in `subject`, as the request did.
+ * Anything else, or a `data.handle` that disagrees with the subject, is
+ * acknowledged and ignored.
+ */
+export function callApprovalUpdate(e: InboundEnvelope): CallApprovalUpdate | null {
+  const field =
+    e.type === GOVERN_CALL_APPROVAL_DECIDED
+      ? { key: "status", allowed: DECIDED }
+      : e.type === GOVERN_CALL_APPROVAL_EXECUTED
+        ? { key: "outcome", allowed: EXECUTED }
+        : null;
+  if (!field) return null;
+  const subject = parseUrn(e.subject);
+  if (
+    !subject ||
+    subject.app !== "govern" ||
+    subject.kind !== "call_approval" ||
+    !APPROVAL_HANDLE.test(subject.id)
+  ) {
+    return null;
+  }
+  if (e.data.handle !== undefined && e.data.handle !== subject.id) return null;
+  const value = e.data[field.key];
+  if (typeof value !== "string" || !field.allowed.includes(value)) return null;
+  return { sourceUrn: e.subject!, status: value as CallApprovalStatus };
 }
 
 // ── Accounts: access ending or narrowing ────────────────────────────────

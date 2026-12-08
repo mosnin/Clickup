@@ -17,6 +17,12 @@ import {
 import { requireDecisionImpactsResolved } from "./decisions";
 import { enqueueAgentPingDelivery } from "./agentPingDeliveries";
 import { listUserSpaces } from "./_userSpaces";
+import {
+  approveRefusal,
+  awaitingApproval,
+  callApprovalEnded,
+  completeRefusal,
+} from "../src/lib/call-approval";
 
 // Task CRUD. Since Phase 12 the write paths are factored into *Core
 // functions that take an explicit Actor, so the Clerk-authenticated
@@ -693,9 +699,16 @@ export async function updateTaskCore(
             .join(", ")}`,
         );
       }
+      // A held call Govern denied or let lapse can never run, so nobody may
+      // finish it as though it had; closing it is what is left.
+      const ended = callApprovalEnded(task.callApproval);
+      if (ended && willBeDone) {
+        throw new ConvexError(completeRefusal(task.callApproval as "denied" | "expired"));
+      }
       // Human-in-the-loop gate: agents can't complete a gated task until
       // a human approves. A human completing it directly IS the approval.
-      if (task.requiresApproval && task.approvedAt === undefined) {
+      // A call that ended waits on nobody, so the gate no longer stands.
+      if (task.requiresApproval && task.approvedAt === undefined && !ended) {
         if (actor.type !== "user") {
           throw new ConvexError(
             actor.type === "agent"
@@ -739,8 +752,14 @@ export async function updateTaskCore(
       patch.thrashFailures = undefined;
     }
     // Reopening a gated task revokes the previous approval — otherwise an
-    // agent could re-complete it later on the stale sign-off.
-    if (wasComplete && !willBeComplete && task.requiresApproval) {
+    // agent could re-complete it later on the stale sign-off. Govern's
+    // decision on a held call is not this task's to revoke, so it stays.
+    if (
+      wasComplete &&
+      !willBeComplete &&
+      task.requiresApproval &&
+      task.callApproval === undefined
+    ) {
       patch.approvedAt = undefined;
       patch.approvedByClerkId = undefined;
       patch.approverIds = undefined;
@@ -1232,7 +1251,7 @@ export const pendingApprovals = query({
       .collect();
     const out = [];
     for (const task of gated) {
-      if (task.approvedAt !== undefined) continue;
+      if (!awaitingApproval(task)) continue;
       const status = await ctx.db.get(task.statusId);
       if (status?.category === "complete" || status?.category === "closed") {
         continue;
@@ -1477,6 +1496,11 @@ export const approve = mutation({
   handler: async (ctx, { taskId }) => {
     const { task, identity } = await requireTaskAccess(ctx, taskId);
     if (!task.requiresApproval) throw new ConvexError("Task has no approval gate");
+    // Govern already decided the held call: another vote would count for
+    // nothing, and for a denied or lapsed one would ask to run what cannot.
+    if (task.callApproval !== undefined) {
+      throw new ConvexError(approveRefusal(task.callApproval));
+    }
     const actor = await userActor(ctx, identity.subject);
     const needed = task.approvalsRequired ?? 1;
     if (needed > 1) {

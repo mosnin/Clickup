@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { requireIdentity, requireListAccess, requireTaskAccess } from "./_authz";
 import { emitEvent } from "./events";
 import { updateTaskCore } from "./tasks";
+import { awaitingApproval } from "../src/lib/call-approval";
 
 // Deferred consent: the agent proposes, the human applies.
 //
@@ -56,8 +57,7 @@ export async function completionNeedsApproval(
   task: Doc<"tasks">,
   targetStatusId: Id<"listStatuses">,
 ): Promise<boolean> {
-  if (!task.requiresApproval) return false;
-  if (task.approvedAt !== undefined) return false;
+  if (!awaitingApproval(task)) return false;
   const [current, target] = await Promise.all([
     ctx.db.get(task.statusId),
     ctx.db.get(targetStatusId),

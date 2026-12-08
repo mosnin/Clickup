@@ -202,6 +202,7 @@ import {
   createPageCore,
   updatePageCore,
 } from "./pages";
+import { awaitingApproval as waitsOnApproval } from "../src/lib/call-approval";
 
 // The agent-facing API: every function here authenticates with an agent
 // API key instead of Clerk, resolves the agent's scope (personal space or
@@ -8763,8 +8764,7 @@ export const getProjectUpdates = query({
         const awaitingApproval = tasks
           .filter(
             (t) =>
-              t.requiresApproval === true &&
-              t.approvedAt === undefined &&
+              waitsOnApproval(t) &&
               t.assigneeClerkIds.includes(agent._id),
           )
           .map((t) => ({ taskId: t._id, title: t.title }));
