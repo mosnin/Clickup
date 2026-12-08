@@ -43,6 +43,7 @@ import {
   CHAT_AGENT_READ_TOOLS,
   CHAT_AGENT_TOOLS,
 } from "@/lib/buzz/agent-chat-tools";
+import { GENUI_TOOL_DESCRIPTION, MAX_PROGRAM } from "@/lib/genui";
 
 // Hosted MCP server (Streamable HTTP) at POST /api/mcp.
 //
@@ -1514,6 +1515,7 @@ const TOOLS: ToolDef[] = [
       body: z.string(),
       parentMessageId: z.string().optional().describe("reply to this message"),
       mentionIds: z.array(z.string()).optional(),
+      ui: z.string().max(MAX_PROGRAM).optional().describe(GENUI_TOOL_DESCRIPTION),
     },
     run: (c, k, a) =>
       c.mutation(asMutation(api.agentApi.addComment), { apiKey: k, ...a }),

@@ -1175,6 +1175,12 @@ export default defineSchema({
         }),
       ),
     ),
+    // A card an agent put under its words (src/lib/genui, Podium's docs/GENUI.md): the
+    // OpenUI Lang program alone, checked and rebuilt by createMessageCore.
+    // The body stays the message; old clients and search see only that.
+    ui: v.optional(
+      v.object({ type: v.literal("genui"), v: v.literal(1), program: v.string() }),
+    ),
     createdAt: v.number(),
   })
     .index("by_parent", ["parentType", "parentId"])

@@ -1220,6 +1220,30 @@ export const get = query({
   },
 });
 
+// A task as a generated card shows it (src/components/genui): by an id an
+// agent wrote, so the id is normalized rather than validated (a bad one is
+// null, not a thrown argument error), and the read is the same access check
+// as `get`. The card links to the task's page; it changes nothing itself.
+export const card = query({
+  args: { id: v.string() },
+  handler: async (ctx, { id }) => {
+    const taskId = ctx.db.normalizeId("tasks", id);
+    if (!taskId) return null;
+    try {
+      const { task } = await requireTaskAccess(ctx, taskId);
+      const status = await ctx.db.get(task.statusId);
+      return {
+        title: task.title,
+        status: status ? { name: status.name, category: status.category } : null,
+        dueDate: task.dueDate ?? null,
+        href: `/dashboard/l/${task.listId}/t/${task._id}`,
+      };
+    } catch {
+      return null;
+    }
+  },
+});
+
 // Titles of the given tasks (for rendering dependency chips). Tasks the
 // caller can't access are silently omitted.
 export const titles = query({
