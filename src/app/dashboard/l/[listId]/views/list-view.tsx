@@ -892,7 +892,7 @@ function TaskRow({
         }}
         data-slot="table-row"
         className={cn(
-          "ui-group-row align-middle transition-colors",
+          "ui-group-row group/row align-middle transition-colors",
           selected && "bg-accent hover:bg-accent",
         )}
       >
@@ -940,7 +940,12 @@ function TaskRow({
           {String(index + 1).padStart(2, "0")}
         </span>
       </TableCell>
-      <TableCell className={cn("min-w-0", wrap && "whitespace-normal")}>
+      {/* w-full + max-w-0: an auto-layout table sizes a column to its widest
+          content, so a long unbroken title pushed the row past the panel and
+          was clipped there with no ellipsis. Capping the cell at zero and
+          letting it take the remaining width hands the title exactly the
+          room that is left, and `truncate` below ends it with an ellipsis. */}
+      <TableCell className={cn("w-full min-w-0 max-w-0", wrap && "whitespace-normal")}>
         <span
           className={cn(
             "flex min-w-0 gap-1",
@@ -978,6 +983,7 @@ function TaskRow({
               wrap ? "break-words" : "truncate",
               isDone && "text-muted-foreground line-through",
             )}
+            title={wrap ? undefined : task.title}
           >
             {task.title}
           </Link>
@@ -1012,7 +1018,7 @@ function TaskRow({
       <TableCell className="text-right">
         <button
           type="button"
-          aria-label="Delete task"
+          aria-label={`Delete ${task.title}`}
           onClick={() => {
             setDeleting(true);
             toast(`"${task.title}" deleted`, {
@@ -1020,7 +1026,10 @@ function TaskRow({
               onExpire: () => remove({ taskId: task._id }),
             });
           }}
-          className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+          // Shown on the row being pointed at or worked in, never as a column
+          // of crosses down every row. Still a tab stop (it fades in on
+          // focus), and always shown where there is no hover to reveal it.
+          className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100"
         >
           <Dismiss className="size-3.5" />
         </button>
