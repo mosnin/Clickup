@@ -236,14 +236,16 @@ export async function escalateHeldCall(
     return "kept";
   }
   if (task.approverTeamId !== update.team || task.callApproval !== undefined || task.approvedAt !== undefined) return "ignored";
-  const kept: string[] = [];
-  for (const id of task.approverIds ?? []) {
-    const membership = await ctx.db
+  const admins = (
+    await ctx.db
       .query("memberships")
-      .withIndex("by_user_and_workspace", (q) => q.eq("userClerkId", id).eq("workspaceId", workspaceId))
-      .first();
-    if (membership && (membership.role === "owner" || membership.role === "admin")) kept.push(id);
-  }
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+      .collect()
+  ).filter((m) => m.role === "owner" || m.role === "admin");
+  const isAdmin = new Set(admins.map((m) => m.userClerkId));
+  const kept = (task.approverIds ?? []).filter((id) => isAdmin.has(id));
+  // The team was asked; those of them who are not admins can no longer answer, so their notice is withdrawn.
+  await withdrawApprovalNotices(ctx, task, new Set(admins.map((m) => m.userClerkId)));
   await ctx.db.patch(task._id, {
     approverTeamId: undefined,
     approverRole: "admin",
@@ -251,6 +253,31 @@ export async function escalateHeldCall(
     description: adminsDescription(task.approvalsRequired ?? 1, update.sourceUrn),
   });
   return "moved";
+}
+
+/** Where an approval notice for this task points: the one link askApprovers writes. */
+function taskHref(task: Doc<"tasks">): string {
+  return `/dashboard/l/${task.listId}/t/${task._id}`;
+}
+
+/**
+ * Take back the approval notices for a task from everyone not in `keep`: they
+ * were asked, and can no longer give the approval. Unread or read, the notice
+ * goes, so nobody is left holding a request they cannot answer.
+ */
+async function withdrawApprovalNotices(ctx: MutationCtx, task: Doc<"tasks">, keep: Set<string>): Promise<number> {
+  const href = taskHref(task);
+  const asked = await ctx.db
+    .query("notifications")
+    .withIndex("by_href_type", (q) => q.eq("href", href).eq("type", "approval"))
+    .collect();
+  let removed = 0;
+  for (const n of asked) {
+    if (keep.has(n.userClerkId)) continue;
+    await ctx.db.delete(n._id);
+    removed++;
+  }
+  return removed;
 }
 
 /** At most this many people are asked about one held call. */
@@ -291,7 +318,7 @@ export async function askApprovers(
       type: "approval",
       title: `${GOVERN_ACTOR.name} needs your approval`,
       body: task.title,
-      href: `/dashboard/l/${task.listId}/t/${task._id}`,
+      href: taskHref(task),
     });
     if (user.email) {
       await ctx.scheduler.runAfter(0, internal.notifications.sendApprovalEmail, {

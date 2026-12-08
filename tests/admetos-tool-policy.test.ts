@@ -203,21 +203,15 @@ describe("the manifest declares every MCP tool", () => {
 
 /**
  * Client profiles of kit 0.7.0 that Operate's own endpoint does not meet yet,
- * each with why. Both are decisions, not regressions:
+ * each with why. It is a decision, not a regression:
  * - chatgpt-cimd: Operate's authorization server registers clients dynamically
  *   and reads no client ID metadata documents, so ChatGPT registers there
  *   (clients.chatgpt and clients.chatgpt-callback pass).
- * - browser: Operate allows credentials on its CORS answers on purpose
- *   (src/lib/oauth-slash.ts: some browser clients preflight with
- *   credentials: "include"); the kit holds that a bearer-only endpoint never
- *   should. /api/mcp reads no cookie, so a credentialed request gains nothing,
- *   but whether to drop it is the owner's call.
  */
 const KNOWN_CLIENT_GAPS: Record<string, { problem: RegExp }> = {
   "clients.chatgpt-cimd": {
     problem: /\/\.well-known\/(oauth-authorization-server|openid-configuration): does not advertise client_id_metadata_document_supported, so this client cannot name itself/g,
   },
-  "clients.browser": { problem: /[^;]+: allows credentials; a bearer-only endpoint never should/g },
 };
 
 describe("the Admetos conformance kit", () => {
