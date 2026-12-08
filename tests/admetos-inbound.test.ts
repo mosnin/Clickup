@@ -937,6 +937,89 @@ describe("Govern tool calls held for approval (Admetos ADR 0026)", () => {
     expect(inOther).toBe(otherWs);
   });
 
+  // Where a held call's task ends, for comparing two delivery orders.
+  async function endState() {
+    const task = (await heldTask())!;
+    const ada = t.withIdentity({ subject: ADA });
+    return {
+      tasks: await t.run(async (ctx) =>
+        (await ctx.db.query("tasks").collect()).filter((x) => x.sourceUrn === CALL_URN).length,
+      ),
+      callApproval: task.callApproval,
+      approved: task.approvedAt !== undefined,
+      category: await categoryOf(task._id),
+      completed: (await events("task.completed")).map((e) => e.actorId),
+      votes: (await events("task.approved")).length,
+      asking: (await ada.query(api.tasks.pendingApprovals, {})).length,
+      kept: await t.run(async (ctx) => (await ctx.db.query("admetosHeldCallOutcomes").collect()).length),
+    };
+  }
+
+  async function inOrder(steps: unknown[]) {
+    t = convexTest(schema, modules);
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    await seedPeople(ws);
+    for (const step of steps) expect((await deliver(step)).status).toBe(204);
+    return await endState();
+  }
+
+  for (const status of ["approved", "denied", "expired"] as const) {
+    it(`${status} before the request: the task ends where it would in order`, async () => {
+      const expected = await inOrder([heldCall(), decided(status)]);
+      expect(expected).toMatchObject({ tasks: 1, callApproval: status, asking: 0, kept: 0 });
+
+      // Before the request there is no task to settle, and none is made.
+      t = convexTest(schema, modules);
+      const ws = await seedWorkspace(ORG);
+      await seedSubscription(ORG);
+      await seedPeople(ws);
+      expect((await deliver(decided(status))).status).toBe(204);
+      expect(await heldTask()).toBeNull();
+      expect((await deliver(heldCall())).status).toBe(204);
+      expect(await endState()).toEqual(expected);
+    });
+  }
+
+  it("a run's outcome before the request, and before its decision, converges too", async () => {
+    const expected = await inOrder([heldCall(), decided("approved"), executed("failed")]);
+    expect(expected).toMatchObject({ callApproval: "failed", approved: true, category: "complete" });
+    expect(await inOrder([executed("failed"), decided("approved"), heldCall()])).toEqual(expected);
+    expect(await inOrder([decided("approved"), executed("failed"), heldCall()])).toEqual(expected);
+    expect(await inOrder([executed("failed"), heldCall(), decided("approved")])).toEqual(expected);
+  });
+
+  it("an early outcome redelivered, and its request redelivered, still settle one task once", async () => {
+    const expected = await inOrder([heldCall(), decided("denied")]);
+    const early = decided("denied");
+    const request = heldCall();
+    expect(
+      await inOrder([
+        early,
+        early,
+        { ...decided("denied"), id: "01JTESTREDELIVEREDEARLY0000" },
+        request,
+        request,
+        { ...heldCall(), id: "01JTESTREPUBLISHEDLATE00000" },
+        early,
+      ]),
+    ).toEqual(expected);
+    expect(expected.completed).toEqual(["govern"]);
+  });
+
+  it("keeps an early outcome to its own workspace", async () => {
+    await setup();
+    await seedWorkspace(OTHER_ORG);
+    await seedSubscription(OTHER_ORG);
+    // The other org's decision comes first; its request never does.
+    await deliver(decided("denied", { orgid: OTHER_ORG }));
+    expect((await heldTask())!.callApproval).toBeUndefined();
+    // This org's own request was already here: nothing kept applies to it.
+    await deliver({ ...heldCall(), id: "01JTESTREPUBLISHEDOWNORG000" });
+    expect((await heldTask())!.callApproval).toBeUndefined();
+    expect(await events("task.completed")).toEqual([]);
+  });
+
   it("ignores anything that is not a held call from Govern", async () => {
     await seedWorkspace(ORG);
     await seedSubscription(ORG);

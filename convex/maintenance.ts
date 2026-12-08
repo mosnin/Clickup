@@ -607,6 +607,14 @@ export const prune = internalMutation({
       )
       .take(PRUNE_BATCH);
     for (const row of oldInbound) await ctx.db.delete(row._id);
+    // Held-call outcomes whose request never came. A hold lapses in a day.
+    const oldOutcomes = await ctx.db
+      .query("admetosHeldCallOutcomes")
+      .withIndex("by_received", (q) =>
+        q.lt("receivedAt", now - ADMETOS_INBOUND_RETENTION_MS),
+      )
+      .take(PRUNE_BATCH);
+    for (const row of oldOutcomes) await ctx.db.delete(row._id);
 
     const cutoffDay = new Date(now - USAGE_RETENTION_DAYS * 86_400_000)
       .toISOString()

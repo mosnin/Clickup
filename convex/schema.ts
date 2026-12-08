@@ -2093,6 +2093,28 @@ export default defineSchema({
     .index("by_org_event", ["orgId", "eventId"])
     .index("by_received", ["receivedAt"]),
 
+  // A held call's outcome that arrived before the call itself: the bus does
+  // not promise order, so call_approval.decided or .executed can come before
+  // .requested. Kept per workspace and call approval URN, merged forward as
+  // the task's own record is (src/lib/call-approval.ts), and applied by the
+  // intake when the request arrives, then deleted (convex/_admetosIntake.ts).
+  // Pruned with admetosInboundEvents.
+  admetosHeldCallOutcomes: defineTable({
+    workspaceId: v.id("workspaces"),
+    sourceUrn: v.string(),
+    status: v.union(
+      v.literal("approved"),
+      v.literal("denied"),
+      v.literal("expired"),
+      v.literal("executed"),
+      v.literal("failed"),
+      v.literal("refused"),
+    ),
+    receivedAt: v.number(),
+  })
+    .index("by_workspace_source", ["workspaceId", "sourceUrn"])
+    .index("by_received", ["receivedAt"]),
+
   // Govern agents a workspace removed. Without a row here, the next Admetos
   // agent token for that Govern id would provision the agent again
   // (convex/admetosAgents.ts), so deleting it would last five minutes.

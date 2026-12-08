@@ -47,7 +47,9 @@ import { roomKey } from "../src/lib/buzz/bridge";
 // mirroring the event's org (convex/_admetosIntake.ts), at most once per
 // workspace however often it is delivered. So does a tool call Govern holds
 // for approval, and when Govern decides it (or the gateway runs it) the same
-// task records how it ended and stops asking anyone (settleHeldCall).
+// task records how it ended and stops asking anyone (settleHeldCall); an
+// outcome that overtakes its request is kept and applied when the request
+// arrives.
 //
 // Accounts' lifecycle events end or narrow access here the moment they end
 // or narrow it in Admetos, because a membership Operate mirrored from an ID
@@ -180,8 +182,8 @@ export const apply = internalMutation({
       return { outcome: "applied" as const, paused: 0 };
     }
     if (heldCall) {
-      const matched = await settleHeldCall(ctx, workspace._id, heldCall);
-      return { outcome: matched ? ("applied" as const) : ("ignored" as const), paused: 0 };
+      await settleHeldCall(ctx, workspace._id, heldCall);
+      return { outcome: "applied" as const, paused: 0 };
     }
     if (accounts) {
       const paused = await applyAccounts(ctx, workspace, orgId, accounts);

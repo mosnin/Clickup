@@ -135,7 +135,32 @@ export async function createTaskFromActionItem(
   if (held && item.approvalsRequired! > 1) {
     await ctx.db.patch(taskId, { approvalsRequired: item.approvalsRequired });
   }
+  if (held) {
+    // Govern settled the call before its request reached us: settle the
+    // task now, so it ends where it would have had the events come in order.
+    const early = await earlyOutcome(ctx, workspaceId, item.sourceUrn);
+    if (early) {
+      await ctx.db.delete(early._id);
+      await settleHeldCall(ctx, workspaceId, {
+        sourceUrn: item.sourceUrn,
+        status: early.status,
+      });
+    }
+  }
   return { taskId, created: true };
+}
+
+async function earlyOutcome(
+  ctx: MutationCtx,
+  workspaceId: Id<"workspaces">,
+  sourceUrn: string,
+): Promise<Doc<"admetosHeldCallOutcomes"> | null> {
+  return await ctx.db
+    .query("admetosHeldCallOutcomes")
+    .withIndex("by_workspace_source", (q) =>
+      q.eq("workspaceId", workspaceId).eq("sourceUrn", sourceUrn),
+    )
+    .first();
 }
 
 /**
@@ -151,16 +176,18 @@ export async function createTaskFromActionItem(
  *
  * The recorded status only moves forward (mergeCallApproval), so executed
  * before decided ends where decided before executed does, and a redelivery
- * changes nothing. No matching task: nothing changes. A task a person already
- * finished or closed keeps its status; only the record is added. If the core
- * refuses the move (a blocker, an impact review), the record still stands and
- * the gate still stops asking. Returns whether a task matched.
+ * changes nothing. No matching task yet (the outcome overtook the request):
+ * the outcome is kept, merged forward the same way, and the intake applies it
+ * when the request arrives. A task a person already finished or closed keeps
+ * its status; only the record is added. If the core refuses the move (a
+ * blocker, an impact review), the record still stands and the gate still
+ * stops asking.
  */
 export async function settleHeldCall(
   ctx: MutationCtx,
   workspaceId: Id<"workspaces">,
   update: { sourceUrn: string; status: CallApprovalStatus },
-): Promise<boolean> {
+): Promise<void> {
   const same = await ctx.db
     .query("tasks")
     .withIndex("by_source_urn", (q) => q.eq("sourceUrn", update.sourceUrn))
@@ -175,7 +202,20 @@ export async function settleHeldCall(
       break;
     }
   }
-  if (!task) return false;
+  if (!task) {
+    const early = await earlyOutcome(ctx, workspaceId, update.sourceUrn);
+    if (!early) {
+      await ctx.db.insert("admetosHeldCallOutcomes", {
+        workspaceId,
+        sourceUrn: update.sourceUrn,
+        status: update.status,
+        receivedAt: Date.now(),
+      });
+    } else if (mergeCallApproval(early.status, update.status) !== early.status) {
+      await ctx.db.patch(early._id, { status: update.status });
+    }
+    return;
+  }
 
   const status = mergeCallApproval(task.callApproval, update.status);
   const granted = callApprovalGranted(status);
@@ -187,7 +227,7 @@ export async function settleHeldCall(
 
   const current = await ctx.db.get(task.statusId);
   if (current?.category === "complete" || current?.category === "closed") {
-    return true;
+    return;
   }
   const category = granted ? "complete" : "closed";
   const target = (
@@ -198,7 +238,7 @@ export async function settleHeldCall(
   )
     .filter((st) => st.category === category)
     .sort((a, b) => a.position - b.position)[0];
-  if (!target) return true;
+  if (!target) return;
   try {
     await updateTaskCore(ctx, { taskId: task._id, statusId: target._id }, GOVERN_ACTOR);
   } catch (err) {
@@ -210,5 +250,4 @@ export async function settleHeldCall(
       }`,
     );
   }
-  return true;
 }
