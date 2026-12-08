@@ -4,7 +4,7 @@ import {
   oauthIssuer,
   oauthJson,
   oauthOptions,
-  oauthResource,
+  publishedMcpResource,
 } from "@/lib/oauth-server";
 
 export function GET(request: Request) {
@@ -12,7 +12,7 @@ export function GET(request: Request) {
   const authorizationServers = officialAuthorizationServers(issuer);
   return oauthJson(
     {
-      resource: oauthResource(request),
+      resource: publishedMcpResource(request),
       authorization_servers: authorizationServers,
       authorization_server: authorizationServers[0],
       scopes_supported: [...OAUTH_SCOPES],
