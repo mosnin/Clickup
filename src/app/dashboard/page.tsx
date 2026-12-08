@@ -906,7 +906,6 @@ function StatsCards({
           label="Due today"
           // The LED earns its light: it pulses only while something is
           // actually past its date.
-          led={me.overdue > 0 ? "orange" : undefined}
           tag={me.overdue > 0 ? "LATE" : "ON TIME"}
           armed={armed}
           index={1}
@@ -1442,7 +1441,6 @@ function LiveFeed({ ticker }: { ticker: TickerItem[] }) {
           pulses only while there is actually activity to read. */}
       <InstrumentHeader
         label={<h3 className="contents">Live</h3>}
-        led={visible.length > 0 ? "lime" : undefined}
       />
       {/* Fills the tile and scrolls when shrunk — the same contract as every
           other block, so a resized tile never shows a dead band below rows. */}
@@ -1530,7 +1528,6 @@ function AgentsCard({ agents }: { agents: Overview["agents"] }) {
     <div className="flex h-full min-w-0 flex-col">
       <InstrumentHeader
         label={<h3 className="contents">Agents</h3>}
-        led={online > 0 ? "lime" : undefined}
         tag={agents.length > 0 ? `${online} online` : undefined}
       />
       {/* Own scroll region + bottom padding clearing the resize grip's
