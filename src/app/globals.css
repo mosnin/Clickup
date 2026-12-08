@@ -4736,8 +4736,11 @@ html {
 
 /* Reveal 06 (the one gradient sweep a page may spend). In the app it is the
    four signal colours, spent together as the brand spends them; on the
-   marketing site it is the azure ramp the site is drawn in. */
-[data-reveal-06] {
+   marketing site it is the azure ramp the site is drawn in. Scoped under
+   :root so it outranks the kit's own [data-reveal-06] defaults, which load
+   after this file; at equal weight the kit's #111 resting ink won and the
+   headline settled invisible in dark mode. */
+:root [data-reveal-06] {
   --reveal-resting-color: var(--color-foreground);
   --reveal-color-1: var(--color-signal-lime);
   --reveal-color-2: var(--color-signal-yellow);
