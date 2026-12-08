@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-// @ts-expect-error: a plain .mjs config with no type declarations
 import config from "../lint/architecture.mjs";
 
 // The no-dots rule is a regex, and a regex can drift away from the markup it
