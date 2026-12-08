@@ -14,6 +14,8 @@ import {
   admetosConsumerConfig,
   agentAction,
   checkSignature,
+  holdAction,
+  holdNoticeApplies,
   governStatusStopsAgent,
   openSecret,
   parseEnvelope,
@@ -169,6 +171,15 @@ export const apply = internalMutation({
         ),
       }),
     ),
+    // A hold the Admetos agent registry put on, or took off, one of Operate's agents (ADR 0055).
+    hold: v.optional(
+      v.object({
+        kind: v.union(v.literal("held"), v.literal("released")),
+        agentId: v.string(),
+        seq: v.number(),
+        hold: v.optional(v.union(v.literal("pause"), v.literal("stop"))),
+      }),
+    ),
     // signing_key.retired: the kid to refuse from now on, whichever org's
     // subscription delivered it.
     retiredKid: v.optional(v.string()),
@@ -186,6 +197,7 @@ export const apply = internalMutation({
       accounts,
       actionItem: item,
       heldCall,
+      hold,
       retiredKid,
       traceId,
     },
@@ -208,7 +220,7 @@ export const apply = internalMutation({
       await retireSigningKey(ctx, retiredKid);
       return { outcome: "applied" as const, paused: 0 };
     }
-    if (!action && !item && !accounts && !heldCall) {
+    if (!action && !item && !accounts && !heldCall && !hold) {
       return { outcome: "ignored" as const, paused: 0 };
     }
 
@@ -247,6 +259,10 @@ export const apply = internalMutation({
     if (heldCall) {
       await settleHeldCall(ctx, workspace._id, heldCall);
       return { outcome: "applied" as const, paused: 0 };
+    }
+    if (hold) {
+      const paused = await applyHold(ctx, workspace._id, hold);
+      return { outcome: "applied" as const, paused };
     }
     if (accounts) {
       const paused = await applyAccounts(ctx, workspace, orgId, accounts);
@@ -351,6 +367,69 @@ async function stopAgents(
     if (revokeTokens) await revokeAdmetosAgentTokens(ctx, agent._id);
   }
   return paused;
+}
+
+/**
+ * A registry hold (ADR 0055) on one of this workspace's agents. A pause is
+ * the agent page's pause; a stop is the agent page's stop as well, so its
+ * writes are refused and its runtime is told. A release lifts only what a
+ * hold did: an agent a person paused here stays paused. Only a notice newer
+ * than the last one applied changes anything.
+ */
+async function applyHold(
+  ctx: MutationCtx,
+  workspaceId: Id<"workspaces">,
+  hold: { kind: "held" | "released"; agentId: string; seq: number; hold?: "pause" | "stop" },
+): Promise<number> {
+  const id = ctx.db.normalizeId("agents", hold.agentId);
+  const agent = id ? await ctx.db.get(id) : null;
+  if (!agent || agent.parentType !== "workspace" || agent.parentId !== workspaceId) return 0;
+  if (!holdNoticeApplies(agent.admetosHoldSeq, hold.seq)) return 0;
+  const event = (type: "agent.paused" | "agent.resumed" | "agent.stopped") =>
+    emitEvent(ctx, {
+      scopeType: "workspace",
+      scopeId: workspaceId,
+      type,
+      actor: ADMETOS_ACTOR,
+      entityType: "agent",
+      entityId: agent._id,
+      entityTitle: agent.name,
+      payload: { source: "admetos", hold: hold.hold ?? "release", seq: hold.seq },
+    });
+  if (hold.kind === "released") {
+    const lifts = agent.admetosHold !== undefined;
+    await ctx.db.patch(agent._id, {
+      admetosHoldSeq: hold.seq,
+      admetosHold: undefined,
+      ...(lifts && agent.admetosHold === "pause" ? { status: "active" as const } : {}),
+    });
+    if (lifts && agent.admetosHold === "pause" && agent.status === "paused") await event("agent.resumed");
+    return 0;
+  }
+  if (hold.hold === "stop") {
+    await ctx.db.patch(agent._id, {
+      admetosHoldSeq: hold.seq,
+      admetosHold: "stop",
+      status: "paused",
+      stopRequestedAt: Date.now(),
+      stopReason: "Stopped in Admetos",
+      stopRequestedBy: "admetos",
+    });
+    await revokeAdmetosAgentTokens(ctx, agent._id);
+    await event("agent.stopped");
+    return agent.status === "active" ? 1 : 0;
+  }
+  // A pause on an agent a person already paused records the hold and changes nothing else:
+  // its release must not start an agent somebody here stopped.
+  await ctx.db.patch(agent._id, {
+    admetosHoldSeq: hold.seq,
+    ...(agent.status === "active" ? { admetosHold: "pause" as const, status: "paused" as const } : {}),
+  });
+  if (agent.status === "active") {
+    await event("agent.paused");
+    return 1;
+  }
+  return 0;
 }
 
 /** Delete a person's registered gateway tokens for one workspace. */
@@ -594,6 +673,7 @@ async function receiveOn(
     accounts: accountsAction(envelope) ?? undefined,
     actionItem: actionItem(envelope) ?? callApproval(envelope) ?? undefined,
     heldCall: callApprovalUpdate(envelope) ?? undefined,
+    hold: holdAction(envelope) ?? undefined,
     retiredKid: retiredSigningKey(envelope) ?? undefined,
     traceId,
   });

@@ -40,9 +40,14 @@
       { "type": "com.admetos.operate.claim.graded", "description": "Operate checked an agent's claim at its horizon." },
       { "type": "com.admetos.operate.sprint.created", "description": "A sprint was planned." },
       { "type": "com.admetos.operate.sprint.started", "description": "A sprint started." },
-      { "type": "com.admetos.operate.sprint.completed", "description": "A sprint was completed." }
+      { "type": "com.admetos.operate.sprint.completed", "description": "A sprint was completed." },
+      { "type": "com.admetos.operate.agent.created", "description": "An agent was added to the workspace." },
+      { "type": "com.admetos.operate.agent.updated", "description": "An agent was paused, resumed, stopped or came online." },
+      { "type": "com.admetos.operate.agent.deleted", "description": "An agent was removed." }
     ],
     "subscribes": [
+      { "filter": "com.admetos.events.agent.held", "endpoint": "https://www.operate.to/admetos/events" },
+      { "filter": "com.admetos.events.agent.released", "endpoint": "https://www.operate.to/admetos/events" },
       { "filter": "com.admetos.govern.agent.status_changed", "endpoint": "https://www.operate.to/admetos/events" },
       { "filter": "com.admetos.govern.agent.deleted", "endpoint": "https://www.operate.to/admetos/events" },
       { "filter": "com.admetos.podium.action_item.created", "endpoint": "https://www.operate.to/admetos/events" },

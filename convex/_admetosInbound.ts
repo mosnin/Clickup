@@ -98,7 +98,18 @@ export function withRetiredKey(list: unknown, kid: string): string[] {
 }
 
 /** What Operate subscribes to, one subscription per type. */
+/**
+ * Holds the Admetos agent registry puts on an Operate agent (ADR 0055).
+ * Published by the bus itself (only the events service may publish
+ * `com.admetos.events.*`), subject the held record's URN, with a seq that
+ * says which change is newer.
+ */
+export const EVENTS_AGENT_HELD = "com.admetos.events.agent.held";
+export const EVENTS_AGENT_RELEASED = "com.admetos.events.agent.released";
+
 export const CONSUMED_EVENT_TYPES = [
+  EVENTS_AGENT_HELD,
+  EVENTS_AGENT_RELEASED,
   GOVERN_AGENT_STATUS_CHANGED,
   GOVERN_AGENT_DELETED,
   PODIUM_ACTION_ITEM_CREATED,
@@ -354,6 +365,46 @@ export function agentAction(e: InboundEnvelope): AgentAction | null {
   const status = typeof e.data.status === "string" ? e.data.status : null;
   if (!status) return null;
   return { kind: "status_changed", admetosAgentId: id, status };
+}
+
+/** A registry hold on one of Operate's agents. Null: not one, or not well formed. */
+export type HoldAction = {
+  kind: "held" | "released";
+  /** Operate's own agent id, from the subject URN. */
+  agentId: string;
+  seq: number;
+  /** For `held`: pause, or stop. */
+  hold?: "pause" | "stop";
+};
+
+const OPERATE_AGENT_URN = /^urn:admetos:operate:agent:([A-Za-z0-9._~-]{1,128})$/;
+
+export function holdAction(e: InboundEnvelope): HoldAction | null {
+  if (e.type !== EVENTS_AGENT_HELD && e.type !== EVENTS_AGENT_RELEASED) return null;
+  const m = OPERATE_AGENT_URN.exec(e.subject ?? "");
+  if (!m) return null;
+  if (e.type === EVENTS_AGENT_RELEASED) {
+    const seq = e.data.seq;
+    if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1) return null;
+    if (e.data.urn !== e.subject) return null;
+    return { kind: "released", agentId: m[1]!, seq };
+  }
+  const hold = e.data.hold as Record<string, unknown> | undefined;
+  if (!hold || typeof hold !== "object" || hold.urn !== e.subject) return null;
+  const seq = hold.seq;
+  if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1) return null;
+  if (hold.kind !== "pause" && hold.kind !== "stop") return null;
+  return { kind: "held", agentId: m[1]!, seq, hold: hold.kind };
+}
+
+/**
+ * Whether a hold notice changes anything: only one newer than the last one
+ * applied. The registry raises seq on every change, so a redelivery, or an
+ * older notice arriving after a newer one, is ignored (`holdNoticeApplies`
+ * in @admetos/contracts).
+ */
+export function holdNoticeApplies(applied: number | undefined, seq: number): boolean {
+  return seq > (applied ?? 0);
 }
 
 /**

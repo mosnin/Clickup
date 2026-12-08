@@ -2040,6 +2040,11 @@ export default defineSchema({
     // Admetos agent token rather than an Operate key. Provisioned on first
     // use (convex/admetosAgents.ts); unset for every other agent.
     admetosAgentId: v.optional(v.string()),
+    // A hold the Admetos agent registry put on this agent (ADR 0055), and the
+    // seq of the newest hold notice applied, so a redelivered or older notice
+    // changes nothing. A release lifts only what the hold did.
+    admetosHold: v.optional(v.union(v.literal("pause"), v.literal("stop"))),
+    admetosHoldSeq: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_parent", ["parentType", "parentId"])

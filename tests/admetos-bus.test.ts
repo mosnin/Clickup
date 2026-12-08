@@ -8,6 +8,7 @@ import {
   BusTokenCache,
   REFUSAL_TTL_MS,
   admetosBusConfig,
+  agentHealth,
   buildEnvelope,
   busEventId,
   publishToBus,
@@ -85,7 +86,22 @@ const isoTime = z.string().datetime({ offset: true });
 const ObjectCard = z.discriminatedUnion("is", [
   z.object({ is: z.literal("person"), title: z.string().max(200), email: z.string().email().max(254).optional(), org: z.string().max(200).optional(), organization: Ref.optional() }),
   z.object({ is: z.literal("organization"), title: z.string().max(200), domain: z.string().max(253).optional() }),
-  z.object({ is: z.literal("agent"), title: z.string().max(200), status: z.enum(["active", "paused", "stopped"]).optional() }),
+  z.object({
+    is: z.literal("agent"),
+    title: z.string().max(200),
+    status: z.enum(["active", "paused", "stopped"]).optional(),
+    health: z.enum(["ok", "degraded", "failing", "unknown"]).optional(),
+    lastActiveAt: isoTime.optional(),
+    platform: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/).optional(),
+    owner: Ref.optional(),
+    spend: z
+      .object({
+        period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+        micros: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+        currency: z.string().regex(/^(credits|[A-Z]{3})$/),
+      })
+      .optional(),
+  }),
   z.object({
     is: z.literal("work"),
     title: z.string().max(200),
@@ -742,5 +758,58 @@ describe("emitEvent scheduling", () => {
     expect(await scheduled({})).toEqual([]);
     expect(await scheduled({ orgId: ORG, personal: true })).toEqual([]);
     expect(await scheduled({ orgId: ORG, type: "task.updated" })).toEqual([]);
+  });
+});
+
+describe("agents in the registry (Admetos ADR 0055)", () => {
+  const AGENT = {
+    status: "active" as const,
+    stopped: false,
+    lastSeenAt: Date.UTC(2026, 11, 7, 11),
+    admetosAgentId: "agt_research01",
+    recentRuns: ["succeeded", "failed", "succeeded"] as ("succeeded" | "failed")[],
+    monthSpendMicros: 1_250_000,
+    period: "2026-12",
+  };
+  const agentRow = (type: string) =>
+    row({ type, entityId: "agent_1", entityTitle: "research-bot", listId: undefined, actorType: "user" });
+
+  it("publishes a card with status, health, last activity and its own month's spend, the same agent as Govern's", async () => {
+    const e = await buildEnvelope(agentRow("agent.connected"), ORG, { agent: AGENT });
+    expectContract(e);
+    expect(e?.type).toBe("com.admetos.operate.agent.updated");
+    expect(e?.subject).toBe("urn:admetos:operate:agent:agent_1");
+    expect(e?.data?.object).toEqual({
+      is: "agent",
+      title: "research-bot",
+      status: "active",
+      platform: "mcp",
+      health: "degraded",
+      lastActiveAt: "2026-12-07T11:00:00.000Z",
+      spend: { period: "2026-12", micros: 1_250_000, currency: "USD" },
+    });
+    expect(e?.data?.links).toEqual([{ rel: "same_as", urn: "urn:admetos:govern:agent:agt_research01", is: "agent" }]);
+  });
+
+  it("a stopped agent reads paused; a removed one reads stopped, and an Operate-only agent links nothing", async () => {
+    const stopped = await buildEnvelope(agentRow("agent.stopped"), ORG, { agent: { ...AGENT, stopped: true } });
+    expect((stopped?.data?.object as { status: string }).status).toBe("paused");
+    const removed = await buildEnvelope(agentRow("agent.removed"), ORG, {});
+    expectContract(removed);
+    expect(removed?.type).toBe("com.admetos.operate.agent.deleted");
+    expect(removed?.data?.object).toEqual({ is: "agent", title: "research-bot", status: "stopped", platform: "mcp" });
+    const local = await buildEnvelope(agentRow("agent.created"), ORG, { agent: { ...AGENT, admetosAgentId: undefined, monthSpendMicros: 0 } });
+    expect(local?.type).toBe("com.admetos.operate.agent.created");
+    expect(local?.data?.links ?? []).toEqual([]);
+    expect((local?.data?.object as { spend?: unknown }).spend).toBeUndefined();
+  });
+
+  it("health is the runs' own record", () => {
+    expect(agentHealth([])).toBe("unknown");
+    expect(agentHealth(["running"])).toBe("unknown");
+    expect(agentHealth(["succeeded", "succeeded"])).toBe("ok");
+    expect(agentHealth(["failed", "abandoned", "failed", "succeeded"])).toBe("failing");
+    expect(agentHealth(["succeeded", "succeeded", "succeeded", "succeeded", "failed", "failed"])).toBe("degraded");
+    expect(agentHealth(["succeeded", "succeeded", "succeeded", "succeeded", "succeeded", "failed"])).toBe("ok");
   });
 });
