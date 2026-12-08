@@ -24,7 +24,8 @@ vi.mock("next/server", async (importOriginal) => ({
 const revokedSids = new Set<string>();
 vi.mock("@/lib/admetos/revocations", () => ({
   revokeSession: async () => {},
-  isSessionRevoked: async (sid: string) => revokedSids.has(sid),
+  isSessionRevoked: async (sid: string | undefined) => !!sid && revokedSids.has(sid),
+  isSigningKeyRetired: async () => false,
 }));
 
 process.env.ADMETOS_ISSUER = "https://accounts.test";

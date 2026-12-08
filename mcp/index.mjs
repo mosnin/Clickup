@@ -35,6 +35,8 @@ import {
   ListResourceTemplatesRequestSchema,
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
+  ResourceListChangedNotificationSchema,
+  ToolListChangedNotificationSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 
 function argValue(flag) {
@@ -59,9 +61,21 @@ await upstream.connect(
   }),
 );
 
+// Declare what the hosted server declares for what this forwards, and pass its
+// instructions on: they are how an agent learns to start (call brief first).
+const hosted = upstream.getServerCapabilities() ?? {};
 const server = new Server(
   { name: "operate-agents", version: "1.0.0" },
-  { capabilities: { tools: {}, resources: {} } },
+  {
+    capabilities: { tools: hosted.tools ?? {}, resources: hosted.resources ?? {} },
+    instructions: upstream.getInstructions(),
+  },
+);
+upstream.setNotificationHandler(ToolListChangedNotificationSchema, () =>
+  server.sendToolListChanged(),
+);
+upstream.setNotificationHandler(ResourceListChangedNotificationSchema, () =>
+  server.sendResourceListChanged(),
 );
 server.setRequestHandler(ListToolsRequestSchema, async () =>
   upstream.listTools(),

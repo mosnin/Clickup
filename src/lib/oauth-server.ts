@@ -3,6 +3,7 @@ import { ConvexHttpClient } from "convex/browser";
 import {
   CANONICAL_PRODUCTION_MCP_RESOURCE,
   discoveryIssuer,
+  isOfficialMcpResource,
   servingMcpUrl,
   servingOrigin,
   validateMcpResource,
@@ -144,6 +145,19 @@ export function oauthResource(request?: Request) {
   } catch {
     return CANONICAL_PRODUCTION_MCP_RESOURCE;
   }
+}
+
+/**
+ * The resource published in discovery: the MCP URL on the host the client
+ * reached. RFC 9728 section 3.3 has a client refuse metadata naming another
+ * resource, and the MCP SDK compares origins, so www's metadata naming the
+ * apex sent every client connecting at www (the URL Operate advertises) away
+ * with "Protected resource ... does not match". Apex and www are still one
+ * audience: Convex stores either as `CANONICAL_PRODUCTION_MCP_RESOURCE`.
+ */
+export function publishedMcpResource(request: Request) {
+  const resource = servingMcpUrl(oauthIssuer(request));
+  return isOfficialMcpResource(resource) ? resource : oauthResource(request);
 }
 
 export function oauthDiscoveryMetadata(request?: Request) {

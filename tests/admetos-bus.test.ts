@@ -14,6 +14,7 @@ import {
   type BusEventRow,
 } from "../convex/_admetosBus";
 import { OPERATE_OBJECTS } from "../convex/_admetosObjects";
+import { expectationClaim, expectationVerdict } from "../convex/_admetosClaims";
 import manifest from "../public/.well-known/admetos-app.json";
 import { internal } from "../convex/_generated/api";
 import { seedDefaultStatuses } from "../convex/listStatuses";
@@ -60,6 +61,7 @@ const OBJECT_URN_PATTERN =
   /^urn:admetos:([a-z][a-z0-9-]*[a-z0-9]):([a-z][a-z0-9_]{0,39}):([A-Za-z0-9._~-]{1,128})$/;
 const UniversalKind = z.enum([
   "person",
+  "organization",
   "agent",
   "work",
   "document",
@@ -68,6 +70,7 @@ const UniversalKind = z.enum([
   "meeting",
   "run",
   "file",
+  "claim",
 ]);
 const ObjectUrn = z.string().max(256).regex(OBJECT_URN_PATTERN);
 const Ref = z.object({
@@ -80,7 +83,8 @@ const Link = Ref.extend({
 });
 const isoTime = z.string().datetime({ offset: true });
 const ObjectCard = z.discriminatedUnion("is", [
-  z.object({ is: z.literal("person"), title: z.string().max(200), email: z.string().email().max(254).optional(), org: z.string().max(200).optional() }),
+  z.object({ is: z.literal("person"), title: z.string().max(200), email: z.string().email().max(254).optional(), org: z.string().max(200).optional(), organization: Ref.optional() }),
+  z.object({ is: z.literal("organization"), title: z.string().max(200), domain: z.string().max(253).optional() }),
   z.object({ is: z.literal("agent"), title: z.string().max(200), status: z.enum(["active", "paused", "stopped"]).optional() }),
   z.object({
     is: z.literal("work"),
@@ -95,6 +99,9 @@ const ObjectCard = z.discriminatedUnion("is", [
   z.object({ is: z.literal("meeting"), title: z.string().max(200), starts: isoTime.optional(), ends: isoTime.optional() }),
   z.object({ is: z.literal("run"), title: z.string().max(200), state: z.enum(["queued", "running", "succeeded", "failed", "canceled"]) }),
   z.object({ is: z.literal("file"), title: z.string().max(200), mediaType: z.string().max(100).optional(), bytes: z.number().int().nonnegative().optional() }),
+  z
+    .object({ is: z.literal("claim"), title: z.string().max(200), state: z.enum(["open", "graded"]), due: isoTime.optional(), outcome: z.enum(["met", "missed", "refuted", "unevaluable"]).optional() })
+    .refine((c) => (c.state === "graded") === (c.outcome !== undefined)),
 ]);
 const EventObjectData = z.object({
   object: ObjectCard.optional(),
@@ -123,6 +130,27 @@ function expectContract(e: unknown) {
   expect(shared.error?.issues ?? []).toEqual([]);
   expect(env.data?.object).toBeDefined();
 }
+
+// A claim and its verdict as planExpect and gradeDue store them
+// (convex/_admetosClaims.ts); their own contract is checked by the vendored
+// kit in admetos-claims.test.ts.
+const CLAIM = expectationClaim({
+  decisionId: "pn_decision1",
+  admetosAgentId: "agt_ada_claims01",
+  direction: "down",
+  target: undefined,
+  baseline: 4,
+  madeAt: Date.UTC(2026, 11, 1),
+  dueAt: Date.UTC(2026, 11, 7),
+})!;
+const CLAIM_PAYLOADS: Record<string, unknown> = {
+  "claim.made": { decisionId: "pn_decision1", claim: CLAIM },
+  "claim.graded": {
+    decisionId: "pn_decision1",
+    claim: CLAIM,
+    verdict: expectationVerdict(CLAIM, "met", 2, Date.UTC(2026, 11, 7, 12)),
+  },
+};
 
 const DECIDED_PAYLOAD = {
   decision: "Ship it on Tuesday",
@@ -216,7 +244,9 @@ describe("envelope", () => {
             ? { entityId: "proj_1", payload: DECIDED_PAYLOAD }
             : type === "comment.created"
               ? { entityId: "msg_1", payload: { parentType: "task", parentId: "task_1" } }
-              : {}),
+              : type in CLAIM_PAYLOADS
+                ? { entityId: "proj_1", actorType: "agent", actorId: "agent_1", payload: CLAIM_PAYLOADS[type] }
+                : {}),
         }),
         ORG,
       );

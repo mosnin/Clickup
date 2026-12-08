@@ -8,6 +8,7 @@ import {
   secretsMatch,
   syncAdmetosOrg,
 } from "./_admetos";
+import { RETIRED_SIGNING_KEYS_SETTING } from "./_admetosInbound";
 
 // Convex indexes are not unique constraints. The Clerk webhook and
 // users.ensureCurrent can both insert a users row (and a Personal space)
@@ -37,6 +38,7 @@ export const upsertFromClerk = internalMutation({
     const email = args.email.toLowerCase();
     const existing = await userByClerkId(ctx, args.clerkId);
 
+    if (existing?.erasedAt) return existing._id;
     if (existing) {
       await ctx.db.patch(existing._id, {
         email,
@@ -167,15 +169,37 @@ export const revokeAdmetosSession = mutation({
 });
 
 // A sid is an opaque random handle, so answering "is this one revoked"
-// reveals nothing about anybody.
+// reveals nothing about anybody. With `sub`, a person whose account was
+// erased (ADR 0020) is answered as revoked too: their session ends at its
+// next token request, wherever it was opened. Subjects are opaque ids, and
+// the answer is a yes or a no.
 export const isAdmetosSessionRevoked = query({
-  args: { sid: v.string() },
-  handler: async (ctx, { sid }) => {
+  args: { sid: v.optional(v.string()), sub: v.optional(v.string()) },
+  handler: async (ctx, { sid, sub }) => {
+    if (sid) {
+      const row = await ctx.db
+        .query("admetosRevokedSessions")
+        .withIndex("by_sid", (q) => q.eq("sid", sid))
+        .first();
+      if (row) return true;
+    }
+    if (!sub) return false;
+    const user = await userByClerkId(ctx, sub);
+    return user?.erasedAt !== undefined;
+  },
+});
+
+// Signing keys Admetos retired at once (signing_key.retired, recorded by
+// admetosInbound.ts). A kid is the issuer's public key id; whether it was
+// retired is no secret.
+export const isAdmetosSigningKeyRetired = query({
+  args: { kid: v.string() },
+  handler: async (ctx, { kid }) => {
     const row = await ctx.db
-      .query("admetosRevokedSessions")
-      .withIndex("by_sid", (q) => q.eq("sid", sid))
+      .query("platformSettings")
+      .withIndex("by_key", (q) => q.eq("key", RETIRED_SIGNING_KEYS_SETTING))
       .first();
-    return row !== null;
+    return Array.isArray(row?.value) && row.value.includes(kid);
   },
 });
 

@@ -102,6 +102,10 @@ export const locate = query({
         case "question":
         case "decision":
           return await locatePlanNode(ctx, id, kind);
+        case "claim":
+          // `<decisionId>.<madeAt>` (convex/_admetosClaims.ts): a claim is
+          // read on the plan of the decision it was made about.
+          return await locatePlanNode(ctx, id.split(".")[0] ?? "", "decision");
         default:
           return null;
       }

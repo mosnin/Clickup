@@ -40,15 +40,13 @@ export async function POST(req: NextRequest) {
   if (!base || !config || !session || !org) {
     return NextResponse.json({ error: "not_found" }, { status: 404, headers: NO_STORE });
   }
-  if (session.sid) {
-    try {
-      if (await isSessionRevoked(session.sid)) {
-        return NextResponse.json({ error: "unauthenticated" }, { status: 401, headers: NO_STORE });
-      }
-    } catch {
-      // Fail closed: a deny-list we cannot read is not a pass.
-      return NextResponse.json({ error: "unavailable" }, { status: 503, headers: NO_STORE });
+  try {
+    if (await isSessionRevoked(session.sid, session.sub)) {
+      return NextResponse.json({ error: "unauthenticated" }, { status: 401, headers: NO_STORE });
     }
+  } catch {
+    // Fail closed: a deny-list we cannot read is not a pass.
+    return NextResponse.json({ error: "unavailable" }, { status: 503, headers: NO_STORE });
   }
 
   const signedOut = (clear: boolean) => {

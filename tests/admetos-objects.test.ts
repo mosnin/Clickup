@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema";
@@ -5,7 +7,9 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { seedDefaultStatuses } from "../convex/listStatuses";
 import {
+  LINK_RELATIONS,
   OBJECT_URN_PATTERN,
+  UNIVERSAL_KINDS,
   operateUrn,
   parseUrn,
   readLinks,
@@ -18,6 +22,43 @@ import manifest from "../public/.well-known/admetos-app.json";
 // admetos-bus.test.ts; this file covers the names and the redirect.
 
 const modules = import.meta.glob("../convex/**/*.*s");
+
+// The contract source, when the platform is checked out beside this repo.
+const CONTRACT = path.resolve(__dirname, "../../Admetos/platform/packages/contracts/src/objects.ts");
+
+describe("the copied vocabulary", () => {
+  it("is the contract's", () => {
+    expect([...UNIVERSAL_KINDS]).toEqual([
+      "person",
+      "organization",
+      "agent",
+      "work",
+      "document",
+      "thread",
+      "message",
+      "meeting",
+      "run",
+      "file",
+      "claim",
+    ]);
+    expect([...LINK_RELATIONS]).toEqual(["from", "about", "part_of", "blocks", "mentions", "result_of", "same_as"]);
+  });
+
+  it.skipIf(!fs.existsSync(CONTRACT))("matches the contract source beside this repo", () => {
+    const src = fs.readFileSync(CONTRACT, "utf8");
+    const list = (name: string) =>
+      [...(new RegExp(`export const ${name} = \\[([\\s\\S]*?)\\] as const`).exec(src)?.[1] ?? "").matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+    expect(list("UNIVERSAL_KINDS")).toEqual([...UNIVERSAL_KINDS]);
+    expect(list("LINK_RELATIONS")).toEqual([...LINK_RELATIONS]);
+    expect(src).toContain(`export const OBJECT_URN_PATTERN = /${OBJECT_URN_PATTERN.source}/;`);
+  });
+
+  it("keeps a link's kind when it is one of the contract's, the newest included", () => {
+    expect(readLinks([{ rel: "about", urn: "urn:admetos:symbolic:claim:c1", is: "claim" }])).toEqual([
+      { rel: "about", urn: "urn:admetos:symbolic:claim:c1", is: "claim" },
+    ]);
+  });
+});
 
 describe("names", () => {
   it("forms and parses urns the contract accepts", () => {
@@ -172,6 +213,9 @@ describe("opening a record by id", () => {
     expect(await at("run", s.loneRun)).toBe(`/dashboard/agents/${s.agent}`);
     expect(await at("question", s.question)).toBe(`/dashboard/p/${s.project}/plan`);
     expect(await at("decision", s.decision)).toBe(`/dashboard/p/${s.project}/plan`);
+    // A claim is `<decisionId>.<madeAt>`, read on its decision's plan.
+    expect(await at("claim", `${s.decision}.1765000000000`)).toBe(`/dashboard/p/${s.project}/plan`);
+    expect(await at("claim", `${s.question}.1765000000000`)).toBeNull();
     expect(await at("channel", s.channel)).toBe(
       `/dashboard/w/${s.ws}?tab=chat&channel=${s.channel}`,
     );
@@ -191,6 +235,7 @@ describe("opening a record by id", () => {
       ["run", s.loneRun],
       ["question", s.question],
       ["decision", s.decision],
+      ["claim", `${s.decision}.1765000000000`],
       ["channel", s.channel],
     ] as const) {
       expect(await as.query(api.objects.locate, { kind, id: id as Id<never> })).toBeNull();
@@ -203,7 +248,7 @@ describe("opening a record by id", () => {
       .filter((o) => o.url.includes("/dashboard/o/"))
       .map((o) => o.kind)
       .sort();
-    expect(redirected).toEqual(["channel", "comment", "decision", "question", "run", "task"]);
+    expect(redirected).toEqual(["channel", "claim", "comment", "decision", "question", "run", "task"]);
     for (const o of manifest.objects) {
       if (o.url.includes("/dashboard/o/")) {
         expect(o.url).toBe(`https://operate.to/dashboard/o/${o.kind}/{id}`);

@@ -62,6 +62,7 @@ export async function requirePersonByToken(
   if (user.suspendedAt || workspace.suspendedAt !== undefined) {
     throw new ConvexError("Account suspended");
   }
+  if (user.erasedAt) throw new ConvexError("This account was deleted");
   const canWrite = row.scopes.includes(ADMETOS_AGENT_WRITE_SCOPE);
   if (mode === "write" && !canWrite) {
     throw new ConvexError(

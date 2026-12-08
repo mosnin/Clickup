@@ -2115,6 +2115,21 @@ export default defineSchema({
     .index("by_workspace_source", ["workspaceId", "sourceUrn"])
     .index("by_received", ["receivedAt"]),
 
+  // The newest Accounts membership version Operate applied per (org, person):
+  // from a lifecycle event or a person's sign-in token. Kept apart from
+  // memberships because it has to outlive them: after member.removed, a
+  // token minted before it must not add the person back, and two role
+  // changes delivered out of order must leave the newer one
+  // (convex/_admetos.ts admitMembershipChange). Never deleted, erasure
+  // included: it holds an opaque id and a number, and dropping it would let
+  // an older event apply again.
+  admetosMembershipMarks: defineTable({
+    admetosOrgId: v.string(),
+    userClerkId: v.string(),
+    version: v.number(),
+    updatedAt: v.number(),
+  }).index("by_org_user", ["admetosOrgId", "userClerkId"]),
+
   // Govern agents a workspace removed. Without a row here, the next Admetos
   // agent token for that Govern id would provision the agent again
   // (convex/admetosAgents.ts), so deleting it would last five minutes.

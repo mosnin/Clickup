@@ -4,7 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { getSpaceForList } from "./_authz";
 import { buildPaymentRequired, paymentRequiredError, x402Config } from "./_x402";
 import { ADMETOS_AGENT_WRITE_SCOPE } from "./_admetos";
-import { noteTrace, splitTrace } from "./_admetosTrace";
+import { noteReceipt, noteTrace, splitReceipt, splitTrace } from "./_admetosTrace";
 import { noteAdmetosAgentProof } from "./_admetosAgentProof";
 import {
   ADMIN_BURST_LIMIT_PER_MINUTE,
@@ -141,9 +141,12 @@ export async function requireAgentByKey(
     | Doc<"oauthAccessTokens">
     | Doc<"admetosAgentTokens">;
 }> {
-  // The MCP route appends the request's trace (convex/_admetosTrace.ts).
-  const { credential, traceId } = splitTrace(rawKey);
+  // The MCP route appends the request's trace, and the gateway's policy
+  // receipt inside it (convex/_admetosTrace.ts). Neither decides anything.
+  const { credential: traced, traceId } = splitTrace(rawKey);
   noteTrace(ctx.db, traceId);
+  const { credential, receiptId } = splitReceipt(traced);
+  noteReceipt(ctx.db, receiptId);
   const apiKey = credential;
   const keyHash = sha256Hex(apiKey);
   const agentKey = await ctx.db
