@@ -253,7 +253,7 @@ function ComparisonGauge({
       />
       {at !== null && (
         <span
-          className="absolute top-1.5 block size-3 -translate-x-1/2 rounded-full bg-card ring-2 ring-foreground"
+          className="absolute top-1.5 block size-3 -translate-x-1/2 rounded-[inherit] bg-card ring-2 ring-foreground"
           style={{ left: `${at * 100}%` }}
         />
       )}

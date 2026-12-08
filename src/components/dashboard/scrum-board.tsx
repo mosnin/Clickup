@@ -22,7 +22,6 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/components/toast";
 import { Monogram } from "@/components/dashboard/monogram";
 import { EmptyState } from "@/components/dashboard/empty-state";
-import { PriorityDot, type TaskPriority } from "@/components/dashboard/priority";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -452,12 +451,6 @@ function TaskCardBody({
       )}
     >
       <div className="flex items-start gap-1.5">
-        {task.priority && (
-          <PriorityDot
-            priority={task.priority as TaskPriority}
-            className="mt-1"
-          />
-        )}
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium leading-snug">{task.title}</p>
           <p className="truncate text-micro font-semibold uppercase tracking-wider text-muted-foreground">

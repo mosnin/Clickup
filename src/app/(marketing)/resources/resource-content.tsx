@@ -124,10 +124,7 @@ function Guide({ resource }: { resource: Resource }) {
             <ul className="mt-4 space-y-2.5">
               {s.bullets.map((b) => (
                 <li key={b} className="flex items-start gap-2.5">
-                  <span
-                    aria-hidden
-                    className="mt-1.5 size-1.5 flex-shrink-0 rounded-full bg-azure-500"
-                  />
+                  
                   <span className="text-compact leading-relaxed text-foreground/80">
                     {b}
                   </span>
@@ -165,10 +162,7 @@ function Changelog({ resource }: { resource: Resource }) {
           <ul className="mt-4 space-y-2.5">
             {r.items.map((item) => (
               <li key={item} className="flex items-start gap-2.5">
-                <span
-                  aria-hidden
-                  className="mt-1.5 size-1.5 flex-shrink-0 rounded-full bg-azure-300"
-                />
+                
                 <span className="text-compact leading-relaxed text-foreground/80">
                   {item}
                 </span>

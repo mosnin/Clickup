@@ -92,11 +92,7 @@ function ListCard({
         className="lift block rounded-2xl panel p-5 hover:border-foreground/25"
       >
         <div className="flex items-center gap-2">
-          <span
-            aria-hidden
-            className="inline-block size-2 rounded-full"
-            style={{ backgroundColor: list.color ?? "#a9c6f2" }}
-          />
+          
           <span className="font-medium">{list.name}</span>
         </div>
       </Link>

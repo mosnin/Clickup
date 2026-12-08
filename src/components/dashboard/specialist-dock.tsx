@@ -16,7 +16,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, Plug, X } from "lucide-react";
 import { ActorGlyph } from "@/components/appearance/actor-glyph";
-import { PresenceDot } from "@/components/motion";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import {
@@ -435,11 +434,6 @@ function AgentRow({
             isAgent
             className="size-5 group-data-[collapsible=icon]:size-4"
           />
-          {agent.presence === "working" && (
-            <span className="absolute right-0 -bottom-0.5 flex">
-              <PresenceDot online />
-            </span>
-          )}
         </span>
         <span className="flex min-w-0 flex-col">
           <span className="truncate">{agent.name}</span>

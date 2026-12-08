@@ -13,7 +13,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
   PriorityChip,
-  PriorityDot,
   type TaskPriority,
 } from "@/components/dashboard/priority";
 import { EmptyState } from "@/components/dashboard/empty-state";
@@ -239,12 +238,7 @@ function TaskRow({
       >
         {/* The glyph: the list's own status colour, already rendered here
             before the restyle — kept as the row's small circular monogram. */}
-        <span
-          aria-hidden
-          className="size-2.5 flex-shrink-0 rounded-full"
-          style={{ backgroundColor: row.statusColor }}
-          title={row.statusName}
-        />
+        
         <span className="min-w-0 flex-1 basis-48 truncate text-sm font-semibold">
           {row.title}
         </span>
@@ -265,7 +259,6 @@ function TaskRow({
                 priority={row.priority}
                 className="hidden @sm:inline-flex"
               />
-              <PriorityDot priority={row.priority} className="@sm:hidden" />
             </>
           )}
 
