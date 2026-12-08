@@ -2156,6 +2156,60 @@ describe("Admetos teams (ADR 0042, 0044)", () => {
     expect((await events("task.approved")).map((e) => e.actorId)).toEqual([BOB]);
   });
 
+  async function heldForDesign(approvalsRequired: number) {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    await seedPeople(ws);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("users", { clerkId: CAT, email: `${CAT}@example.com`, name: CAT });
+      await ctx.db.insert("memberships", { workspaceId: ws, userClerkId: CAT, role: "member", joinedAt: Date.now() });
+    });
+    await deliver(footing(BOB, [DESIGN], 2));
+    await deliver(footing(CAT, [DESIGN], 2));
+    const held = envelope(GOVERN_CALL_APPROVAL_REQUESTED, {
+      handle: HANDLE,
+      approvalsRequired,
+      approverTeam: DESIGN,
+      object: { is: "work", title: "Approve drop_table in warehouse", state: "open" },
+    });
+    expect((await deliver({ ...held, subject: CALL_URN })).status).toBe(204);
+    const task = (await t.run(async (ctx) => (await ctx.db.query("tasks").collect()).find((x) => x.sourceUrn === CALL_URN)))!;
+    return { ws, task };
+  }
+  const CAT = "usr_cat000001";
+  const reload = (id: Id<"tasks">) => t.run(async (ctx) => ctx.db.get(id));
+
+  it("asks only the approving team: the queue leaves the task out for everyone else", async () => {
+    const { task } = await heldForDesign(1);
+    const queue = (subject: string) => t.withIdentity({ subject }).query(api.tasks.pendingApprovals, {});
+    expect((await queue(BOB)).map((x) => x.taskId)).toEqual([task._id]);
+    expect(await queue(ADA)).toEqual([]);
+    // Ada joins the team: now she is asked too.
+    await deliver(footing(ADA, [DESIGN], 2));
+    expect((await queue(ADA)).map((x) => x.taskId)).toEqual([task._id]);
+  });
+
+  it("takes back an approval when its giver leaves the team or the workspace", async () => {
+    const { task } = await heldForDesign(2);
+    await t.withIdentity({ subject: BOB }).mutation(api.tasks.approve, { taskId: task._id });
+    expect((await reload(task._id))!.approverIds).toEqual([BOB]);
+    // Bob leaves Design: his approval no longer counts, so Cat's alone does not open the gate.
+    await deliver(footing(BOB, [], 3));
+    expect((await reload(task._id))!.approverIds).toBeUndefined();
+    await t.withIdentity({ subject: CAT }).mutation(api.tasks.approve, { taskId: task._id });
+    const afterCat = (await reload(task._id))!;
+    expect(afterCat.approverIds).toEqual([CAT]);
+    expect(afterCat.approvedAt).toBeUndefined();
+    // Cat is removed from the workspace: hers goes too.
+    await deliver(accounts(ACCOUNTS_MEMBER_REMOVED, { memberId: "mem_c", userId: CAT, reason: "removed", membershipVersion: 3 }));
+    expect((await reload(task._id))!.approverIds).toBeUndefined();
+    // A footing that keeps the team takes nothing back.
+    await deliver(footing(BOB, [DESIGN], 4));
+    await t.withIdentity({ subject: BOB }).mutation(api.tasks.approve, { taskId: task._id });
+    await deliver(footing(BOB, [DESIGN], 5, "admin"));
+    expect((await reload(task._id))!.approverIds).toEqual([BOB]);
+  });
+
   it("refuses a held call whose team it cannot read, rather than letting anyone approve", async () => {
     const ws = await seedWorkspace(ORG);
     await seedSubscription(ORG);
