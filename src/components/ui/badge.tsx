@@ -18,6 +18,10 @@ const badgeVariants = cva(
           "border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         ghost: "[a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         link: "text-primary underline-offset-4 [a&]:hover:underline",
+        // A person or agent on a record, with a remove control at its end.
+        // data-muted="true" fades one that no longer counts.
+        person:
+          "border-border text-foreground gap-1.5 py-1 pr-1 pl-3 text-sm font-normal data-[muted=true]:opacity-60",
       },
     },
     defaultVariants: {

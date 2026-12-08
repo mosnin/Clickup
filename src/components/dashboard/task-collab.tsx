@@ -414,10 +414,9 @@ function Fact({
             ·
           </span>
           <Button
-            variant="link"
+            variant="inline-action"
             size="inline"
             onClick={action.onClick}
-            className="text-xs text-foreground underline-offset-2"
           >
             {action.label}
           </Button>
@@ -480,8 +479,7 @@ export function TaskAssignees({
         return (
           <Badge
             key={id}
-            variant="outline"
-            className="gap-1.5 py-1 pr-1 pl-3 text-sm font-normal"
+            variant="person"
           >
             {person?.kind === "agent" && (
               <Monogram name={person.name} size="sm" />
@@ -673,11 +671,8 @@ export function TaskBlockedBy({
           return (
             <Badge
               key={id}
-              variant="outline"
-              className={cn(
-                "gap-1.5 py-1 pr-1 pl-3 text-sm font-normal",
-                !open && "opacity-60",
-              )}
+              variant="person"
+              data-muted={!open}
             >
               <Link
                 href={`/dashboard/l/${listId}/t/${id}`}
