@@ -52,7 +52,8 @@
       { "filter": "com.admetos.accounts.organization.deleted", "endpoint": "https://www.operate.to/admetos/events" },
       { "filter": "com.admetos.accounts.installation.removed", "endpoint": "https://www.operate.to/admetos/events" },
       { "filter": "com.admetos.accounts.agent.revoked", "endpoint": "https://www.operate.to/admetos/events" },
-      { "filter": "com.admetos.accounts.person.erased", "endpoint": "https://www.operate.to/admetos/events" }
+      { "filter": "com.admetos.accounts.person.erased", "endpoint": "https://www.operate.to/admetos/events" },
+      { "filter": "com.admetos.accounts.signing_key.retired", "endpoint": "https://www.operate.to/admetos/events" }
     ]
   },
   "mcp": {

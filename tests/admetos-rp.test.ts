@@ -24,7 +24,8 @@ vi.mock("@/lib/admetos/revocations", () => ({
     revokeCalls.push({ sid, sub });
     revoked.add(sid);
   },
-  isSessionRevoked: async (sid: string) => revoked.has(sid),
+  isSessionRevoked: async (sid: string | undefined) => !!sid && revoked.has(sid),
+  isSigningKeyRetired: async () => false,
 }));
 
 process.env.ADMETOS_ISSUER = ISSUER;

@@ -5,6 +5,7 @@ import {
   sessionFrom,
   verifyIdToken,
 } from "@/lib/admetos/oidc";
+import { isSessionRevoked } from "@/lib/admetos/revocations";
 import {
   AUTH_COOKIE,
   SESSION_COOKIE,
@@ -59,6 +60,15 @@ export async function GET(req: NextRequest) {
     session = sessionFrom(tokens.id_token, claims, tokens.refresh_token);
   } catch {
     return fail(req, "token");
+  }
+  // ADR 0020: a person who erased their account is never signed in again,
+  // even by an issuer that still knows them.
+  try {
+    if (await isSessionRevoked(session.sid, session.sub)) {
+      return fail(req, "account_deleted");
+    }
+  } catch {
+    return fail(req, "unavailable");
   }
 
   const res = NextResponse.redirect(

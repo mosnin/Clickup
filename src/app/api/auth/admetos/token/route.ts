@@ -56,17 +56,15 @@ export async function GET(req: NextRequest) {
   );
   if (!session) return signedOut();
 
-  if (session.sid) {
-    try {
-      if (await isSessionRevoked(session.sid)) return signedOut();
-    } catch (err) {
-      // Fail closed: a deny-list we cannot read is not a pass.
-      console.error("[admetos] revocation check failed", err);
-      return NextResponse.json(
-        { error: "unavailable" },
-        { status: 503, headers: NO_STORE },
-      );
-    }
+  try {
+    if (await isSessionRevoked(session.sid, session.sub)) return signedOut();
+  } catch (err) {
+    // Fail closed: a deny-list we cannot read is not a pass.
+    console.error("[admetos] revocation check failed", err);
+    return NextResponse.json(
+      { error: "unavailable" },
+      { status: 503, headers: NO_STORE },
+    );
   }
 
   const now = Math.floor(Date.now() / 1000);

@@ -49,12 +49,43 @@ export const ACCOUNTS_INSTALLATION_REMOVED = "com.admetos.accounts.installation.
 export const ACCOUNTS_AGENT_REVOKED = "com.admetos.accounts.agent.revoked";
 /** ADR 0020: the person deleted their Admetos account. Sent per workspace, after member.removed. */
 export const ACCOUNTS_PERSON_ERASED = "com.admetos.accounts.person.erased";
+/**
+ * ADR 0028: an operator retired an Accounts signing key at once because it
+ * may be stolen. Sent in every workspace, with `data.kid` and no `data.org`.
+ */
+export const ACCOUNTS_SIGNING_KEY_RETIRED = "com.admetos.accounts.signing_key.retired";
 
 /** What an erased person is called wherever their work stays behind. */
 export const FORMER_MEMBER = "Former member";
 
 /** Operate's app id in Admetos (ADMETOS_APP_ID in _admetosBus.ts). */
 const OPERATE_APP_ID = "operate";
+
+/**
+ * Where retired signing key ids are kept (a `platformSettings` row, value: the
+ * kids, newest last). One list for the deployment: a key is the issuer's, not
+ * a workspace's. Every Admetos token the Next side verifies is checked
+ * against it (src/lib/admetos/oidc.ts).
+ */
+export const RETIRED_SIGNING_KEYS_SETTING = "admetos.retiredSigningKeys";
+/** Retirements are rare; past this many the oldest is dropped. */
+export const RETIRED_SIGNING_KEYS_MAX = 64;
+const KID = /^[A-Za-z0-9_.:-]{1,128}$/;
+
+/** The kid a `signing_key.retired` event retires, or null for anything else. */
+export function retiredSigningKey(e: InboundEnvelope): string | null {
+  if (e.type !== ACCOUNTS_SIGNING_KEY_RETIRED) return null;
+  return typeof e.data.kid === "string" && KID.test(e.data.kid) ? e.data.kid : null;
+}
+
+/** The retired list after adding `kid`: once, newest last, capped. */
+export function withRetiredKey(list: unknown, kid: string): string[] {
+  const kids = Array.isArray(list)
+    ? list.filter((k): k is string => typeof k === "string" && k !== kid)
+    : [];
+  kids.push(kid);
+  return kids.slice(-RETIRED_SIGNING_KEYS_MAX);
+}
 
 /** What Operate subscribes to, one subscription per type. */
 export const CONSUMED_EVENT_TYPES = [
@@ -70,6 +101,7 @@ export const CONSUMED_EVENT_TYPES = [
   ACCOUNTS_INSTALLATION_REMOVED,
   ACCOUNTS_AGENT_REVOKED,
   ACCOUNTS_PERSON_ERASED,
+  ACCOUNTS_SIGNING_KEY_RETIRED,
 ] as const;
 
 /** Govern's agent id, the same id Admetos agent tokens carry as `agent.id`. */
@@ -504,4 +536,63 @@ export function accountsAction(e: InboundEnvelope): AccountsAction | null {
     default:
       return null;
   }
+}
+
+// ── Erasure (ADR 0020) ──────────────────────────────────────────────────
+
+/** `@[Name](actorId)`, the mention token (_markdown.ts MENTION). */
+const MENTION_TOKEN = /@\[([^\]\n]+)\]\(([^)\s]+)\)/g;
+
+/**
+ * `text` with every mention token pointing at `userId` renamed to Former
+ * member, and the names those tokens carried, so the copies that hold only a
+ * name can be found by them. Tokens for anyone else stay as written.
+ */
+export function eraseMentionTokens(
+  text: string,
+  userId: string,
+): { text: string; names: string[] } {
+  const names: string[] = [];
+  const out = text.replace(MENTION_TOKEN, (whole, name: string, id: string) => {
+    if (id.trim() !== userId) return whole;
+    const n = name.trim();
+    if (n && n !== FORMER_MEMBER) names.push(n);
+    return `@[${FORMER_MEMBER}](${id})`;
+  });
+  return { text: out, names };
+}
+
+function erasable(names: Iterable<string>): string[] {
+  return [...new Set(names)]
+    .filter((n) => n && n !== FORMER_MEMBER)
+    .sort((a, b) => b.length - a.length);
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * A preview with the token already flattened (`@Ada Lovelace`, as inbox
+ * snippets and notification bodies hold it): each of `names` written as a
+ * whole `@name` becomes `@Former member`. Longest first, so a full name is
+ * not half-replaced by its first word.
+ */
+export function eraseMentionNames(text: string, names: Iterable<string>): string {
+  let out = text;
+  for (const name of erasable(names)) {
+    out = out.replace(
+      new RegExp(`@${escapeRegExp(name)}(?![\\p{L}\\p{N}_])`, "gu"),
+      `@${FORMER_MEMBER}`,
+    );
+  }
+  return out;
+}
+
+/** "Ada mentioned you": a notification title that opens with one of `names`. */
+export function eraseLeadingName(title: string, names: Iterable<string>): string {
+  for (const name of erasable(names)) {
+    if (title.startsWith(`${name} `)) {
+      return `${FORMER_MEMBER}${title.slice(name.length)}`;
+    }
+  }
+  return title;
 }

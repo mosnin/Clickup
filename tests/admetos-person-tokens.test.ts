@@ -42,6 +42,11 @@ afterAll(() => {
 const modules = import.meta.glob("../convex/**/*.*s");
 let t: TestConvex<typeof schema>;
 
+// The key set asks Convex whether Admetos retired a key; so does this one.
+vi.mock("@/lib/admetos/revocations", () => ({
+  isSigningKeyRetired: async (kid: string) =>
+    await t.query(api.users.isAdmetosSigningKeyRetired, { kid }),
+}));
 vi.mock("@/lib/admetos/agent-registry", () => ({
   registerAgentToken: async (args: Record<string, unknown>) => {
     await t.mutation(

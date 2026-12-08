@@ -105,6 +105,7 @@ export const registerPersonToken = mutation({
       );
     }
     if (user.suspendedAt) refuse("account_suspended", "Account suspended");
+    if (user.erasedAt) refuse("account_deleted", "This account was deleted");
     const membership = await ctx.db
       .query("memberships")
       .withIndex("by_user_and_workspace", (q) =>

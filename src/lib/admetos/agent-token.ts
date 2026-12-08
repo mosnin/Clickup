@@ -5,7 +5,7 @@ import {
   ADMETOS_APP_AUDIENCE,
   MIN_AGENT_TOKEN_SECRET_LENGTH,
 } from "@convex/_admetos";
-import { discover, keySet } from "./oidc";
+import { discover, issuerKeys } from "./oidc";
 import { registerAgentToken, registerPersonToken } from "./agent-registry";
 
 // Admetos access tokens on /api/mcp. Two kinds arrive, both 5-minute ES256
@@ -142,19 +142,10 @@ async function verifySignature(
       typ: "at+jwt",
       clockTolerance: 30,
     };
-    try {
-      return (
-        await jwtVerify(token, await keySet(discovery, false, traceId), options)
-      ).payload;
-    } catch (err) {
-      // One reload covers a key rotation inside the cache window.
-      if ((err as { code?: string }).code !== "ERR_JWKS_NO_MATCHING_KEY") {
-        throw err;
-      }
-      return (
-        await jwtVerify(token, await keySet(discovery, true, traceId), options)
-      ).payload;
-    }
+    // The sign-in's key set (oidc.ts): one cache, one cooldown, and a key
+    // Admetos retired is refused here as everywhere.
+    return (await jwtVerify(token, issuerKeys(discovery, traceId), options))
+      .payload;
   } catch (err) {
     const code = (err as { code?: string }).code;
     if (typeof code === "string" && code.startsWith("ERR_")) {

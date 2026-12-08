@@ -18,7 +18,9 @@ import {
   openSecret,
   parseEnvelope,
   secretAad,
-  FORMER_MEMBER,
+  RETIRED_SIGNING_KEYS_SETTING,
+  retiredSigningKey,
+  withRetiredKey,
 } from "./_admetosInbound";
 import {
   blockAdmetosAgent,
@@ -30,7 +32,7 @@ import { noteTrace } from "./_admetosTrace";
 import { createTaskFromActionItem, settleHeldCall } from "./_admetosIntake";
 import type { Actor } from "./_agentAuth";
 import { unownedMarker } from "./_admetos";
-import { roomKey } from "../src/lib/buzz/bridge";
+import { erasePerson } from "./_admetosErasure";
 
 // POST /admetos/events: the Admetos event bus delivering Govern's agent
 // events and Podium's action items (rules in _admetosInbound.ts). Signature first, then one mutation
@@ -70,7 +72,10 @@ import { roomKey } from "../src/lib/buzz/bridge";
 //     then erases Operate's copy of them: the profile row keeps only its id
 //     and reads "Former member", their own settings, inbox, presence and
 //     OAuth grants go, and the names copied onto this workspace's records
-//     (and their personal space's) are replaced.
+//     (and their personal space's) are replaced (convex/_admetosErasure.ts).
+//   - signing_key.retired (ADR 0028, no org: the key is the issuer's) is
+//     remembered for the deployment, and every Admetos token verified from
+//     then on is refused if that key signed it.
 // The records themselves stay: deleting work is a decision for a person,
 // and a platform admin can still export it.
 
@@ -151,13 +156,26 @@ export const apply = internalMutation({
         ),
       }),
     ),
+    // signing_key.retired: the kid to refuse from now on, whichever org's
+    // subscription delivered it.
+    retiredKid: v.optional(v.string()),
     // The delivery's trace (continueTrace): what this event causes Operate
     // to publish goes out on it (convex/_admetosTrace.ts).
     traceId: v.optional(v.string()),
   },
   handler: async (
     ctx,
-    { orgId, eventId, type, action, accounts, actionItem: item, heldCall, traceId },
+    {
+      orgId,
+      eventId,
+      type,
+      action,
+      accounts,
+      actionItem: item,
+      heldCall,
+      retiredKid,
+      traceId,
+    },
   ) => {
     noteTrace(ctx.db, traceId);
     const seen = await ctx.db
@@ -173,6 +191,10 @@ export const apply = internalMutation({
       type,
       receivedAt: Date.now(),
     });
+    if (retiredKid) {
+      await retireSigningKey(ctx, retiredKid);
+      return { outcome: "applied" as const, paused: 0 };
+    }
     if (!action && !item && !accounts && !heldCall) {
       return { outcome: "ignored" as const, paused: 0 };
     }
@@ -238,6 +260,30 @@ export const apply = internalMutation({
     return { outcome: "applied" as const, paused };
   },
 });
+
+/**
+ * Remember a retired signing key for the deployment. The Next side refuses a
+ * token signed with it from the next verification on (src/lib/admetos/oidc.ts
+ * asks users.isAdmetosSigningKeyRetired), on every instance, rather than when
+ * its cached key set runs out.
+ */
+async function retireSigningKey(ctx: MutationCtx, kid: string) {
+  const row = await ctx.db
+    .query("platformSettings")
+    .withIndex("by_key", (q) => q.eq("key", RETIRED_SIGNING_KEYS_SETTING))
+    .first();
+  const value = withRetiredKey(row?.value, kid);
+  if (row) {
+    await ctx.db.patch(row._id, { value, updatedByClerkId: "admetos", updatedAt: Date.now() });
+  } else {
+    await ctx.db.insert("platformSettings", {
+      key: RETIRED_SIGNING_KEYS_SETTING,
+      value,
+      updatedByClerkId: "admetos",
+      updatedAt: Date.now(),
+    });
+  }
+}
 
 /**
  * Pause each active agent (the agent page's pause, which requireAgentByKey
@@ -409,192 +455,6 @@ async function applyAccounts(
   return paused;
 }
 
-/**
- * Erase Operate's copy of a person whose Admetos account is gone (ADR 0020).
- * Idempotent: every step is a delete or an overwrite with the same value.
- *
- * The profile row is one per person, not per workspace, and the account it
- * mirrors no longer exists, so it keeps only its id (records still point at
- * it) and every reader shows "Former member". What only that person used
- * (appearance, layouts, favourites, notifications, their mention inbox,
- * presence, read markers, and every OAuth grant they approved, wherever its
- * agent lives) is deleted. Work in this workspace, and in their personal
- * space, stays; the names copied onto it are replaced. Another workspace's
- * copies wait for that workspace's own event.
- *
- * Most copies carry the person's id next to their name and are renamed by
- * id. A few carry only the name (a channel's last-message line, who retracted
- * a plan node, who wrote a page or chat mention); those are renamed by the
- * names this workspace's id-linked copies held, collected before they were
- * replaced, so the second workspace's event still finds them after the
- * profile row lost the name.
- */
-async function erasePerson(
-  ctx: MutationCtx,
-  workspaceId: Id<"workspaces">,
-  userId: string,
-  person: Doc<"users"> | null,
-): Promise<void> {
-  const oldNames = new Set<string>();
-  const remember = (name: string | undefined) => {
-    if (name && name !== FORMER_MEMBER) oldNames.add(name);
-  };
-  if (person && !person.erasedAt) {
-    remember(person.name);
-    await ctx.db.patch(person._id, {
-      name: FORMER_MEMBER,
-      email: "",
-      emailVerified: undefined,
-      imageUrl: undefined,
-      suspendedReason: undefined,
-      erasedAt: Date.now(),
-    });
-  }
-
-  const own = [
-    ctx.db.query("uiPreferences").withIndex("by_user", (q) => q.eq("userClerkId", userId)).collect(),
-    ctx.db.query("screenLayouts").withIndex("by_user", (q) => q.eq("userClerkId", userId)).collect(),
-    ctx.db.query("favorites").withIndex("by_user", (q) => q.eq("userClerkId", userId)).collect(),
-    ctx.db.query("notifications").withIndex("by_user", (q) => q.eq("userClerkId", userId)).collect(),
-    ctx.db.query("mentions").withIndex("by_user", (q) => q.eq("mentionedClerkId", userId)).collect(),
-    ctx.db.query("presence").withIndex("by_actor", (q) => q.eq("actorId", userId)).collect(),
-    ctx.db.query("channelReads").withIndex("by_actor", (q) => q.eq("actorId", userId)).collect(),
-    // A grant with no account behind it: a personal agent's token would
-    // otherwise keep working, since it is checked against the id alone.
-    ctx.db.query("oauthAuthorizationCodes").withIndex("by_user", (q) => q.eq("userClerkId", userId)).collect(),
-    ctx.db.query("oauthAccessTokens").withIndex("by_user", (q) => q.eq("userClerkId", userId)).collect(),
-  ];
-  for (const rows of await Promise.all(own)) {
-    for (const row of rows) await ctx.db.delete(row._id);
-  }
-
-  // Names copied onto this workspace's records, and onto their personal
-  // space's, which no workspace event would otherwise reach.
-  const scopes = [
-    { scopeType: "workspace" as const, scopeId: String(workspaceId) },
-    { scopeType: "user" as const, scopeId: userId },
-  ];
-  const inScope = (e: { scopeType: string; scopeId: string }) =>
-    scopes.some((s) => s.scopeType === e.scopeType && s.scopeId === e.scopeId);
-
-  const authored = await ctx.db
-    .query("events")
-    .withIndex("by_actor", (q) => q.eq("actorType", "user").eq("actorId", userId))
-    .collect();
-  for (const e of authored) {
-    if (inScope(e) && e.actorName !== FORMER_MEMBER) {
-      remember(e.actorName);
-      await ctx.db.patch(e._id, { actorName: FORMER_MEMBER });
-    }
-  }
-  const aboutThem = await ctx.db
-    .query("events")
-    .withIndex("by_actor", (q) => q.eq("actorType", "system").eq("actorId", "admetos"))
-    .collect();
-  for (const e of aboutThem) {
-    if (inScope(e) && e.entityId === userId && e.entityTitle !== FORMER_MEMBER) {
-      await ctx.db.patch(e._id, { entityTitle: FORMER_MEMBER });
-    }
-  }
-
-  const pages: Doc<"pages">[] = [];
-  const nodes: Doc<"planNodes">[] = [];
-  for (const s of scopes) {
-    pages.push(
-      ...(await ctx.db
-        .query("pages")
-        .withIndex("by_scope", (q) => q.eq("scopeType", s.scopeType).eq("scopeId", s.scopeId))
-        .collect()),
-    );
-    nodes.push(
-      ...(await ctx.db
-        .query("planNodes")
-        .withIndex("by_scope_and_kind", (q) =>
-          q.eq("scopeType", s.scopeType).eq("scopeId", s.scopeId),
-        )
-        .collect()),
-    );
-  }
-  for (const page of pages) {
-    const patch: Partial<Doc<"pages">> = {};
-    if (page.createdByActorId === userId && page.createdByName !== FORMER_MEMBER) {
-      remember(page.createdByName);
-      patch.createdByName = FORMER_MEMBER;
-    }
-    if (page.updatedByActorId === userId && page.updatedByName !== FORMER_MEMBER) {
-      remember(page.updatedByName);
-      patch.updatedByName = FORMER_MEMBER;
-    }
-    if (Object.keys(patch).length) await ctx.db.patch(page._id, patch);
-    const revisions = await ctx.db
-      .query("pageRevisions")
-      .withIndex("by_page", (q) => q.eq("pageId", page._id))
-      .collect();
-    for (const r of revisions) {
-      if (r.actorId === userId && r.actorName !== FORMER_MEMBER) {
-        remember(r.actorName);
-        await ctx.db.patch(r._id, { actorName: FORMER_MEMBER });
-      }
-    }
-  }
-  for (const n of nodes) {
-    const patch: Partial<Doc<"planNodes">> = {};
-    if (n.authorId === userId && n.authorName !== FORMER_MEMBER) {
-      remember(n.authorName);
-      patch.authorName = FORMER_MEMBER;
-    }
-    if (n.acceptedByClerkId === userId && n.acceptedByName !== FORMER_MEMBER) {
-      remember(n.acceptedByName);
-      patch.acceptedByName = FORMER_MEMBER;
-    }
-    if (Object.keys(patch).length) await ctx.db.patch(n._id, patch);
-  }
-
-  // The copies that carry only a name.
-  if (oldNames.size === 0) return;
-  for (const n of nodes) {
-    if (n.retractedByName && oldNames.has(n.retractedByName)) {
-      await ctx.db.patch(n._id, { retractedByName: FORMER_MEMBER });
-    }
-  }
-  const mentionParents: { parentType: "page" | "room"; parentId: string }[] =
-    pages.map((p) => ({ parentType: "page" as const, parentId: p._id }));
-  for (const s of scopes) {
-    const channels = await ctx.db
-      .query("channels")
-      .withIndex("by_scope", (q) => q.eq("scopeType", s.scopeType).eq("scopeId", s.scopeId))
-      .collect();
-    for (const c of channels) {
-      if (c.lastMessageByName && oldNames.has(c.lastMessageByName)) {
-        await ctx.db.patch(c._id, { lastMessageByName: FORMER_MEMBER });
-      }
-    }
-    const rooms = await ctx.db
-      .query("buzzChannels")
-      .withIndex("by_scope_channel", (q) =>
-        q.eq("scopeType", s.scopeType).eq("scopeId", s.scopeId),
-      )
-      .collect();
-    for (const room of rooms) {
-      mentionParents.push({ parentType: "room", parentId: roomKey(s, room.channelId) });
-    }
-  }
-  // Page and chat mentions of other people say who wrote them by name.
-  for (const parent of mentionParents) {
-    const mentions = await ctx.db
-      .query("mentions")
-      .withIndex("by_parent", (q) =>
-        q.eq("parentType", parent.parentType).eq("parentId", parent.parentId),
-      )
-      .collect();
-    for (const m of mentions) {
-      if (m.byName && oldNames.has(m.byName)) {
-        await ctx.db.patch(m._id, { byName: FORMER_MEMBER });
-      }
-    }
-  }
-}
-
 function reply(status: number, error?: string): Response {
   return error
     ? Response.json({ error }, { status })
@@ -664,6 +524,7 @@ async function receiveOn(
     accounts: accountsAction(envelope) ?? undefined,
     actionItem: actionItem(envelope) ?? callApproval(envelope) ?? undefined,
     heldCall: callApprovalUpdate(envelope) ?? undefined,
+    retiredKid: retiredSigningKey(envelope) ?? undefined,
     traceId,
   });
   return reply(204);
