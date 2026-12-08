@@ -978,7 +978,7 @@ describe("oauth CORS", () => {
       "https://chatgpt.com",
     );
     // Bearer only: the origin is readable, credentials are never allowed.
-    expect(credentialed["Access-Control-Allow-Credentials"]).toBeUndefined();
+    expect("Access-Control-Allow-Credentials" in credentialed).toBe(false);
   });
 
   it("advertises CORS on OAuth JSON so a browser client can read discovery", () => {
