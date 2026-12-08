@@ -8,6 +8,7 @@ import {
   accountsAction,
   actionItem,
   callApproval,
+  callApprovalEscalation,
   callApprovalUpdate,
   WEBHOOK_SIGNATURE_HEADER,
   type AccountsAction,
@@ -31,7 +32,7 @@ import {
 import { emitEvent } from "./events";
 import { continueTrace, logAdmetosRequest } from "./_admetosBus";
 import { noteTrace } from "./_admetosTrace";
-import { createTaskFromActionItem, settleHeldCall } from "./_admetosIntake";
+import { createTaskFromActionItem, escalateHeldCall, settleHeldCall } from "./_admetosIntake";
 import type { Actor } from "./_agentAuth";
 import { admitMembershipChange, unownedMarker } from "./_admetos";
 import { erasePerson } from "./_admetosErasure";
@@ -172,6 +173,8 @@ export const apply = internalMutation({
         ),
       }),
     ),
+    // Govern handed a held call's team obligation to the org's admins (ADR 0044 decision 3d).
+    escalated: v.optional(v.object({ sourceUrn: v.string(), team: v.string() })),
     // A hold the Admetos agent registry put on, or took off, one of Operate's agents (ADR 0055).
     hold: v.optional(
       v.object({
@@ -198,6 +201,7 @@ export const apply = internalMutation({
       accounts,
       actionItem: item,
       heldCall,
+      escalated,
       hold,
       retiredKid,
       traceId,
@@ -221,7 +225,7 @@ export const apply = internalMutation({
       await retireSigningKey(ctx, retiredKid);
       return { outcome: "applied" as const, paused: 0 };
     }
-    if (!action && !item && !accounts && !heldCall && !hold) {
+    if (!action && !item && !accounts && !heldCall && !escalated && !hold) {
       return { outcome: "ignored" as const, paused: 0 };
     }
 
@@ -260,6 +264,10 @@ export const apply = internalMutation({
     if (heldCall) {
       await settleHeldCall(ctx, workspace._id, heldCall);
       return { outcome: "applied" as const, paused: 0 };
+    }
+    if (escalated) {
+      const moved = await escalateHeldCall(ctx, workspace._id, escalated);
+      return { outcome: moved ? ("applied" as const) : ("ignored" as const), paused: 0 };
     }
     if (hold) {
       const paused = await applyHold(ctx, workspace._id, hold);
@@ -678,6 +686,7 @@ async function receiveOn(
     accounts: accountsAction(envelope) ?? undefined,
     actionItem: actionItem(envelope) ?? callApproval(envelope) ?? undefined,
     heldCall: callApprovalUpdate(envelope) ?? undefined,
+    escalated: callApprovalEscalation(envelope) ?? undefined,
     hold: holdAction(envelope) ?? undefined,
     retiredKid: retiredSigningKey(envelope) ?? undefined,
     traceId,

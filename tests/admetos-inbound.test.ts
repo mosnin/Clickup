@@ -11,6 +11,7 @@ import {
   GOVERN_AGENT_STATUS_CHANGED,
   PODIUM_ACTION_ITEM_CREATED,
   GOVERN_CALL_APPROVAL_REQUESTED,
+  GOVERN_CALL_APPROVAL_ESCALATED,
   GOVERN_CALL_APPROVAL_DECIDED,
   GOVERN_CALL_APPROVAL_EXECUTED,
   ACCOUNTS_AGENT_REVOKED,
@@ -2208,6 +2209,45 @@ describe("Admetos teams (ADR 0042, 0044)", () => {
     await t.withIdentity({ subject: BOB }).mutation(api.tasks.approve, { taskId: task._id });
     await deliver(footing(BOB, [DESIGN], 5, "admin"));
     expect((await reload(task._id))!.approverIds).toEqual([BOB]);
+  });
+
+  it("hands the task to the admins when Govern escalates it, and asks them only", async () => {
+    const { ws, task } = await heldForDesign(2);
+    await t.run(async (ctx) => {
+      const ada = (await ctx.db.query("memberships").collect()).find((m) => m.workspaceId === ws && m.userClerkId === ADA)!;
+      await ctx.db.patch(ada._id, { role: "admin" });
+    });
+    // Bob, in Design, approved; then Design could no longer reach two people.
+    await t.withIdentity({ subject: BOB }).mutation(api.tasks.approve, { taskId: task._id });
+    const escalated = (team: string, id = "evt_esc") => ({
+      ...envelope(GOVERN_CALL_APPROVAL_ESCALATED, { handle: HANDLE, team, reason: "team_unreachable", needs: [{ count: 2, approvers: ["person"], role: "admin" }] }),
+      id,
+      subject: CALL_URN,
+    });
+    // Another team's escalation moves nothing.
+    expect(await deliver(escalated(SUPPORT, "evt_other"))).toMatchObject({ status: 204 });
+    expect((await reload(task._id))!.approverTeamId).toBe(DESIGN);
+    expect((await deliver(escalated(DESIGN))).status).toBe(204);
+    const moved = (await reload(task._id))!;
+    expect(moved).toMatchObject({ approverRole: "admin" });
+    expect(moved.approverTeamId).toBeUndefined();
+    // Bob is not an admin: his approval no longer counts, here as at Govern.
+    expect(moved.approverIds).toBeUndefined();
+    expect(moved.description).toContain("2 admins approve");
+    // Cat (in Design, not an admin) can no longer approve; Ada (an admin) is asked and can.
+    await expect(t.withIdentity({ subject: CAT }).mutation(api.tasks.approve, { taskId: task._id })).rejects.toThrow(/Only admins/);
+    const queue = (subject: string) => t.withIdentity({ subject }).query(api.tasks.pendingApprovals, {});
+    expect(await queue(CAT)).toEqual([]);
+    expect((await queue(ADA)).map((x) => x.taskId)).toEqual([task._id]);
+    await t.withIdentity({ subject: ADA }).mutation(api.tasks.approve, { taskId: task._id });
+    expect((await reload(task._id))!.approverIds).toEqual([ADA]);
+    // A redelivery under a new id changes nothing.
+    expect((await deliver(escalated(DESIGN, "evt_esc2"))).status).toBe(204);
+    expect((await reload(task._id))!.approverIds).toEqual([ADA]);
+  });
+
+  it("subscribes to call_approval.escalated", () => {
+    expect(CONSUMED_EVENT_TYPES).toContain(GOVERN_CALL_APPROVAL_ESCALATED);
   });
 
   it("refuses a held call whose team it cannot read, rather than letting anyone approve", async () => {

@@ -54,6 +54,7 @@
       { "filter": "com.admetos.govern.call_approval.requested", "endpoint": "https://www.operate.to/admetos/events" },
       { "filter": "com.admetos.govern.call_approval.decided", "endpoint": "https://www.operate.to/admetos/events" },
       { "filter": "com.admetos.govern.call_approval.executed", "endpoint": "https://www.operate.to/admetos/events" },
+      { "filter": "com.admetos.govern.call_approval.escalated", "endpoint": "https://www.operate.to/admetos/events" },
       { "filter": "com.admetos.accounts.member.removed", "endpoint": "https://www.operate.to/admetos/events" },
       { "filter": "com.admetos.accounts.member.role_changed", "endpoint": "https://www.operate.to/admetos/events" },
       { "filter": "com.admetos.accounts.member.teams_changed", "endpoint": "https://www.operate.to/admetos/events" },

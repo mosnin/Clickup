@@ -580,6 +580,10 @@ export default defineSchema({
     // Admetos ADR 0044: only people in this team (membership admetosTeams)
     // may approve or complete it. Set from Govern's approverTeam.
     approverTeamId: v.optional(v.string()),
+    // ADR 0044 decision 3d: the team could no longer reach its quorum and
+    // Govern handed the call to the org's admins; only an owner or admin of
+    // the workspace may approve or complete it now.
+    approverRole: v.optional(v.literal("admin")),
     // Where the held tool call behind this task ended up, as Govern reported
     // it (call_approval.decided, then .executed; src/lib/call-approval.ts).
     // Absent while it waits, and for every task that is not a held call.

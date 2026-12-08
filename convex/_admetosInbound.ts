@@ -40,6 +40,8 @@ export const GOVERN_CALL_APPROVAL_REQUESTED = "com.admetos.govern.call_approval.
 export const GOVERN_CALL_APPROVAL_DECIDED = "com.admetos.govern.call_approval.decided";
 /** The gateway ran an approved call, or would not: executed, failed, refused. */
 export const GOVERN_CALL_APPROVAL_EXECUTED = "com.admetos.govern.call_approval.executed";
+/** Admetos ADR 0044 decision 3d: the approving team could no longer reach its quorum; the org's admins approve it now. */
+export const GOVERN_CALL_APPROVAL_ESCALATED = "com.admetos.govern.call_approval.escalated";
 
 /** ACCOUNTS_EVENT_TYPES in @admetos/contracts: a footing in a workspace changed or ended. */
 export const ACCOUNTS_MEMBER_REMOVED = "com.admetos.accounts.member.removed";
@@ -116,6 +118,7 @@ export const CONSUMED_EVENT_TYPES = [
   GOVERN_CALL_APPROVAL_REQUESTED,
   GOVERN_CALL_APPROVAL_DECIDED,
   GOVERN_CALL_APPROVAL_EXECUTED,
+  GOVERN_CALL_APPROVAL_ESCALATED,
   ACCOUNTS_MEMBER_REMOVED,
   ACCOUNTS_MEMBER_ROLE_CHANGED,
   ACCOUNTS_MEMBER_TEAMS_CHANGED,
@@ -587,6 +590,37 @@ export function callApprovalUpdate(e: InboundEnvelope): CallApprovalUpdate | nul
   const value = e.data[field.key];
   if (typeof value !== "string" || !field.allowed.includes(value)) return null;
   return { sourceUrn: e.subject!, status: value as CallApprovalStatus };
+}
+
+/** A held call's approving team handed it to the org's admins (Govern's `call_approval.escalated`). */
+export type CallApprovalEscalation = {
+  /** `urn:admetos:govern:call_approval:<handle>`: the task links `from` it. */
+  sourceUrn: string;
+  /** The team it was held for; only a task held for that team moves. */
+  team: string;
+};
+
+/**
+ * Govern names the held call in `subject` and the team in `data.team`, with
+ * `data.reason` `team_unreachable`. Anything else is acknowledged and ignored.
+ */
+export function callApprovalEscalation(e: InboundEnvelope): CallApprovalEscalation | null {
+  if (e.type !== GOVERN_CALL_APPROVAL_ESCALATED) return null;
+  const subject = parseUrn(e.subject);
+  if (!subject || subject.app !== "govern" || subject.kind !== "call_approval" || !APPROVAL_HANDLE.test(subject.id)) {
+    return null;
+  }
+  if (e.data.handle !== undefined && e.data.handle !== subject.id) return null;
+  if (e.data.reason !== "team_unreachable") return null;
+  const team = e.data.team;
+  if (typeof team !== "string" || !ADMETOS_TEAM_ID.test(team)) return null;
+  return { sourceUrn: e.subject!, team };
+}
+
+/** A held call's description once it went to the admins. */
+export function adminsDescription(approvalsRequired: number, subject: string): string {
+  const who = approvalsRequired === 1 ? "an admin approves" : `${approvalsRequired} admins approve`;
+  return `Held until ${who} it. Details: ${ADMETOS_LINK_BASE}${subject}`;
 }
 
 // ── Accounts: access ending or narrowing ────────────────────────────────
