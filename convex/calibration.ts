@@ -1,11 +1,12 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { requireIdentity, requireProjectAccess, requireScopeAccess } from "./_authz";
 import { resolveEnvelope } from "./dataStream";
 import { emitEvent } from "./events";
-import { checkClaimHorizon } from "./_planLevels";
+import { checkClaimHorizon, levelOfNode } from "./_planLevels";
+import { readCascade, type GradedVerdict } from "../src/lib/plan-level";
 import { expectationVerdict, readClaim } from "./_admetosClaims";
 
 // Grading a decision against what it claimed.
@@ -324,6 +325,8 @@ export const forScope = query({
       decidedByName: string;
       expectation: unknown;
       outcome: { verdict: string; value: number; checkedAt: number } | null;
+      level: string;
+      cascade: Awaited<ReturnType<typeof cascadeFor>>;
     }[] = [];
 
     for (const row of rows) {
@@ -338,10 +341,64 @@ export const forScope = query({
         decidedByName: row.acceptedByName ?? row.authorName,
         expectation: row.expectation as unknown,
         outcome: row.outcome ?? null,
+        level: await levelOfNode(ctx, row),
+        cascade: await cascadeFor(ctx, row),
       });
       if (out.length >= limit) break;
     }
     return out;
+  },
+});
+
+/**
+ * A decision's claim read with the claims that served it (src/lib/plan-level.ts
+ * `readCascade`): did a missed strategy miss because the bet was wrong while
+ * the tactics under it held, or because the tactics missed too?
+ *
+ * The children are the live decisions on live questions whose `servesId` names
+ * this decision, in the same scope. Null when nothing serves it, which is
+ * every operational decision and most others: a reading with nothing under it
+ * would be a sentence about an absence.
+ */
+export async function cascadeFor(
+  ctx: QueryCtx,
+  decision: Doc<"planNodes">,
+): Promise<ReturnType<typeof readCascade> | null> {
+  const questions = (
+    await ctx.db
+      .query("planNodes")
+      .withIndex("by_serves", (q) => q.eq("servesId", decision._id))
+      .collect()
+  ).filter(
+    (q) => q.kind === "question" && q.retractedAt === undefined && q.scopeId === decision.scopeId,
+  );
+  if (questions.length === 0) return null;
+  const children: GradedVerdict[] = [];
+  for (const question of questions) {
+    const decisions = await ctx.db
+      .query("planNodes")
+      .withIndex("by_parent", (q) => q.eq("parentId", question._id))
+      .collect();
+    for (const d of decisions) {
+      if (d.kind !== "decision" || d.retractedAt !== undefined || d.expectation === undefined) continue;
+      children.push(d.outcome?.verdict ?? "pending");
+    }
+  }
+  return readCascade(decision.outcome?.verdict ?? "pending", children);
+}
+
+/** The cascade reading for one decision, access-checked like the plan. */
+export const cascade = query({
+  args: { decisionId: v.id("planNodes") },
+  handler: async (ctx, { decisionId }) => {
+    const decision = await ctx.db.get(decisionId);
+    if (!decision || decision.kind !== "decision" || !decision.projectId) return null;
+    try {
+      await requireProjectAccess(ctx, decision.projectId);
+    } catch {
+      return null;
+    }
+    return await cascadeFor(ctx, decision);
   },
 });
 

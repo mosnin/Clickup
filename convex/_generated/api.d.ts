@@ -92,6 +92,7 @@ import type * as favorites from "../favorites.js";
 import type * as fieldLibrary from "../fieldLibrary.js";
 import type * as forms from "../forms.js";
 import type * as gates from "../gates.js";
+import type * as goalLinks from "../goalLinks.js";
 import type * as goals from "../goals.js";
 import type * as health from "../health.js";
 import type * as homeOverview from "../homeOverview.js";
@@ -254,6 +255,7 @@ declare const fullApi: ApiFromModules<{
   fieldLibrary: typeof fieldLibrary;
   forms: typeof forms;
   gates: typeof gates;
+  goalLinks: typeof goalLinks;
   goals: typeof goals;
   health: typeof health;
   homeOverview: typeof homeOverview;
