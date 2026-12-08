@@ -29,6 +29,14 @@ export const EVENT_LABEL: Record<string, string> = {
   "sprint.updated": "updated sprint",
   "task.approved": "approved",
   "task.approval_requested": "requested approval on",
+  // Gates (src/lib/gate.ts). Plain on purpose: a gate is a fact about where
+  // work stands, not an alarm.
+  "gate.requested": "asked for the gate on",
+  "gate.evidence_attached": "added evidence to",
+  "gate.verified": "checked evidence on",
+  "gate.approved": "approved",
+  "gate.decided": "decided the gate on",
+  "gate.withdrawn": "took down a gate on",
   "task.handoff": "handed off",
   "task.overdue": "flagged overdue",
   "task.claim_expired": "expired a claim on",
@@ -41,6 +49,8 @@ export const EVENT_LABEL: Record<string, string> = {
   "agent.stopped": "was stopped by a teammate",
   "agent.resumed": "was cleared to work again",
   "agent.paused": "was paused",
+  "agent.created": "was added",
+  "agent.removed": "was removed",
   // A person's footing in the workspace changed in Admetos and Operate
   // followed (convex/admetosInbound.ts): the record of who lost access.
   "member.removed": "removed from the workspace",

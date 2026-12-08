@@ -33,7 +33,7 @@ export function TooltipContent({ title, rows, children }: TooltipContentProps) {
             >
               <div className="flex items-center gap-2">
                 <span
-                  className="size-2.5 shrink-0 rounded-[2px]"
+                  className="size-2.5 shrink-0 rounded-xs"
                   style={{ backgroundColor: row.color }}
                 />
                 <span className="text-chart-tooltip-muted text-sm">

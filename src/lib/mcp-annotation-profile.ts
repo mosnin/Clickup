@@ -11,6 +11,12 @@ export const DIRECTORY_EXCLUDED_TOOLS = new Set([
   // connections retain payment initiation and settlement.
   "buy_credits",
   "settle_payment",
+  // Gates postdate the reviewed directory submission. They stay on custom
+  // MCP connections and the Admetos profile; adding them to the directory is
+  // a resubmission, made on purpose, not as a side effect of shipping them.
+  "read_gate",
+  "request_gate",
+  "attach_evidence",
 ]);
 
 type AnnotationFacts = {

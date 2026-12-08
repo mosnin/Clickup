@@ -4,6 +4,7 @@ import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import {
+  AGENT_EVENT_TYPES,
   BUS_RETRY_DELAYS_MS,
   type BusFacts,
   BusTokenCache,
@@ -22,6 +23,9 @@ import { AGENT_PROOF_SEND_MARGIN_MS } from "./_admetosAgentProof";
 // with backoff a bounded number of times; refusals are logged and dropped.
 
 const tokens = new BusTokenCache();
+
+/** Runs read for an agent's card: its spend this month and its health. A month with more runs than this reports the spend of the newest. */
+const MAX_RUNS_READ = 500;
 
 /**
  * What the card and links need beyond the event row, read when the event is
@@ -50,6 +54,33 @@ async function factsFor(ctx: QueryCtx, event: Doc<"events">): Promise<BusFacts> 
         projectId: list?.parentType === "project" ? list.parentId : undefined,
         agentAssigneeId: agentId && (await ctx.db.get(agentId)) ? agentId : undefined,
         sourceLinks: task.sourceLinks,
+      },
+    };
+  }
+  if (AGENT_EVENT_TYPES.has(event.type)) {
+    const id = ctx.db.normalizeId("agents", event.entityId);
+    const agent = id ? await ctx.db.get(id) : null;
+    if (!agent) return {};
+    const now = new Date();
+    const monthStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+    // Newest first; bounded so a long-lived agent costs one page of reads.
+    const runs = await ctx.db
+      .query("agentRuns")
+      .withIndex("by_agent", (q) => q.eq("agentId", agent._id))
+      .order("desc")
+      .take(MAX_RUNS_READ);
+    const spentUsd = runs
+      .filter((r) => r.startedAt >= monthStart)
+      .reduce((sum, r) => sum + (r.costUsd && r.costUsd > 0 ? r.costUsd : 0), 0);
+    return {
+      agent: {
+        status: agent.status,
+        stopped: agent.stopRequestedAt !== undefined,
+        lastSeenAt: agent.lastSeenAt,
+        admetosAgentId: agent.admetosAgentId,
+        recentRuns: runs.slice(0, 5).map((r) => r.status),
+        monthSpendMicros: Math.round(spentUsd * 1_000_000),
+        period: `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`,
       },
     };
   }

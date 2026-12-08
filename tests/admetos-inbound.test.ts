@@ -5,6 +5,8 @@ import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import {
   CONSUMED_EVENT_TYPES,
+  EVENTS_AGENT_HELD,
+  EVENTS_AGENT_RELEASED,
   GOVERN_AGENT_DELETED,
   GOVERN_AGENT_STATUS_CHANGED,
   PODIUM_ACTION_ITEM_CREATED,
@@ -380,7 +382,11 @@ describe("subscription registration", () => {
       created: CONSUMED_EVENT_TYPES.map((_, i) => `sub_new${i + 1}`),
     });
 
-    const token = calls.find((c) => c.url.endsWith("/oauth2/token"))!;
+    // An agent.paused publish an earlier test scheduled can still be in
+    // flight (agent events reach the bus since ADR 0055): find this run's token.
+    const token = calls.find(
+      (c) => c.url.endsWith("/oauth2/token") && new URLSearchParams(c.body).get("scope") !== "events:publish",
+    )!;
     const form = new URLSearchParams(token.body);
     expect(form.get("grant_type")).toBe("client_credentials");
     expect(form.get("org")).toBe(ORG);
@@ -1984,6 +1990,67 @@ describe("Accounts lifecycle events", () => {
       expect(await memberships(ws)).toHaveLength(1);
       expect((await pagesIn(ws))[0].createdByName).toBe("Ada Lovelace");
     });
+  });
+});
+
+describe("registry holds (Admetos ADR 0055)", () => {
+  const held = (agentId: Id<"agents">, seq: number, kind: "pause" | "stop" = "pause") => {
+    const urn = `urn:admetos:operate:agent:${agentId}`;
+    return {
+      ...envelope(EVENTS_AGENT_HELD, { hold: { urn, kind, reason: "admin", by: "usr_admin", at: new Date().toISOString(), seq } }),
+      source: "adm://events",
+      actorid: "events",
+      subject: urn,
+    };
+  };
+  const released = (agentId: Id<"agents">, seq: number) => {
+    const urn = `urn:admetos:operate:agent:${agentId}`;
+    return { ...envelope(EVENTS_AGENT_RELEASED, { urn, by: "usr_admin", at: new Date().toISOString(), seq }), source: "adm://events", actorid: "events", subject: urn };
+  };
+
+  it("pauses on a hold, ignores an older notice, and a release lifts only what the hold did", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    const id = await seedAgent(ws);
+    expect((await deliver(held(id, 1))).status).toBe(204);
+    expect(await agent(id)).toMatchObject({ status: "paused", admetosHold: "pause", admetosHoldSeq: 1 });
+    expect(await events("agent.paused")).toHaveLength(1);
+    // An older release changes nothing; the newer one resumes it.
+    await deliver(released(id, 1));
+    expect((await agent(id))!.status).toBe("paused");
+    await deliver(released(id, 2));
+    expect(await agent(id)).toMatchObject({ status: "active", admetosHoldSeq: 2 });
+    expect((await agent(id))!.admetosHold).toBeUndefined();
+    // Paused by a person here: a hold and its release leave it paused.
+    await t.run(async (ctx) => ctx.db.patch(id, { status: "paused" }));
+    await deliver(held(id, 3));
+    await deliver(released(id, 4));
+    expect((await agent(id))!.status).toBe("paused");
+  });
+
+  it("a stop pauses it, marks the stop and revokes its Admetos tokens", async () => {
+    const ws = await seedWorkspace(ORG);
+    await seedSubscription(ORG);
+    const id = await seedAgent(ws);
+    await t.run(async (ctx) => ctx.db.insert("admetosAgentTokens", { tokenHash: "h1", agentId: id, scopes: ["context:read"], expiresAt: Date.now() + 60_000, createdAt: Date.now() }));
+    await deliver(held(id, 1, "stop"));
+    expect(await agent(id)).toMatchObject({ status: "paused", admetosHold: "stop", stopRequestedBy: "admetos" });
+    expect(await t.run(async (ctx) => ctx.db.query("admetosAgentTokens").collect())).toEqual([]);
+  });
+
+  it("touches no agent in another org's workspace, and nothing for a malformed notice", async () => {
+    const ws = await seedWorkspace(ORG);
+    const other = await seedWorkspace(OTHER_ORG);
+    await seedSubscription(ORG);
+    await seedSubscription(OTHER_ORG);
+    const theirs = await seedAgent(other);
+    await deliver(held(theirs, 1));
+    expect((await agent(theirs))!.status).toBe("active");
+    const mine = await seedAgent(ws);
+    const bad = held(mine, 1);
+    (bad.data as { hold: { urn: string } }).hold.urn = "urn:admetos:operate:agent:someone_else";
+    await deliver(bad);
+    expect((await agent(mine))!.status).toBe("active");
   });
 });
 

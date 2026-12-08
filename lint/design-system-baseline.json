@@ -89,7 +89,6 @@
     "src/components/chat/media/progressive-image.tsx": 1,
     "src/components/chat/search/search-dialog.tsx": 1,
     "src/components/dashboard/goals-panel.tsx": 1,
-    "src/components/dashboard/instrument-card.tsx": 2,
     "src/components/dashboard/notch-card.tsx": 4,
     "src/components/dashboard/sidebar-tree-motion.tsx": 1,
     "src/components/dashboard/task-peek.tsx": 1,
@@ -278,8 +277,7 @@
     "src/components/marketing/cursors/CursorsCard.tsx": 1,
     "src/components/marketing/cursors/FrostedWord.tsx": 1,
     "src/components/marketing/datamosh/DatamoshBackdrop.tsx": 1,
-    "src/components/marketing/design-tiles/DesignTilesCard.tsx": 1,
-    "src/components/motion.tsx": 2
+    "src/components/marketing/design-tiles/DesignTilesCard.tsx": 1
   },
   "one-way-imports": {
     "src/components/ui/picker.tsx": 1
@@ -301,7 +299,6 @@
     "src/components/dashboard/orb.tsx": 4,
     "src/components/dashboard/page-editor/selection-toolbar.tsx": 1,
     "src/components/marketing/ai-lights/AiLightsCard.tsx": 1,
-    "src/components/motion.tsx": 2,
     "src/components/toast.tsx": 1,
     "src/components/ui/chart.tsx": 1
   },
