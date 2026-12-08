@@ -22,10 +22,10 @@ import {
 } from "../scripts/mcp-catalog.mjs";
 
 describe("ChatGPT directory catalog is pinned at 184", () => {
-  it("is 174 work + 12 chat − 2 excluded", () => {
-    expect(WORK_TOOL_COUNT).toBe(174);
+  it("is 177 work + 12 chat − 5 excluded", () => {
+    expect(WORK_TOOL_COUNT).toBe(177);
     expect(CHAT_TOOL_COUNT).toBe(12);
-    expect(DIRECTORY_EXCLUDED_TOOL_COUNT).toBe(2);
+    expect(DIRECTORY_EXCLUDED_TOOL_COUNT).toBe(5);
     expect(CHATGPT_ADVERTISED_TOOL_COUNT).toBe(184);
     expect(
       WORK_TOOL_COUNT + CHAT_TOOL_COUNT - DIRECTORY_EXCLUDED_TOOL_COUNT,
@@ -34,7 +34,10 @@ describe("ChatGPT directory catalog is pinned at 184", () => {
     expect(CHAT_AGENT_TOOLS).toHaveLength(CHAT_TOOL_COUNT);
     expect(DIRECTORY_EXCLUDED_TOOLS.size).toBe(DIRECTORY_EXCLUDED_TOOL_COUNT);
     expect([...DIRECTORY_EXCLUDED_TOOLS].sort()).toEqual([
+      "attach_evidence",
       "buy_credits",
+      "read_gate",
+      "request_gate",
       "settle_payment",
     ]);
   });
@@ -43,9 +46,9 @@ describe("ChatGPT directory catalog is pinned at 184", () => {
     const advertised = toolsForProfile("chatgpt");
     const breakdown = catalogBreakdown();
     expect(breakdown).toEqual({
-      work: 174,
+      work: 177,
       chat: 12,
-      excluded: 2,
+      excluded: 5,
       advertised: 184,
     });
     expect(advertised).toHaveLength(CHATGPT_ADVERTISED_TOOL_COUNT);
@@ -61,7 +64,7 @@ describe("ChatGPT directory catalog is pinned at 184", () => {
   it("keeps the source scan and the live registry on the same pin", () => {
     expect(SCAN_PIN).toBe(CHATGPT_ADVERTISED_TOOL_COUNT);
     const scanned = certifyChatgptCatalog();
-    expect(scanned.work).toHaveLength(174);
+    expect(scanned.work).toHaveLength(177);
     expect(scanned.chat).toHaveLength(12);
     expect(scanned.advertised).toHaveLength(184);
     expect(scanned.advertised.sort()).toEqual(toolsForProfile("chatgpt").sort());
@@ -84,7 +87,7 @@ describe("ChatGPT directory catalog is pinned at 184", () => {
       encoding: "utf8",
     });
     expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
-    expect(result.stdout).toMatch(/174 work \+ 12 chat − 2 excluded = 184/);
+    expect(result.stdout).toMatch(/177 work \+ 12 chat − 5 excluded = 184/);
     expect(result.stdout).toMatch(/live MCP skipped/);
   });
 

@@ -115,7 +115,8 @@ const config = {
     {
       id: "message-bodies-are-react-nodes",
       doc: 'CLAUDE.md, Three inline tokens: "Message bodies render through `src/components/dashboard/message-body.tsx`, which builds React nodes, not an HTML string - there is no `dangerouslySetInnerHTML`." The chat transcript and bridge bodies state the same rule in their headers.',
-      files: ["src/components/dashboard/message-body.tsx", "src/components/chat/transcript/message-row.tsx", "src/components/chat/bridge/bridge-body.tsx"],
+      // Generated cards under a message (src/components/genui) are message bodies too: agents write them.
+      files: ["src/components/dashboard/message-body.tsx", "src/components/chat/transcript/message-row.tsx", "src/components/chat/bridge/bridge-body.tsx", "src/components/genui/**/*.tsx"],
       jsxAttributes: ["dangerouslySetInnerHTML"],
       message: "message bodies are built as React nodes; never inject HTML",
     },

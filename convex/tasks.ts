@@ -15,9 +15,10 @@ import {
   normalizeCapabilities,
 } from "./capabilities";
 import { requireDecisionImpactsResolved } from "./decisions";
+import { enforceGate, statusGate, supersedeOnLeave } from "./_gates";
 import { enqueueAgentPingDelivery } from "./agentPingDeliveries";
 import { listUserSpaces } from "./_userSpaces";
-import { requireApprovingTeam } from "./_admetosTeams";
+import { inApprovingTeam, requireApprovingTeam } from "./_admetosTeams";
 import { publishCorrection } from "./_corrections";
 import {
   approveRefusal,
@@ -433,6 +434,14 @@ export async function createTaskCore(
     if (!status || status.listId !== args.listId) {
       throw new ConvexError("statusId must belong to the same list");
     }
+    // A gated column is entered through its gate, and a task that does not
+    // exist yet has nothing to show it. The system's own writes (intake,
+    // schedules) choose their columns and are exempt.
+    if (actor.type !== "system" && statusGate(status)) {
+      throw new ConvexError(
+        `Tasks enter ${status.name} through its gate. Create it in an earlier column and move it.`,
+      );
+    }
     bornCategory = status.category;
   }
   // A task created directly into a Done/Closed column (e.g. Board's
@@ -756,6 +765,11 @@ export async function updateTaskCore(
         if (willBeDone) await requireApprovingTeam(ctx, task, actor.id);
       }
     }
+    // A column's gate (src/lib/gate.ts): what must be true before a task
+    // enters it. Refuses with what is missing and writes nothing; a ready
+    // gate is decided Go by the person moving the task, or by the system
+    // when the gate is automatic.
+    await enforceGate(ctx, task, args.statusId, actor);
   }
 
   const patch: Record<string, unknown> = {};
@@ -918,6 +932,9 @@ export async function updateTaskCore(
     if (change) patch.agentChange = { agentId: actor.id, at: Date.now(), ...change };
   }
   await ctx.db.patch(args.taskId, patch);
+  if (args.statusId !== undefined && args.statusId !== task.statusId) {
+    await supersedeOnLeave(ctx, task._id, task.statusId);
+  }
   const updated = await ctx.db.get(args.taskId);
   if (!updated) return;
 
@@ -1253,6 +1270,30 @@ export const get = query({
   },
 });
 
+// A task as a generated card shows it (src/components/genui): by an id an
+// agent wrote, so the id is normalized rather than validated (a bad one is
+// null, not a thrown argument error), and the read is the same access check
+// as `get`. The card links to the task's page; it changes nothing itself.
+export const card = query({
+  args: { id: v.string() },
+  handler: async (ctx, { id }) => {
+    const taskId = ctx.db.normalizeId("tasks", id);
+    if (!taskId) return null;
+    try {
+      const { task } = await requireTaskAccess(ctx, taskId);
+      const status = await ctx.db.get(task.statusId);
+      return {
+        title: task.title,
+        status: status ? { name: status.name, category: status.category } : null,
+        dueDate: task.dueDate ?? null,
+        href: `/dashboard/l/${task.listId}/t/${task._id}`,
+      };
+    } catch {
+      return null;
+    }
+  },
+});
+
 // Titles of the given tasks (for rendering dependency chips). Tasks the
 // caller can't access are silently omitted.
 export const titles = query({
@@ -1297,6 +1338,8 @@ export const pendingApprovals = query({
       } catch {
         continue;
       }
+      // Held for a team (ADR 0044): it waits on that team's people, so only they are asked.
+      if (!(await inApprovingTeam(ctx, task, identity.subject))) continue;
       const checklist = task.checklist ?? [];
       out.push({
         taskId: task._id,

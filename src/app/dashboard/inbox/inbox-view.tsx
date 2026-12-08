@@ -18,6 +18,7 @@ import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { GroupSkeleton, ListGroup } from "@/components/dashboard/list-group";
 import { ActorGlyph } from "@/components/appearance/actor-glyph";
 import { parseMentionBody } from "@/lib/mentions";
 import { cn } from "@/lib/utils";
@@ -45,8 +46,8 @@ import { useNow } from "@/lib/use-now";
 
 // The one inbox. Everything that needs the user's attention lives here, in
 // order of urgency: approvals to grant, mentions to answer, updates to skim.
-// One unread language (the small ink dot), one "Mark all read" that clears
-// the whole surface.
+// One grouped list, one unread language (a count in each group's header and a
+// heavier title on the row), one "Mark all read" that clears the surface.
 //
 // Row language throughout: a zero-padded index in the margin, a small
 // circular glyph, a heavy title, outlined chips pushed right. Approvals sit
@@ -81,10 +82,8 @@ export function Inbox() {
         <PageHeader icon={InboxIcon} title="Inbox" />
 
 
-        <div className="space-y-2">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="h-16 animate-pulse rounded-2xl bg-muted/40" />
-          ))}
+        <div className="-mx-4 sm:-mx-6">
+          <GroupSkeleton />
         </div>
       </div>
     );
@@ -132,44 +131,45 @@ export function Inbox() {
           message="Approvals, mentions, and updates about your work all land here the moment they happen."
         />
       ) : (
-        <>
+        // One grouped list, edge to edge on the card: your turn, then
+        // mentions, then updates.
+        <div className="-mx-4 sm:-mx-6">
           {obligations !== undefined && obligations.length > 0 && (
             <YourTurnQueue rows={obligations} />
           )}
 
           {mentions.length > 0 && (
-            <section>
-              <SectionHeading
-                label="Mentions"
-                unread={unreadMentions}
-              />
-              <div className="panel mt-3 overflow-hidden rounded-2xl">
-                <Stagger className="divide-y divide-border">
-                  {mentions.map((mention, index) => (
-                    <StaggerItem key={mention._id}>
-                      <MentionItem mention={mention} index={index} />
-                    </StaggerItem>
-                  ))}
-                </Stagger>
-              </div>
-            </section>
+            <ListGroup
+              label="Mentions"
+              count={mentions.length}
+              trailing={<NewCount unread={unreadMentions} />}
+            >
+              <Stagger className="ui-list ui-list-tight">
+                {mentions.map((mention, index) => (
+                  <StaggerItem key={mention._id}>
+                    <MentionItem mention={mention} index={index} />
+                  </StaggerItem>
+                ))}
+              </Stagger>
+            </ListGroup>
           )}
 
           {updates.length > 0 && (
-            <section>
-              <SectionHeading label="Updates" unread={unreadUpdates} />
-              <div className="panel mt-3 overflow-hidden rounded-2xl">
-                <Stagger className="divide-y divide-border">
-                  {updates.map((n, index) => (
-                    <StaggerItem key={n._id}>
-                      <UpdateItem n={n} index={index} />
-                    </StaggerItem>
-                  ))}
-                </Stagger>
-              </div>
-            </section>
+            <ListGroup
+              label="Updates"
+              count={updates.length}
+              trailing={<NewCount unread={unreadUpdates} />}
+            >
+              <Stagger className="ui-list ui-list-tight">
+                {updates.map((n, index) => (
+                  <StaggerItem key={n._id}>
+                    <UpdateItem n={n} index={index} />
+                  </StaggerItem>
+                ))}
+              </Stagger>
+            </ListGroup>
           )}
-        </>
+        </div>
       )}
 
       {/* Collapsed by default: the controls belong next to the thing they
@@ -186,18 +186,11 @@ export function Inbox() {
   );
 }
 
-function SectionHeading({ label, unread }: { label: string; unread: number }) {
+/** How many in a group are new: a count, never a dot. */
+function NewCount({ unread }: { unread: number }) {
+  if (unread === 0) return null;
   return (
-    <div className="flex items-center gap-2">
-      <h2 className="text-tiny font-semibold uppercase tracking-wider text-muted-foreground">
-        {label}
-      </h2>
-      {unread > 0 && (
-        <span className="ui-chip rounded-full px-2 py-0.5 text-tiny font-medium text-muted-foreground">
-          {unread} new
-        </span>
-      )}
-    </div>
+    <span className="ui-group-count">{unread} new</span>
   );
 }
 
@@ -292,38 +285,35 @@ function YourTurnQueue({
   }
 
   return (
-    <section>
-      <SectionHeading label="Your turn" unread={rows.length} />
-      <div className="mt-3 rounded-[1.625rem] bg-muted/30 p-1.5">
-        <div className="overflow-hidden rounded-2xl panel">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5">
-            <h3 className="text-base font-medium">
-              Nothing moves until you touch these
-            </h3>
-            <div className="flex flex-wrap items-center gap-2">
-              {stale > 0 && (
-                <span className="ui-chip px-2 py-0.5 text-tiny font-medium text-danger">
-                  {stale} waiting over a day
-                </span>
+    <ListGroup
+      label="Your turn"
+      count={rows.length}
+      trailing={
+        <>
+          {stale > 0 && (
+            <span className="ui-chip px-2 py-0.5 text-tiny font-medium text-danger">
+              {stale} waiting over a day
+            </span>
+          )}
+          {handbacks.length > 1 && (
+            <Button
+              size="sm"
+              onClick={() =>
+                onDecide(
+                  handbacks.map((r) => r.id),
+                  "approve",
+                )
+              }
+            >
+              {describeBatch(
+                handbacks.map(() => ({ kind: "task.complete" as const })),
               )}
-              {handbacks.length > 1 && (
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    onDecide(
-                      handbacks.map((r) => r.id),
-                      "approve",
-                    )
-                  }
-                >
-                  {describeBatch(
-                    handbacks.map(() => ({ kind: "task.complete" as const })),
-                  )}
-                </Button>
-              )}
-            </div>
-          </div>
-          <ul className="divide-y divide-border">
+            </Button>
+          )}
+        </>
+      }
+    >
+          <ul className="ui-list ui-list-tight">
             <AnimatePresence initial={false}>
               {rows.map((row, index) => (
                 <motion.li
@@ -335,7 +325,7 @@ function YourTurnQueue({
                   transition={{ duration: 0.35, ease: EASE }}
                   className="overflow-hidden"
                 >
-                  <div className="flex flex-wrap items-center gap-3 px-5 py-3">
+                  <div className="ui-group-row flex flex-wrap items-center gap-3 px-6 py-1.5">
                     <span className="w-6 shrink-0 font-title text-xs tabular-nums text-muted-foreground">
                       {pad(index + 1)}
                     </span>
@@ -464,9 +454,7 @@ function YourTurnQueue({
               ))}
             </AnimatePresence>
           </ul>
-        </div>
-      </div>
-    </section>
+    </ListGroup>
   );
 }
 
@@ -496,7 +484,7 @@ function MentionItem({
   // 01 · glyph · title · [tag][tag] — the row is the whole tap target: the
   // meta line and chips share the same destination as the title.
   const row = (
-    <div className="flex items-center gap-3 px-4 py-3">
+    <div className="ui-group-row flex items-center gap-3 px-6 py-1.5">
       <span
         aria-hidden
         className="w-5 shrink-0 font-title text-tiny tabular-nums text-muted-foreground"
@@ -549,7 +537,7 @@ function MentionItem({
       onClick={() => {
         if (!mention.readAt) markRead({ mentionId: mention._id });
       }}
-      className="block transition-colors hover:bg-muted/20"
+      className="block transition-colors"
     >
       {row}
     </Link>
@@ -570,7 +558,7 @@ function UpdateItem({ n, index }: { n: Doc<"notifications">; index: number }) {
         if (n.href) router.push(n.href);
       }}
       className={cn(
-        "flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/20",
+        "ui-group-row flex w-full items-center gap-3 px-6 py-1.5 text-left transition-colors",
         !n.href && "cursor-default",
       )}
     >

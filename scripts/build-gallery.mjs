@@ -131,6 +131,12 @@ await build({
         // The specialist dock, connected for real to the fake agent layer
         // scripts/verify-dock.mjs serves.
         dock: join(SRC, "dock.html"),
+        // The main list and the Inbox, each inside the real shell: the two
+        // grouped lists, and the screens the shell is most often judged by.
+        list: join(SRC, "list.html"),
+        inbox: join(SRC, "inbox.html"),
+        // Gates: the node on a column header and the rows in a task rail.
+        gates: join(SRC, "gates.html"),
       },
     },
   },
@@ -150,6 +156,9 @@ for (const page of [
   "broken.html",
   "collab.html",
   "dock.html",
+  "list.html",
+  "inbox.html",
+  "gates.html",
 ]) {
   const html = join(OUT, page);
   writeFileSync(
