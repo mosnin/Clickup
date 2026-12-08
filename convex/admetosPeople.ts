@@ -7,6 +7,10 @@ import {
   secretsMatch,
 } from "./_admetos";
 import {
+  membershipChangeApplies,
+  readMembershipVersion,
+} from "./_admetosInbound";
+import {
   canAccessSpace,
   getSpaceForList,
   requireListAccess,
@@ -58,6 +62,8 @@ export const registerPersonToken = mutation({
     orgId: v.string(),
     subject: v.string(),
     scopes: v.array(v.string()),
+    // Accounts' membership version on the token's org claim, when stamped.
+    membershipVersion: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const expected = agentTokenSecret();
@@ -114,6 +120,21 @@ export const registerPersonToken = mutation({
       .unique();
     if (!membership) {
       refuse("not_a_member", "You are not a member of this workspace in Operate.");
+    }
+    // A token minted before a membership change Operate already applied
+    // (a removal followed by a re-add, a demotion) speaks for a membership
+    // that no longer exists. Read-only: a token never moves the mark.
+    const mark = await ctx.db
+      .query("admetosMembershipMarks")
+      .withIndex("by_org_user", (q) =>
+        q.eq("admetosOrgId", args.orgId).eq("userClerkId", args.subject),
+      )
+      .first();
+    if (!membershipChangeApplies(mark?.version, readMembershipVersion(args.membershipVersion))) {
+      refuse(
+        "stale_membership",
+        "Your access in this workspace changed since this token was issued. Connect again.",
+      );
     }
 
     const existing = await ctx.db

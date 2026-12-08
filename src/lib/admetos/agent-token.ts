@@ -90,6 +90,8 @@ export type VerifiedPersonToken = {
   subject: string;
   scopes: string[];
   expiresAt: number;
+  /** Accounts' version of the membership when the token was minted (contracts MembershipVersion). */
+  membershipVersion?: number;
 };
 
 export type VerifiedAdmetosToken =
@@ -221,7 +223,7 @@ function agentShape(payload: JWTPayload): VerifiedAgentToken {
  */
 function personShape(payload: JWTPayload): VerifiedPersonToken {
   const org = (payload as { org?: unknown }).org as
-    | { id?: unknown; role?: unknown }
+    | { id?: unknown; role?: unknown; membershipVersion?: unknown }
     | undefined;
   if (
     typeof payload.sub !== "string" ||
@@ -246,6 +248,11 @@ function personShape(payload: JWTPayload): VerifiedPersonToken {
     subject: payload.sub,
     scopes: operateScopes((payload as { scope?: unknown }).scope),
     expiresAt: payload.exp! * 1000,
+    ...(typeof org.membershipVersion === "number" &&
+    Number.isSafeInteger(org.membershipVersion) &&
+    org.membershipVersion >= 1
+      ? { membershipVersion: org.membershipVersion }
+      : {}),
   };
 }
 
@@ -303,6 +310,9 @@ export async function registerVerifiedToken(
         orgId: claims.orgId,
         subject: claims.subject,
         scopes: claims.scopes,
+        ...(claims.membershipVersion === undefined
+          ? {}
+          : { membershipVersion: claims.membershipVersion }),
       });
     }
   } catch (err) {
