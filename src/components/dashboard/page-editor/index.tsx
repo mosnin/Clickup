@@ -34,6 +34,7 @@ export function PageBodyEditor({
   onReady,
   onOpenPageLink,
   uploadImage,
+  resolveImage,
 }: {
   markdown: string;
   editable?: boolean;
@@ -47,6 +48,8 @@ export function PageBodyEditor({
   onOpenPageLink?: (title: string, pageId: string | null) => void;
   /** Store an image and return its URL, or null if the upload failed. */
   uploadImage?: (file: File) => Promise<string | null>;
+  /** A short-lived URL for an image stored as an Admetos Drive URN. */
+  resolveImage?: (urn: string) => Promise<string | null>;
 }) {
   // Opted out of the compiler: Tiptap's extensions are built once and read
   // the latest props through refs when they run, which it cannot prove.
@@ -59,12 +62,14 @@ export function PageBodyEditor({
   const onChangeRef = useRef(onChange);
   const openLinkRef = useRef(onOpenPageLink);
   const uploadRef = useRef(uploadImage);
+  const resolveRef = useRef(resolveImage);
   useInsertionEffect(() => {
     mentionsRef.current = mentionables;
     titlesRef.current = pageTitles;
     onChangeRef.current = onChange;
     openLinkRef.current = onOpenPageLink;
     uploadRef.current = uploadImage;
+    resolveRef.current = resolveImage;
   });
 
   // The refs below are read inside Tiptap callbacks, never during render.
@@ -206,6 +211,8 @@ export function PageBodyEditor({
         },
         uploadImage: (file) =>
           uploadRef.current?.(file) ?? Promise.resolve(null),
+        resolveImage: (urn) =>
+          resolveRef.current?.(urn) ?? Promise.resolve(null),
       }),
       PageLinkSuggestion.configure({ suggestion: pageLinkSuggestion }),
     ];

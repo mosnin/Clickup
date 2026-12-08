@@ -696,7 +696,7 @@ export async function admetosFetch(
 }
 
 /** RFC 6749 2.3.1: form-encode each part before Basic encoding. */
-function basicAuth(clientId: string, clientSecret: string): string {
+export function basicAuth(clientId: string, clientSecret: string): string {
   const enc = (v: string) => encodeURIComponent(v).replace(/%20/g, "+");
   return `Basic ${btoa(`${enc(clientId)}:${enc(clientSecret)}`)}`;
 }

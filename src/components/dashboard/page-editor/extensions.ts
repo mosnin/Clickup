@@ -14,7 +14,7 @@ import { Markdown } from "tiptap-markdown";
 import type { AnyExtension } from "@tiptap/react";
 import { SlashCommands } from "./slash-commands";
 import { PageLink, type PageLinkOptions } from "./page-link";
-import { ImageDrop, PageImage, type ImageUploader } from "./image";
+import { ImageDrop, pageImage, type ImageResolver, type ImageUploader } from "./image";
 import { Callout, ToggleBlock, ToggleSummary } from "./blocks";
 import { DragHandle } from "./drag-handle";
 
@@ -62,6 +62,8 @@ export function buildExtensions(opts: {
   slashSuggestion: Record<string, unknown>;
   pageLink: PageLinkOptions;
   uploadImage: ImageUploader | null;
+  /** Draws an image stored as an Admetos Drive URN. */
+  resolveImage?: ImageResolver | null;
 }): AnyExtension[] {
   return [
     StarterKit.configure({
@@ -101,7 +103,7 @@ export function buildExtensions(opts: {
     TableCell,
     TaskList.configure({ HTMLAttributes: { class: "page-task-list" } }),
     TaskItem.configure({ nested: true }),
-    PageImage,
+    pageImage(opts.resolveImage ?? null),
     ImageDrop.configure({ upload: opts.uploadImage }),
     ToggleBlock,
     ToggleSummary,
