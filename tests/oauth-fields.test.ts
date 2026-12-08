@@ -977,7 +977,8 @@ describe("oauth CORS", () => {
     expect(credentialed["Access-Control-Allow-Origin"]).toBe(
       "https://chatgpt.com",
     );
-    expect(credentialed["Access-Control-Allow-Credentials"]).toBe("true");
+    // Bearer only: the origin is readable, credentials are never allowed.
+    expect(credentialed["Access-Control-Allow-Credentials"]).toBeUndefined();
   });
 
   it("advertises CORS on OAuth JSON so a browser client can read discovery", () => {
@@ -1047,9 +1048,7 @@ describe("MCP browser CORS", () => {
     expect(unknown401.headers.get("Access-Control-Expose-Headers")).toMatch(
       /WWW-Authenticate/,
     );
-    expect(unknown401.headers.get("Access-Control-Allow-Credentials")).toBe(
-      "true",
-    );
+    expect(unknown401.headers.get("Access-Control-Allow-Credentials")).toBeNull();
 
     const forbidden = applyMcpCors(
       new Request("https://www.operate.to/api/mcp", {
