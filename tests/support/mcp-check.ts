@@ -1,6 +1,6 @@
 // Vendored from the Admetos repository (https://github.com/mosnin/Admetos), Apache-2.0:
-// platform/packages/mcp-check/src/index.ts at d79bd75348b455eebab58190260e181d4070b183. Do not edit here; change the source and vendor it again
-// (platform/docs/testing/mcp.md). content-sha256: 8ccccef28d8564d1e13759c7e52e1663e396e2e19adf6ff3328fadf71095609e
+// platform/packages/mcp-check/src/index.ts at 1a37040a9a0ab5e7826a8ecd612e136e00bc2e1e. Do not edit here; change the source and vendor it again
+// (platform/docs/testing/mcp.md). content-sha256: 41d101195ff797ea4cbcdb0fece555f80fe18e8ff78665da5584a3f6fba2e320
 /**
  * The MCP server check every Admetos product runs (docs/testing/mcp.md).
  *
@@ -369,13 +369,25 @@ async function callReadTools(o: McpCheckOptions, manager: MCPClientManager, id: 
   return out;
 }
 
-/** The surface as committed: MCPJam's stable snapshot (`mcpjam server diff` reads it) plus each tool's annotations. */
+/** The server's `instructions` as the snapshot keeps them: a SHA-256 of the text and its length, never the text. `length` counts characters. Null when the server sends none. */
+async function instructionsDigest(text: string | undefined): Promise<{ sha256: string; length: number } | null> {
+  if (!text) return null;
+  const webcrypto = (globalThis as unknown as { crypto: { subtle: { digest(algorithm: string, data: Uint8Array): Promise<ArrayBuffer> } } }).crypto;
+  const bytes = await webcrypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return { sha256: [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join(""), length: text.length };
+}
+
+/** The surface as committed: MCPJam's stable snapshot (`mcpjam server diff` reads it), each tool's annotations, and a digest of the server's `instructions`. */
 async function surface(o: McpCheckOptions, manager: MCPClientManager, id: string, tools: Tool[]): Promise<McpCheckResult> {
   const collected = await collectConnectedServerSnapshot(manager, id, o.name);
-  const live = {
+  const live: Record<string, unknown> = {
     ...(serializeStableServerSnapshot(collected) as unknown as Record<string, unknown>),
     annotations: Object.fromEntries([...tools].sort((a, b) => a.name.localeCompare(b.name)).map((t) => [t.name, t.annotations ?? null])),
+    instructions: await instructionsDigest((manager.getInitializationInfo(id) as { instructions?: string } | undefined)?.instructions),
   };
+  // MCPJam's initInfo carries the instructions text; the digest above is what is kept.
+  const initInfo = live.initInfo;
+  if (typeof initInfo === "object" && initInfo !== null) live.initInfo = Object.fromEntries(Object.entries(initInfo).filter(([key]) => key !== "instructions"));
   const text = canonicalJson(live);
   const file = await fs();
   let committed: string | null = null;
@@ -400,6 +412,7 @@ async function surface(o: McpCheckOptions, manager: MCPClientManager, id: string
     .filter((c) => c.entityType !== "initInfo")
     .map((c) => `${c.entityType} ${c.entityId} ${c.changeType}${c.fieldChanges.length ? ` (${c.fieldChanges.map((f) => f.field).join(", ")})` : ""}`);
   if (canonicalJson(before.annotations ?? {}) !== canonicalJson(live.annotations)) changes.push("annotations changed");
+  if (canonicalJson(before.instructions ?? null) !== canonicalJson(live.instructions)) changes.push("instructions changed (sha256 or length)");
   return changes.length
     ? { id: "surface.snapshot", ok: false, detail: `the tool surface changed: ${changes.join("; ")}. If on purpose, rerun with MCP_CHECK_UPDATE=1 and commit ${o.snapshot.path}` }
     : { id: "surface.snapshot", ok: true, detail: `${tools.length} tools match` };

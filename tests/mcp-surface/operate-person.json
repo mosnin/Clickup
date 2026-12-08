@@ -37,7 +37,6 @@
         }
       }
     },
-    "instructions": "You act in operate.to as the signed-in person, with exactly their access in one workspace. Call whoami first, then get_tree to find lists. Writes need the context:write scope.",
     "protocolVersion": "2025-11-25",
     "serverCapabilities": {
       "tools": {
@@ -49,6 +48,10 @@
       "version": "1.0.0"
     },
     "transport": "streamable-http"
+  },
+  "instructions": {
+    "length": 175,
+    "sha256": "e0977a6bc9d4660a3d16e0a7b817f073e0cb092f17538a3a1927ea722c0b8f57"
   },
   "kind": "server-snapshot",
   "prompts": [],

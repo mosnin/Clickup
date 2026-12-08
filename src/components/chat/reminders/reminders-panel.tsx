@@ -154,7 +154,7 @@ function ReminderRow({
               : "No time set"}
           </span>
         </Link>
-        {overdue ? <span className="chat-dot shrink-0" aria-hidden /> : null}
+        {overdue ? <span className="chat-quiet shrink-0 text-xs">Overdue</span> : null}
         <Button
           size="sm"
           variant="ghost"

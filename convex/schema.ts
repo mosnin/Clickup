@@ -1326,6 +1326,21 @@ export default defineSchema({
   // pageAttachments, so the same architecture note can hang off the project,
   // the list it mostly concerns, and the three tasks that implement it,
   // without being copied.
+  // Page images kept in Admetos Drive (convex/drive.ts): which page each
+  // upload belongs to, so only that page's readers get a URL for it. The
+  // file id is filled in from Drive's own answer, never from the browser.
+  driveImages: defineTable({
+    uploadId: v.string(),
+    fileId: v.optional(v.string()),
+    pageId: v.id("pages"),
+    orgId: v.string(),
+    uploadedBy: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_upload", ["uploadId"])
+    .index("by_file", ["fileId"])
+    .index("by_page", ["pageId"]),
+
   pages: defineTable({
     title: v.string(),
     markdown: v.string(),

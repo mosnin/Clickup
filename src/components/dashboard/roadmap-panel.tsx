@@ -690,7 +690,7 @@ function ExecutionPlanProvenance({
                     ) : check.status === "failed" ? (
                       <XCircle className="mt-0.5 size-4 flex-shrink-0 text-red-600" />
                     ) : (
-                      <span className="mt-1 size-3 flex-shrink-0 rounded-full border border-muted-foreground/40" />
+                      null
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
@@ -1564,13 +1564,6 @@ function ProjectCard({
   return (
     <div className="bento-tile p-3">
       <div className="flex items-start gap-2">
-        {project.color && (
-          <span
-            aria-hidden
-            className="mt-1.5 size-2 flex-shrink-0 rounded-full"
-            style={{ backgroundColor: project.color }}
-          />
-        )}
         <Link
           href={`/dashboard/p/${project.projectId}`}
           className="min-w-0 flex-1 truncate text-sm font-medium hover:underline"
@@ -1666,13 +1659,6 @@ function UnassignedRail({
                 transition={{ duration: 0.25, ease: EASE }}
                 className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-1 py-1"
               >
-                {p.color && (
-                  <span
-                    aria-hidden
-                    className="size-2 flex-shrink-0 rounded-full"
-                    style={{ backgroundColor: p.color }}
-                  />
-                )}
                 <Link
                   href={`/dashboard/p/${p.projectId}`}
                   className="min-w-0 truncate text-sm font-medium hover:underline"

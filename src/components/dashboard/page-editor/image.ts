@@ -3,16 +3,54 @@
 import Image from "@tiptap/extension-image";
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { isDriveUrn } from "@/lib/drive-urn";
 
 // Images.
 //
-// The stored form is a plain `![alt](url)` — the bytes live in Convex file
-// storage and the markdown holds the storage URL, so an image is still
-// something an agent can read, write and move to another page by copying
-// text. StarterKit has no image node at all, which is why `![x](y)` used to
-// parse to an empty paragraph and silently delete itself.
+// The stored form is a plain `![alt](url)` — the markdown holds the storage
+// URL, or, when the workspace keeps its files in Admetos Drive, the file's
+// URN (`urn:admetos:drive:file:<id>`), so an image is still something an
+// agent can read, write and move to another page by copying text. A URN is
+// drawn through `resolveSrc`, which asks for a short-lived URL. StarterKit
+// has no image node at all, which is why `![x](y)` used to parse to an empty
+// paragraph and silently delete itself.
 
-export const PageImage = Image.extend({
+export type ImageResolver = (urn: string) => Promise<string | null>;
+
+const PageImageNode = Image.extend<{ resolveSrc: ImageResolver | null; inline: boolean; allowBase64: boolean; HTMLAttributes: Record<string, unknown> }>({
+  addNodeView() {
+    const resolve = this.options.resolveSrc ?? null;
+    const cls = String(this.options.HTMLAttributes.class ?? "");
+    return ({ node }) => {
+      const img = document.createElement("img");
+      if (cls) img.className = cls;
+      let current: string | null = null;
+      const draw = (attrs: { src?: string | null; alt?: string | null; title?: string | null }) => {
+        img.alt = attrs.alt ?? "";
+        if (attrs.title) img.title = attrs.title;
+        else img.removeAttribute("title");
+        const src = attrs.src ?? "";
+        if (src === current) return;
+        current = src;
+        if (isDriveUrn(src)) {
+          img.removeAttribute("src");
+          if (!resolve) return;
+          void resolve(src).then((url) => {
+            if (url && current === src) img.src = url;
+          });
+        } else img.src = src;
+      };
+      draw(node.attrs);
+      return {
+        dom: img,
+        update(next) {
+          if (next.type !== node.type) return false;
+          draw(next.attrs);
+          return true;
+        },
+      };
+    };
+  },
   addStorage() {
     return {
       markdown: {
@@ -29,11 +67,18 @@ export const PageImage = Image.extend({
       },
     };
   },
-}).configure({
-  inline: false,
-  allowBase64: false,
-  HTMLAttributes: { class: "page-image" },
 });
+
+export function pageImage(resolveSrc: ImageResolver | null = null) {
+  return PageImageNode.configure({
+    inline: false,
+    allowBase64: false,
+    HTMLAttributes: { class: "page-image" },
+    resolveSrc,
+  });
+}
+
+export const PageImage = pageImage();
 
 export type ImageUploader = (file: File) => Promise<string | null>;
 

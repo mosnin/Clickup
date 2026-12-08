@@ -94,10 +94,7 @@ export function ViewCustomizePanel({
           Customize
           {customized && (
             <>
-              <span
-                aria-hidden
-                className="ml-0.5 size-1.5 rounded-full bg-foreground"
-              />
+              
               <span className="sr-only">(customized)</span>
             </>
           )}
