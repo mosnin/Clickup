@@ -213,6 +213,9 @@ describe("opening a record by id", () => {
     expect(await at("run", s.loneRun)).toBe(`/dashboard/agents/${s.agent}`);
     expect(await at("question", s.question)).toBe(`/dashboard/p/${s.project}/plan`);
     expect(await at("decision", s.decision)).toBe(`/dashboard/p/${s.project}/plan`);
+    // A claim is `<decisionId>.<madeAt>`, read on its decision's plan.
+    expect(await at("claim", `${s.decision}.1765000000000`)).toBe(`/dashboard/p/${s.project}/plan`);
+    expect(await at("claim", `${s.question}.1765000000000`)).toBeNull();
     expect(await at("channel", s.channel)).toBe(
       `/dashboard/w/${s.ws}?tab=chat&channel=${s.channel}`,
     );
@@ -232,6 +235,7 @@ describe("opening a record by id", () => {
       ["run", s.loneRun],
       ["question", s.question],
       ["decision", s.decision],
+      ["claim", `${s.decision}.1765000000000`],
       ["channel", s.channel],
     ] as const) {
       expect(await as.query(api.objects.locate, { kind, id: id as Id<never> })).toBeNull();
@@ -244,7 +248,7 @@ describe("opening a record by id", () => {
       .filter((o) => o.url.includes("/dashboard/o/"))
       .map((o) => o.kind)
       .sort();
-    expect(redirected).toEqual(["channel", "comment", "decision", "question", "run", "task"]);
+    expect(redirected).toEqual(["channel", "claim", "comment", "decision", "question", "run", "task"]);
     for (const o of manifest.objects) {
       if (o.url.includes("/dashboard/o/")) {
         expect(o.url).toBe(`https://operate.to/dashboard/o/${o.kind}/{id}`);

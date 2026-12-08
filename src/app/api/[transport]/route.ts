@@ -27,6 +27,7 @@ import {
   ADMETOS_SCOPES_META,
   admetosScopesFor,
   isIrreversible,
+  targetArguments,
   toolDeclaration,
 } from "@/lib/admetos/tool-policy";
 // The Chat dashboard's agent surface (C6b). A separate application sharing one
@@ -3230,13 +3231,27 @@ async function answer(
       try {
         const message = JSON.parse(new TextDecoder().decode(rawBody)) as {
           method?: string;
-          params?: { name?: string };
+          params?: { name?: string; arguments?: unknown };
         };
         const legacy = message.params?.name;
         if (message.method === "tools/call" && legacy) {
+          let changed = false;
           const canonical = DEPRECATED_TOOL_ALIASES[legacy];
           if (canonical) {
             message.params!.name = canonical;
+            changed = true;
+          }
+          // A declared target may be named by its URN, which is how the
+          // Admetos gateway reads it (tool-policy.ts `targetArguments`).
+          const args = targetArguments(
+            message.params!.name!,
+            message.params!.arguments,
+          );
+          if (args) {
+            message.params!.arguments = args;
+            changed = true;
+          }
+          if (changed) {
             body = JSON.stringify(message);
             headers.set("content-type", "application/json");
           }

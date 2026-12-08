@@ -140,6 +140,8 @@ import {
 } from "./templateCatalog";
 import { seedDefaultStatuses } from "./listStatuses";
 import { emitEvent, scopeForList } from "./events";
+import { expectationClaim } from "./_admetosClaims";
+import { traceFor } from "./_admetosTrace";
 import { getRollup } from "./rollups";
 import { executionPlanSummary, executionPlanView } from "./executionPlans";
 import {
@@ -1172,6 +1174,21 @@ export const planExpect = mutation({
       "",
     );
 
+    // An agent's expectation is a claim (ADR 0030): built once, here, and
+    // kept on the expectation so the verdict goes out against exactly the
+    // claim that did. Null when Admetos does not know the agent; then it is
+    // graded in Operate and never leaves (convex/_admetosClaims.ts).
+    const madeAt = Date.now();
+    const claim = expectationClaim({
+      decisionId: decision._id,
+      admetosAgentId: agent.admetosAgentId,
+      direction: args.direction,
+      target: args.target,
+      baseline: envelope.scalar,
+      madeAt,
+      dueAt: args.dueAt,
+      traceId: traceFor(ctx.db),
+    });
     await ctx.db.patch(args.decisionId, {
       expectation: {
         query: args.query,
@@ -1180,9 +1197,24 @@ export const planExpect = mutation({
         baseline: envelope.scalar,
         dueAt: args.dueAt,
         note: args.note ?? "",
+        claimant: { type: "agent", id: agent._id },
+        madeAt,
+        ...(claim ? { claim } : {}),
       },
       expectationDueAt: args.dueAt,
     });
+    if (claim) {
+      await emitEvent(ctx, {
+        scopeType: decision.scopeType,
+        scopeId: decision.scopeId,
+        type: "claim.made",
+        actor: agentActor(agent),
+        entityType: "project",
+        entityId: decision.projectId,
+        entityTitle: decision.body.slice(0, 120),
+        payload: { decisionId: decision._id, claim },
+      });
+    }
     return { baseline: envelope.scalar };
   },
 });
