@@ -13,7 +13,7 @@
 // *webview* to the blob and escapes to the OS browser. In a browser tab, a link
 // with `download` is the right and only mechanism.
 
-import { Download } from "lucide-react";
+import { Download } from "@/components/jiggicons";
 import { formatBytes, type MediaDescriptor } from "@/lib/buzz/media";
 
 export function FileCard({ media }: { media: MediaDescriptor }) {

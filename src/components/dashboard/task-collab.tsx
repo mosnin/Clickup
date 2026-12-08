@@ -3,15 +3,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import {
-  Hand,
-  Lock,
-  PackageCheck,
-  Plus,
-  ShieldCheck,
-  TriangleAlert,
-  X,
-} from "lucide-react";
+import { Add, BoxCheckmark, Checkmark, Dismiss, HandRight, Lock, ShieldCheckmark, Warning } from "@/components/jiggicons";
+import { playIcon } from "@/lib/icon-play";
+import type { JiggiconComponent, JiggiconHandle } from "jiggicons-react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +18,7 @@ import { InlineCreate } from "@/components/dashboard/inline-create";
 import { useToast } from "@/components/toast";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/time";
-import { uiSound, type UiSoundName } from "@/lib/sound";
+import { iconSound } from "@/lib/sound";
 import { AnimatedBar, AnimatePresence, EASE, motion } from "@/components/motion";
 import { errorMessage } from "@/lib/errors";
 import {
@@ -62,16 +56,16 @@ export function TaskBanners({
 
   // Every banner action can be refused server-side (e.g. a claim race:
   // "Task is already claimed") — surface the reason instead of swallowing.
-  // `confirmSound` plays only on SUCCESS: a sound is a receipt, and a receipt
-  // for a refused mutation is a lie (the error toast carries its own sound).
+  // `confirmSound` (the icon whose sound marks it) plays only on SUCCESS: a
+  // sound is a receipt, and a receipt for a refused mutation is a lie.
   async function run(
     fn: () => Promise<unknown>,
     fallback: string,
-    confirmSound?: UiSoundName,
+    confirmSound?: JiggiconComponent,
   ) {
     try {
       await fn();
-      if (confirmSound) uiSound(confirmSound);
+      if (confirmSound) iconSound(confirmSound);
     } catch (e) {
       toast(errorMessage(e, fallback), { kind: "error" });
     }
@@ -117,7 +111,7 @@ export function TaskBanners({
         >
           <Card className="gap-2 border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-700">
             <div className="flex items-center gap-2">
-              <PackageCheck className="size-4 flex-shrink-0" />
+              <BoxCheckmark animate="none" className="size-4 flex-shrink-0" />
               <span className="min-w-0 flex-1 font-medium">
                 {handback.agentName} finished this{" "}
                 {timeAgo(handback.createdAt)} and needs your go-ahead
@@ -147,7 +141,7 @@ export function TaskBanners({
                     () =>
                       decideEffect({ ids: [handback.id], decision: "approve" }),
                     "Couldn't approve this",
-                    "success",
+                    Checkmark,
                   )
                 }
               >
@@ -161,6 +155,7 @@ export function TaskBanners({
                     () =>
                       decideEffect({ ids: [handback.id], decision: "reject" }),
                     "Couldn't send this back",
+                    Dismiss,
                   )
                 }
               >
@@ -183,7 +178,7 @@ export function TaskBanners({
           transition={{ duration: 0.35, ease: EASE }}
         >
           <Card className="flex-row items-center gap-2 border-danger/30 bg-danger/5 px-4 py-2.5 text-sm text-danger">
-            <TriangleAlert className="size-4 flex-shrink-0" />
+            <Warning animate="none" className="size-4 flex-shrink-0" />
             <span className="min-w-0 flex-1">
               {holdSentence(task)}. Agents will not pick this up until you
               release it.
@@ -213,7 +208,7 @@ export function TaskBanners({
             somebody acts. */}
         {task.thrashHeldAt !== undefined && demand !== "hold" && (
           <Fact
-            icon={TriangleAlert}
+            icon={Warning}
             tone="border-danger/30 text-danger"
             action={{
               label: "Let it retry",
@@ -231,7 +226,7 @@ export function TaskBanners({
             ended, with nothing left to approve or remove. */}
         {task.requiresApproval && task.callApproval !== undefined && (
           <Fact
-            icon={ShieldCheck}
+            icon={ShieldCheckmark}
             tone={
               // A lapse is nobody's refusal and nothing broke, so it is the
               // quiet line; a no or a run that did not happen is not.
@@ -249,7 +244,8 @@ export function TaskBanners({
         )}
         {task.requiresApproval && task.callApproval === undefined && (
           <Fact
-            icon={ShieldCheck}
+            icon={ShieldCheckmark}
+            landed={task.approvedAt !== undefined}
             tone={
               task.approvedAt
                 ? "border-emerald-500/30 text-emerald-700 dark:text-emerald-400"
@@ -283,7 +279,7 @@ export function TaskBanners({
               void run(
                 () => approve({ taskId: task._id }),
                 "Couldn't approve this task",
-                "save",
+                Checkmark,
               )
             }
           >
@@ -318,7 +314,7 @@ export function TaskBanners({
               )
             }
           >
-            <Hand className="size-3.5" /> I&apos;m on it
+            <HandRight className="size-3.5" /> I&apos;m on it
           </Button>
         ) : null}
         {!task.requiresApproval && (
@@ -332,7 +328,7 @@ export function TaskBanners({
               )
             }
           >
-            <ShieldCheck className="size-3.5" /> Require approval
+            <ShieldCheckmark className="size-3.5" /> Require approval
           </Button>
         )}
       </div>
@@ -359,13 +355,23 @@ function Fact({
   icon: Icon,
   tone,
   action,
+  landed,
   children,
 }: {
   icon: typeof Lock;
   tone?: string;
   action?: { label: string; onClick: () => void };
+  /** The glyph plays once when this turns true while the page is open (an
+   * approval landing), never on load: arriving at a finished fact is not news. */
+  landed?: boolean;
   children: React.ReactNode;
 }) {
+  const glyph = useRef<JiggiconHandle>(null);
+  const was = useRef(landed);
+  useEffect(() => {
+    if (landed && was.current === false) playIcon(glyph.current);
+    was.current = landed;
+  }, [landed]);
   return (
     <span
       className={cn(
@@ -373,7 +379,7 @@ function Fact({
         tone,
       )}
     >
-      <Icon className="size-3.5 flex-shrink-0" />
+      <Icon ref={glyph} animate="none" className="size-3.5 flex-shrink-0" />
       <span>{children}</span>
       {action && (
         <>
@@ -474,7 +480,7 @@ export function TaskAssignees({
               }
               className="tap-target text-muted-foreground hover:text-foreground"
             >
-              <X className="size-3" />
+              <Dismiss className="size-3" />
             </button>
           </Badge>
         );
@@ -664,7 +670,7 @@ export function TaskBlockedBy({
                 }
                 className="tap-target text-muted-foreground hover:text-foreground"
               >
-                <X className="size-3" />
+                <Dismiss className="size-3" />
               </button>
             </Badge>
           );
@@ -768,6 +774,7 @@ export function TaskChecklist({ task }: { task: Doc<"tasks"> }) {
                   the press has spring weight — this is the highest-frequency
                   control on the page. It carries the check sound itself. */}
               <Checkbox
+                sound
                 checked={item.done}
                 aria-label={item.text}
                 onCheckedChange={() =>
@@ -792,7 +799,7 @@ export function TaskChecklist({ task }: { task: Doc<"tasks"> }) {
                 onClick={() => commit(items.filter((i) => i.id !== item.id))}
                 className="tap-target text-muted-foreground hover:text-foreground"
               >
-                <X className="size-3" />
+                <Dismiss className="size-3" />
               </button>
             </motion.li>
           ))}
@@ -826,7 +833,7 @@ export function TaskChecklist({ task }: { task: Doc<"tasks"> }) {
           variant="outline"
           disabled={!newItem.trim()}
         >
-          <Plus className="size-3.5" /> Add
+          <Add className="size-3.5" /> Add
         </Button>
       </form>
       <ChecklistTemplates task={task} hasItems={items.length > 0} />
@@ -963,7 +970,7 @@ function ChecklistTemplates({
                         onClick={() => void remove(t._id)}
                         className="tap-target flex-shrink-0 text-muted-foreground hover:text-foreground"
                       >
-                        <X className="size-3" />
+                        <Dismiss className="size-3" />
                       </button>
                     </li>
                   ))}

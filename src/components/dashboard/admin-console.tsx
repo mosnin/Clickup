@@ -3,21 +3,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
-import {
-  Activity,
-  Bot,
-  Building2,
-  Check,
-  Pause,
-  Play,
-  Search,
-  Shield,
-  ShieldCheck,
-  Trash2,
-  Users,
-  Wallet,
-  X,
-} from "lucide-react";
+import { Bot, Building, Checkmark, Delete, Dismiss, Pause, People, Play, Pulse, Search, Shield, ShieldCheckmark, Wallet } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -68,14 +54,14 @@ type Tab =
   | "security"
   | "admins";
 
-const TABS: { key: Tab; label: string; icon: typeof Users }[] = [
-  { key: "overview", label: "Overview", icon: Activity },
-  { key: "users", label: "Users", icon: Users },
-  { key: "workspaces", label: "Workspaces", icon: Building2 },
+const TABS: { key: Tab; label: string; icon: typeof People }[] = [
+  { key: "overview", label: "Overview", icon: Pulse },
+  { key: "users", label: "Users", icon: People },
+  { key: "workspaces", label: "Workspaces", icon: Building },
   { key: "agents", label: "Agents", icon: Bot },
   { key: "billing", label: "Billing", icon: Wallet },
   { key: "audit", label: "Audit log", icon: Shield },
-  { key: "security", label: "Security", icon: ShieldCheck },
+  { key: "security", label: "Security", icon: ShieldCheckmark },
   { key: "admins", label: "Admins", icon: Shield },
 ];
 
@@ -87,12 +73,12 @@ export function AdminConsole() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={ShieldCheck}
+        icon={ShieldCheckmark}
         title="Admin"
         actions={
           me && (
             <Badge className="gap-1">
-              <ShieldCheck className="size-3" />
+              <ShieldCheckmark animate="none" className="size-3" />
               {me.role === "superadmin" ? "Superadmin" : "Support admin"}
               {me.viaEnv && " · root"}
             </Badge>
@@ -118,7 +104,7 @@ export function AdminConsole() {
                   : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
               )}
             >
-              <Icon className="size-3.5" />
+              <Icon variant={tab === key ? "solid" : "outline"} className="size-3.5" />
               {label}
             </button>
           ))}
@@ -703,7 +689,7 @@ function WorkspacesTab() {
                   <TableCell className="whitespace-normal">
                     <div className="flex items-center gap-3">
                       <span className="inline-flex size-9 flex-shrink-0 items-center justify-center rounded-xl bg-muted">
-                        <Building2 className="size-4 text-muted-foreground" />
+                        <Building animate="none" className="size-4 text-muted-foreground" />
                       </span>
                       <p className="truncate text-sm font-medium">{w.name}</p>
                     </div>
@@ -1193,9 +1179,9 @@ function SecurityTab({ isSuper }: { isSuper: boolean }) {
                 )}
               >
                 {c.status === "pass" ? (
-                  <Check className="size-3.5" strokeWidth={3} />
+                  <Checkmark animate="none" className="size-3.5" />
                 ) : (
-                  <X className="size-3.5" strokeWidth={3} />
+                  <Dismiss animate="none" className="size-3.5" />
                 )}
               </span>
               <CardContent className="min-w-0 flex-1 p-0">
@@ -1382,7 +1368,7 @@ function AdminsTab({ isSuper }: { isSuper: boolean }) {
                   <TableCell className="whitespace-normal">
                     <div className="flex items-center gap-3">
                       <span className="inline-flex size-9 flex-shrink-0 items-center justify-center rounded-xl bg-muted">
-                        <Shield className="size-4 text-muted-foreground" />
+                        <Shield animate="none" className="size-4 text-muted-foreground" />
                       </span>
                       <p className="truncate text-sm font-medium">{a.email}</p>
                     </div>
@@ -1410,7 +1396,7 @@ function AdminsTab({ isSuper }: { isSuper: boolean }) {
                         }}
                         className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
                       >
-                        <Trash2 className="size-4" />
+                        <Delete className="size-4" />
                       </button>
                     </TableCell>
                   )}
@@ -1505,7 +1491,7 @@ function ReasonAction({
         }}
         className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
       >
-        <X className="size-4" />
+        <Dismiss className="size-4" />
       </button>
     </form>
   );
@@ -1522,7 +1508,7 @@ function SearchBar({
 }) {
   return (
     <div className="relative w-full sm:max-w-xs">
-      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Search animate="none" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         value={value}
         onChange={(e) => onChange(e.currentTarget.value)}

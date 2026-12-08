@@ -16,6 +16,7 @@ import { errorMessage } from "@/lib/errors";
 import { api } from "@convex/_generated/api";
 import {
   DEFAULT_APPEARANCE,
+  NOT_A_LOOK,
   PLACE_KEYS,
   clearKeys,
   normalizePatch,
@@ -30,6 +31,7 @@ import {
 import { applyTokens, morphTokens } from "@/lib/anime";
 import { useActiveSpace, type ActiveSpace } from "@/lib/use-active-space";
 import { useAblyStream } from "@/lib/use-ably-channel";
+import { applySounds, soundsEnabled, takeLegacySoundsOff } from "@/lib/sound";
 
 // The bridge between stored preferences and the running app.
 //
@@ -397,6 +399,13 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
       setPreviewPatch(null);
       const spaceId = space?.spaceId;
       if (scope === "personal") {
+        // A reset is a reset of the look. Whether the app makes sound is not
+        // part of one, so a setting there survives it.
+        const kept = normalizePatch(personalPatch, NOT_A_LOOK);
+        if (Object.keys(kept).length > 0) {
+          void save({ patch: kept }).catch(() => {});
+          return;
+        }
         void resetRemote({}).catch(() => {});
         return;
       }
@@ -412,8 +421,29 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
         spaceId: spaceId as Parameters<typeof resetRemote>[0]["spaceId"],
       }).catch(() => {});
     },
-    [resetRemote, setSpaceTheme, space?.spaceId],
+    [personalPatch, resetRemote, save, setSpaceTheme, space?.spaceId],
   );
+
+  // ── Sound ──
+  // The Sounds setting reaches the icon sounds through applySounds. Until the
+  // account has loaded, this machine's copy of it stands in. A machine that
+  // had sounds off before the setting moved to the account hands that over
+  // once, as the person's own choice, written straight to their row.
+  const loaded = remote !== undefined;
+  useEffect(() => {
+    if (!loaded) {
+      applySounds(soundsEnabled());
+      return;
+    }
+    if (personalPatch.sounds === undefined && takeLegacySoundsOff()) {
+      applySounds(false);
+      save({ patch: { ...personalPatch, sounds: "off" } }).catch(() => {
+        // The machine's copy already says off; the next load tries again.
+      });
+      return;
+    }
+    applySounds(effective.sounds === "on");
+  }, [effective.sounds, loaded, personalPatch, save]);
 
   const revert = useCallback(() => {
     if (saveTimer.current) clearTimeout(saveTimer.current);

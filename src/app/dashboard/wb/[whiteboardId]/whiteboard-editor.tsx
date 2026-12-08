@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Presentation } from "lucide-react";
+import { Chalkboard } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -71,7 +71,7 @@ export function WhiteboardEditor({
       <PageHeader
         // The board is the surface; a headline above it is 80px of canvas lost.
         headline={false}
-        icon={Presentation}
+        icon={Chalkboard}
         title={wb.title || "Untitled board"}
         actions={
           <button

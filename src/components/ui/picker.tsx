@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Checkmark, ChevronDown, Search } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 
@@ -170,7 +170,7 @@ export function Picker({
                   className="w-64 overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-lg"
                 >
             <div className="flex items-center gap-2 border-b border-border px-3 py-2 transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
-              <Search className="size-3.5 flex-shrink-0 text-muted-foreground" />
+              <Search animate="none" className="size-3.5 flex-shrink-0 text-muted-foreground" />
               <input
                 ref={inputRef}
                 value={query}
@@ -219,7 +219,7 @@ export function Picker({
                       </span>
                     )}
                     {o.id === selectedId && (
-                      <Check className="size-3.5 flex-shrink-0" />
+                      <Checkmark animate="none" className="size-3.5 flex-shrink-0" />
                     )}
                   </button>
                 </li>

@@ -2,13 +2,7 @@
 
 import { useMemo } from "react";
 import { useQuery } from "convex/react";
-import {
-  Link2,
-  Lock,
-  PackageCheck,
-  ShieldAlert,
-  TriangleAlert,
-} from "lucide-react";
+import { BoxCheckmark, Link, Lock, ShieldError, Warning } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc } from "@convex/_generated/dataModel";
 import { Tooltip } from "@/components/beui/tooltip";
@@ -92,7 +86,7 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
       {task.claimedByActorId && (
         <Tooltip content="Claimed — someone is actively working on this">
         <span>
-          <Lock
+          <Lock animate="none"
             className="size-3 text-amber-700 dark:text-amber-500"
             aria-hidden
           />
@@ -102,7 +96,7 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
       {blocked && (
         <Tooltip content="Blocked by other open tasks">
         <span>
-          <Link2
+          <Link animate="none"
             className="size-3 text-red-600 dark:text-red-500"
             aria-hidden
           />
@@ -112,7 +106,7 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
       {awaitingApproval && (
         <Tooltip content="Needs your approval before completion">
         <span>
-          <ShieldAlert className="size-3 text-brand-500" aria-hidden />
+          <ShieldError animate="none" className="size-3 text-brand-500" aria-hidden />
         </span>
         </Tooltip>
       )}
@@ -122,7 +116,7 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
       {finished && (
         <Tooltip content="An agent finished this — waiting for your go-ahead">
         <span>
-          <PackageCheck className="size-3 text-brand-500" aria-hidden />
+          <BoxCheckmark animate="none" className="size-3 text-brand-500" aria-hidden />
         </span>
         </Tooltip>
       )}
@@ -132,7 +126,7 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
       {held && (
         <Tooltip content="Held after repeated failure — agents will not pick this up">
         <span>
-          <TriangleAlert className="size-3 text-danger" aria-hidden />
+          <Warning animate="none" className="size-3 text-danger" aria-hidden />
         </span>
         </Tooltip>
       )}

@@ -24,7 +24,7 @@
 //     whatever the browser decodes, which is the ordinary `<video>` behaviour.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Maximize2, Pause, Play, X } from "lucide-react";
+import { ArrowMaximize, Dismiss, Pause, Play } from "@/components/jiggicons";
 import { createPortal } from "react-dom";
 import type { MediaDescriptor } from "@/lib/buzz/media";
 import { formatTimecode, parseTimecodedComment } from "@/lib/buzz/media";
@@ -75,7 +75,7 @@ export function ChatVideo({ media, review, maxWidth = 420 }: ChatVideoProps) {
             }}
             className="tap-target absolute right-2 top-2 flex size-8 items-center justify-center rounded-full bg-black/60 text-white"
           >
-            <Maximize2 aria-hidden className="size-4" />
+            <ArrowMaximize aria-hidden className="size-4" />
           </button>
         ) : null}
       </div>
@@ -165,7 +165,7 @@ function VideoReviewOverlay({
               onClick={close}
               className="tap-target flex size-8 items-center justify-center rounded-full text-white"
             >
-              <X aria-hidden className="size-4" />
+              <Dismiss aria-hidden className="size-4" />
             </button>
           </div>
 

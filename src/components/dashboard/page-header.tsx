@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, Menu, type LucideIcon } from "lucide-react";
+import { Bell, Navigation } from "@/components/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 import type { ReactNode } from "react";
 import { useQuery } from "convex/react";
 import { motion } from "motion/react";
@@ -58,7 +59,7 @@ export function PageHeader({
   description,
   headlineActions,
 }: {
-  icon?: LucideIcon;
+  icon?: JiggiconComponent;
   title: string;
   /** Quiet inline context after the title: counts, place, timestamps. */
   context?: ReactNode;
@@ -140,10 +141,10 @@ export function PageHeader({
             // controls rather than as an invisible halo.
             className="tap-target -ml-2 flex size-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-foreground md:hidden"
           >
-            <Menu className="size-4" aria-hidden />
+            <Navigation className="size-4" aria-hidden />
           </button>
           {Icon && (
-            <Icon
+            <Icon animate="none"
               aria-hidden
               className="size-4 flex-shrink-0 text-muted-foreground"
             />

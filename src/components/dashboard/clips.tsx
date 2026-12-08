@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Pause, Square, Trash2, Video } from "lucide-react";
+import { Delete, Pause, Square, Video as VideoIcon } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -175,7 +175,7 @@ function Recorder({ taskId }: { taskId: Id<"tasks"> }) {
     <Card className="p-3">
       {state.kind === "idle" && (
         <Button type="button" size="sm" onClick={start}>
-          <Video className="size-3.5" /> Record clip
+          <VideoIcon className="size-3.5" /> Record clip
         </Button>
       )}
       {state.kind === "requesting" && (
@@ -252,7 +252,7 @@ function ClipCard({ clip }: { clip: Doc<"clips"> }) {
           />
         ) : (
           <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
-            <Pause className="size-4" />
+            <Pause animate="none" className="size-4" />
           </div>
         )}
       </div>
@@ -283,7 +283,7 @@ function ClipCard({ clip }: { clip: Doc<"clips"> }) {
           }}
           className="tap-target text-muted-foreground hover:text-foreground"
         >
-          <Trash2 className="size-3.5" />
+          <Delete className="size-3.5" />
         </button>
       </div>
     </Card>

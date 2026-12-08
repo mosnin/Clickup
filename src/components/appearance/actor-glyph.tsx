@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot } from "lucide-react";
+import { Bot } from "@/components/jiggicons";
 import { useAppearance } from "@/components/appearance/appearance-provider";
 import { Monogram } from "@/components/dashboard/monogram";
 import { Orb } from "@/components/dashboard/orb";
@@ -73,7 +73,7 @@ export function ActorGlyph({
           className,
         )}
       >
-        <Bot className={GLYPH_SIZE[size]} />
+        <Bot animate="none" className={GLYPH_SIZE[size]} />
       </span>
     );
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/jiggicons";
 import gsap from "gsap";
 import { Container, CtaButton, ScreenshotFrame } from "@/components/marketing/ui";
 import { BorderBeam } from "@/components/ui/beam";

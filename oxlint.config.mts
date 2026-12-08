@@ -23,6 +23,14 @@ export default defineConfig(
           primitives: "@/components/ui",
         },
       },
+      rules: {
+        // The generated Jiggicons folder (npm run icons) sits under the
+        // primitives: a Button may draw an icon, an icon draws nothing else.
+        "design-system/one-way-imports": [
+          "error",
+          { layers: ["src/components/jiggicons", "src/components/ui", "src/components", "src/app"] },
+        ],
+      },
     },
     baseline,
   ),

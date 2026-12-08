@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SendHorizontal } from "lucide-react";
+import { Send } from "@/components/jiggicons";
 import {
   SuggestionMenu,
   type MenuSection,
@@ -226,7 +226,7 @@ export function ChatComposer({
               : "bg-muted text-muted-foreground",
           )}
         >
-          <SendHorizontal className="size-4" />
+          <Send className="size-4" />
         </button>
       </div>
     </div>

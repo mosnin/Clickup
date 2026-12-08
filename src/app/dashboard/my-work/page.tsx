@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { ListChecks, ShieldAlert } from "lucide-react";
+import { ShieldError, TaskList } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -90,7 +90,7 @@ export default function MyWorkPage() {
       <PageHeader
         eyebrow="Everything on you"
         description="Every task assigned to you across every space, with the ones that need moving first."
-        icon={ListChecks}
+        icon={TaskList}
         title="My work"
         context={
           rows === undefined
@@ -220,6 +220,7 @@ function TaskRow({
       )}
     >
       <Checkbox
+        sound
         aria-label={`Mark "${row.title}" complete`}
         onCheckedChange={() => complete()}
       />
@@ -255,7 +256,7 @@ function TaskRow({
         <span className="flex flex-shrink-0 flex-wrap items-center gap-1.5">
           {needsApproval && (
             <span className="ui-chip inline-flex flex-shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-tiny font-medium">
-              <ShieldAlert className="size-3" aria-hidden /> Approval
+              <ShieldError className="size-3" aria-hidden /> Approval
             </span>
           )}
 

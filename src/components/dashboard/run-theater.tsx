@@ -9,6 +9,7 @@ import { LiveNumber } from "@/components/dashboard/live-number";
 import { timeAgo } from "@/lib/time";
 import { TextShimmer } from "@/components/beui/text-shimmer";
 import { cn } from "@/lib/utils";
+import { Checkmark } from "@/components/jiggicons";
 
 // The run, unfolding.
 //
@@ -140,15 +141,7 @@ function StepMark({ status }: { status: "running" | "done" | "failed" }) {
         aria-label="done"
         className="mt-0.5 flex size-3.5 flex-shrink-0 items-center justify-center rounded-full bg-foreground text-background"
       >
-        <svg viewBox="0 0 8 8" className="size-2" aria-hidden>
-          <path
-            d="M1 4.2 3 6l4-4.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-          />
-        </svg>
+        <Checkmark animate="none" aria-hidden className="size-2.5" />
       </span>
     );
   }

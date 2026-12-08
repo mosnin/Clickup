@@ -1,15 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Checkmark, Copy } from "@/components/jiggicons";
 import { AnimatePresence, motion } from "@/components/motion";
 import { SPRING_SWAP } from "@/lib/motion-tokens";
-import { uiSound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
 // The Amicro copy morph: pressing Copy crossfades the glyph to a check
-// inside a fixed box (so nothing reflows), answers with the double-tick
-// sound, and reverts on its own — the "did that work?" moment every copy
+// inside a fixed box (so nothing reflows), the check plays once with its
+// sound as it lands, and it reverts on its own: the "did that work?" moment every copy
 // button otherwise leaves hanging. One component so agent keys, connect
 // snippets and anything else copied all confirm identically.
 
@@ -42,7 +41,6 @@ export function CopyButton({
       title={label ?? "Copy"}
       onClick={() => {
         void navigator.clipboard.writeText(value);
-        uiSound("copy");
         setCopied(true);
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => setCopied(false), 1600);
@@ -63,7 +61,11 @@ export function CopyButton({
             className="inline-flex"
           >
             {copied ? (
-              <Check className={cn(iconClassName, "text-positive")} />
+              <Checkmark
+                animate="mount"
+                sound
+                className={cn(iconClassName, "text-positive")}
+              />
             ) : (
               <Copy className={iconClassName} />
             )}

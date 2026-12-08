@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import type { JiggiconHandle } from "jiggicons-react";
+import { playIcon } from "@/lib/icon-play";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { Check, Sparkles, SquareCheck } from "lucide-react";
+import { Agents, CheckboxChecked, Checkmark } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -144,6 +146,7 @@ function TaskEditor({
   const clearValue = useMutation(api.taskFieldValues.clear);
   const taskAutofill = useAction(api.ai.taskAutofill);
   const { toast } = useToast();
+  const tick = useRef<JiggiconHandle>(null);
 
   const [title, setTitle] = useDraft(task.title);
   const [description, setDescription] = useDraft(task.description ?? "");
@@ -202,8 +205,11 @@ function TaskEditor({
     currentStatus?.category === "closed";
 
   async function onToggleComplete() {
+    const completing = !isDone;
     try {
       await toggleComplete({ taskId: task._id });
+      // The tick plays, with its sound, only for the hand that completed it.
+      if (completing) playIcon(tick.current);
     } catch (err) {
       // Blockers / approval gates refuse completion — surface why.
       const raw = err instanceof Error ? err.message : String(err);
@@ -216,7 +222,7 @@ function TaskEditor({
     <div className="space-y-6">
       <PageHeader
         eyebrow={"Task"}
-        icon={SquareCheck}
+        icon={CheckboxChecked}
         title={task.title || "Untitled task"}
         context={
           <>
@@ -283,7 +289,7 @@ function TaskEditor({
             transition={{ type: "spring", stiffness: 500, damping: 22 }}
             className="inline-flex"
           >
-            <Check className="size-4" strokeWidth={3} />
+            <Checkmark ref={tick} variant="solid" animate="none" sound className="size-4" />
           </motion.span>
         </motion.button>
         {task.milestone && (
@@ -361,7 +367,7 @@ function TaskEditor({
                   }
                 }}
               >
-                <Sparkles className="size-3.5" />
+                <Agents className="size-3.5" />
                 {aiPending ? "Drafting…" : "Draft with AI"}
               </Button>
             </div>

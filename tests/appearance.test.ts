@@ -4,6 +4,7 @@ import {
   APPEARANCE_RANGES,
   DEFAULT_APPEARANCE,
   hslToHex,
+  lookOf,
   matchingPresetId,
   normalizeAppearance,
   resolveTokens,
@@ -212,6 +213,15 @@ describe("presets", () => {
     expect(matchingPresetId(tweaked)).toBeNull();
   });
 
+  it("leave Sounds alone: it is not part of a look", () => {
+    // Picking a preset commits its look, never the person's Sounds setting,
+    // and someone with sounds off still sees which preset they are on.
+    for (const p of APPEARANCE_PRESETS) {
+      expect(lookOf(p.settings)).not.toHaveProperty("sounds");
+      expect(matchingPresetId({ ...p.settings, sounds: "off" })).toBe(p.id);
+    }
+  });
+
   it("all survive normalization unchanged", () => {
     // A preset that gets clamped is a preset outside its own ranges.
     for (const p of APPEARANCE_PRESETS) {
@@ -268,7 +278,7 @@ describe("the place / person partition", () => {
   it("keeps how someone reads out of a space's hands", () => {
     // The specific hostile cases: a space must not be able to shrink your
     // type, re-enable motion you turned off, or move your navigation.
-    for (const key of ["fontScale", "motionScale", "sidebarPosition", "density"] as const) {
+    for (const key of ["fontScale", "motionScale", "sidebarPosition", "density", "sounds"] as const) {
       expect(PERSONAL_KEYS).toContain(key);
       expect(PLACE_KEYS).not.toContain(key);
     }

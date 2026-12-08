@@ -5,19 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useIdentity } from "@/lib/identity";
 import { useAction, useMutation, useQuery } from "convex/react";
-import {
-  Activity,
-  Bot,
-  BookOpen,
-  KeyRound,
-  Pause,
-  Play,
-  Plus,
-  Sparkles,
-  Trash2,
-  Wallet,
-  Webhook,
-} from "lucide-react";
+import { Add, Agents, BookOpen, Bot, Delete, Key, Pause, Play, Pulse, Wallet, Webhook } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import { CopyButton } from "@/components/dashboard/copy-button";
 import type { Doc, Id } from "@convex/_generated/dataModel";
@@ -68,7 +56,7 @@ const AGENTS_PANEL_ID = "agents-section-panel";
 
 const TABS: { key: Tab; label: string; icon: typeof Bot }[] = [
   { key: "agents", label: "Agents", icon: Bot },
-  { key: "activity", label: "Activity", icon: Activity },
+  { key: "activity", label: "Activity", icon: Pulse },
   { key: "billing", label: "Billing", icon: Wallet },
   { key: "webhooks", label: "Webhooks", icon: Webhook },
   { key: "skills", label: "Skills", icon: BookOpen },
@@ -134,7 +122,7 @@ export function AgentsView() {
                 setTemplating(false);
               }}
             >
-              <Plus className="size-4" /> New agent
+              <Add className="size-4" /> New agent
             </Button>
           )
         }
@@ -268,7 +256,7 @@ function AgentsTab({
               setCreating(false);
             }}
           >
-            <Sparkles className="size-4" /> From template
+            <Agents className="size-4" /> From template
           </Button>
         </div>
       </div>
@@ -985,7 +973,7 @@ function AgentRow({
               onClick={() => setShowKeys((v) => !v)}
               className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              <KeyRound className="size-3.5" />
+              <Key className="size-3.5" />
             </button>
             <button
               type="button"
@@ -999,7 +987,7 @@ function AgentRow({
               }}
               className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-danger"
             >
-              <Trash2 className="size-3.5" />
+              <Delete className="size-3.5" />
             </button>
           </div>
         )}
@@ -1124,7 +1112,7 @@ function KeysPanel({ agentId }: { agentId: Id<"agents"> }) {
           }
         }}
       >
-        <Plus className="size-3.5" /> New API key
+        <Add className="size-3.5" /> New API key
       </Button>
     </div>
   );
@@ -1371,7 +1359,7 @@ function WebhooksTab() {
           />
         </label>
         <Button type="submit" size="sm" disabled={!url.trim()}>
-          <Plus className="size-4" /> Add webhook
+          <Add className="size-4" /> Add webhook
         </Button>
       </form>
 
@@ -1474,7 +1462,7 @@ function WebhooksTab() {
                       className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-danger"
                       title="Delete"
                     >
-                      <Trash2 className="size-3.5" />
+                      <Delete className="size-3.5" />
                     </button>
                   </TableCell>
                 </TableRow>
@@ -1531,7 +1519,7 @@ function SkillsTab() {
           ))}
         </select>
         <Button size="sm" onClick={() => setCreating((v) => !v)}>
-          <Plus className="size-4" /> New skill
+          <Add className="size-4" /> New skill
         </Button>
       </div>
 
@@ -1625,7 +1613,7 @@ function SkillRow({
             className="tap-target ml-auto inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-danger"
             title="Delete skill"
           >
-            <Trash2 className="size-3.5" />
+            <Delete className="size-3.5" />
           </span>
         )}
       </button>

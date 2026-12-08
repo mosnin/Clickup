@@ -13,7 +13,7 @@ import {
 } from "date-fns";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Add } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -476,7 +476,7 @@ function AddTaskButton({ listId }: { listId: Id<"lists"> }) {
         size="sm"
         onClick={() => setOpen(true)}
       >
-        <Plus className="size-4" /> Add task
+        <Add className="size-4" /> Add task
       </Button>
     );
   }

@@ -13,7 +13,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, MotionConfig, motion, useDragControls } from "motion/react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 import { EASE, SPRING } from "@/components/motion";
 import {

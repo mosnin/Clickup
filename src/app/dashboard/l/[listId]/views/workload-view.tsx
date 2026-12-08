@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 import { useQuery } from "convex/react";
-import { Minus } from "lucide-react";
+import { Subtract } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { EmptyState } from "@/components/dashboard/empty-state";
@@ -274,7 +274,7 @@ function PersonRow({
             aria-hidden
             className="inline-flex size-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
           >
-            <Minus className="size-4" />
+            <Subtract animate="none" className="size-4" />
           </span>
         ) : (
           <span

@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useIdentity } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
-import { Folder, Plus, Settings, Star, X } from "lucide-react";
+import { Add, Dismiss, Folder, Settings, Star } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -475,7 +475,7 @@ function SavedViewsBar({
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
-              <X className="size-3" />
+              <Dismiss className="size-3" />
             </button>
           </span>
         );
@@ -513,7 +513,7 @@ function SavedViewsBar({
           onClick={() => setNaming(true)}
           className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
-          <Plus className="size-3" /> Save view
+          <Add className="size-3" /> Save view
         </button>
       )}
     </div>
@@ -676,7 +676,7 @@ function FilterBar({
           onClick={clearAll}
           className="tap-target inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground"
         >
-          <X className="size-3" /> Clear
+          <Dismiss className="size-3" /> Clear
         </button>
       )}
     </div>

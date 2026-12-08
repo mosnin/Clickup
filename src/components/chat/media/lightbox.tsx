@@ -23,7 +23,7 @@
 //     came from without any of the travel.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Dismiss } from "@/components/jiggicons";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import type { MediaDescriptor } from "@/lib/buzz/media";
@@ -193,7 +193,7 @@ export function ImageLightbox({
           onClick={close}
           className="tap-target pointer-events-auto flex size-9 items-center justify-center rounded-full bg-black/50 text-white"
         >
-          <X aria-hidden className="size-4" />
+          <Dismiss aria-hidden className="size-4" />
         </button>
       </div>
 

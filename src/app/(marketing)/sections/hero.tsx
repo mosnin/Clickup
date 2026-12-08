@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/jiggicons";
 import Link from "next/link";
 import gsap from "gsap";
 import { HERO } from "@/lib/marketing-content";

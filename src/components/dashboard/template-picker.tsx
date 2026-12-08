@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery } from "convex/react";
-import { X } from "lucide-react";
+import { Dismiss } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -107,7 +107,7 @@ export function TemplatePicker({
             onClick={onClose}
             className="tap-target inline-flex size-8 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <X className="size-4" />
+            <Dismiss className="size-4" />
           </button>
         </div>
 

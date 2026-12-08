@@ -67,6 +67,9 @@ export type ChartStyle = "bar" | "ring" | "line" | "numeric";
 /** How a teammate — person or agent — is represented next to their name. */
 export type AgentIconStyle = "orb" | "monogram" | "dot" | "glyph";
 
+/** Whether the app answers what you do with sound. */
+export type Sounds = "on" | "off";
+
 export type Appearance = {
   /** Where the primary navigation lives. */
   sidebarPosition: SidebarPosition;
@@ -110,6 +113,12 @@ export type Appearance = {
   agentIcon: AgentIconStyle;
   /** Stroke width for every line icon in the app. */
   iconStroke: number;
+  /**
+   * Whether the app plays its sounds: the icon sounds (a task completed, a
+   * message sent, a copy) and the small synthesized cues. On by default, and
+   * quiet by design. Not part of a look: a preset never changes it.
+   */
+  sounds: Sounds;
 };
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -131,6 +140,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   chartStyle: "bar",
   agentIcon: "orb",
   iconStroke: 2,
+  sounds: "on",
 };
 
 const RANGES = {
@@ -175,6 +185,7 @@ const ENUM_VALUES = {
   listStyle: ["rows", "lines", "cards", "condensed"],
   chartStyle: ["bar", "ring", "line", "numeric"],
   agentIcon: ["orb", "monogram", "dot", "glyph"],
+  sounds: ["on", "off"],
 } as const;
 
 export const APPEARANCE_ENUMS = ENUM_VALUES;
@@ -219,6 +230,7 @@ export function normalizeAppearance(input: unknown): Appearance {
     chartStyle: pick(raw.chartStyle, ENUM_VALUES.chartStyle, d.chartStyle),
     agentIcon: pick(raw.agentIcon, ENUM_VALUES.agentIcon, d.agentIcon),
     iconStroke: clampNumber(raw.iconStroke, RANGES.iconStroke, d.iconStroke),
+    sounds: pick(raw.sounds, ENUM_VALUES.sounds, d.sounds),
   };
 }
 
@@ -280,6 +292,10 @@ export const PERSONAL_KEYS = [
   // back — that is the same class of harm as a space shrinking your type.
   "fontFamily",
   "contrast",
+  // Sound is the same: a workspace that turns your sounds back on after you
+  // turned them off (or off in a room where you rely on them) is overruling
+  // how you use the app, not choosing how the room looks.
+  "sounds",
 ] as const satisfies readonly AppearanceKey[];
 
 export const APPEARANCE_KEYS = Object.keys(
@@ -799,11 +815,25 @@ export const APPEARANCE_PRESETS: AppearancePreset[] = [
   }),
 ];
 
+/**
+ * Settings a preset does not carry. A preset is a look; whether the app makes
+ * sound is not, so picking "Calm" must not turn your sounds back on.
+ */
+export const NOT_A_LOOK = ["sounds"] as const satisfies readonly AppearanceKey[];
+
+/** A preset as the patch it writes: its look, and nothing else. */
+export function lookOf(settings: Appearance): AppearancePatch {
+  return clearKeys(settings, NOT_A_LOOK);
+}
+
 /** Which preset (if any) a settings object currently matches exactly. */
 export function matchingPresetId(settings: Appearance): string | null {
   const a = normalizeAppearance(settings);
+  const keys = (Object.keys(a) as (keyof Appearance)[]).filter(
+    (k) => !(NOT_A_LOOK as readonly string[]).includes(k),
+  );
   const found = APPEARANCE_PRESETS.find((p) =>
-    (Object.keys(a) as (keyof Appearance)[]).every((k) => p.settings[k] === a[k]),
+    keys.every((k) => p.settings[k] === a[k]),
   );
   return found?.id ?? null;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { RefreshCw } from "lucide-react";
+import { ArrowSync } from "@/components/jiggicons";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { Button } from "@/components/ui/button";
 
@@ -28,7 +28,7 @@ export default function AppError({
         message="Your work is safe. Try loading it again."
         action={
           <Button type="button" variant="outline" onClick={reset}>
-            <RefreshCw aria-hidden />
+            <ArrowSync aria-hidden />
             Try again
           </Button>
         }

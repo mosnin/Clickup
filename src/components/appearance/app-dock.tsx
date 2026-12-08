@@ -19,6 +19,7 @@ import { createAnimatable, scaled, type AnimatableObject } from "@/lib/anime";
 import { hoveredIndex, normalizeLayout } from "@/lib/screen-layout";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/use-now";
+import { ReOrderDotsVertical } from "@/components/jiggicons";
 
 // The dock.
 //
@@ -262,14 +263,7 @@ export function AppDock() {
             title="Drag to move the navigation"
             className="mb-0.5 flex h-10 w-5 flex-shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-muted-foreground/50 transition-colors hover:bg-muted hover:text-foreground active:cursor-grabbing"
           >
-            <svg viewBox="0 0 6 16" className="h-4 w-1.5" aria-hidden>
-              {[2, 8, 14].map((y) => (
-                <g key={y}>
-                  <circle cx="1" cy={y} r="1" fill="currentColor" />
-                  <circle cx="5" cy={y} r="1" fill="currentColor" />
-                </g>
-              ))}
-            </svg>
+            <ReOrderDotsVertical animate="none" aria-hidden className="size-4" />
           </span>
           {order.map((id) => {
             const item = ITEM_BY_ID.get(id);
@@ -283,7 +277,7 @@ export function AppDock() {
 
             const body = (
               <>
-                <Icon className="size-5" />
+                <Icon animate="none" variant={active ? "solid" : "outline"} className="size-5" />
                 {badge > 0 && (
                   <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-micro font-medium text-background">
                     {badge > 9 ? "9+" : badge}

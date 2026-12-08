@@ -1,80 +1,85 @@
-// The app's voice — one function, `uiSound(name)`, fired from the handful of
-// moments that deserve a sound.
+// The app's voice: the Jiggicons icon sounds, played by the icon that marks
+// the moment (the tick on a completed task, the check on a copy) through its
+// `sound` prop, or by `iconSound(Icon)` where the moment has no icon on
+// screen (a comment posted from a text button, a delete).
 //
-// The synthesis engine is vendored from m1ckc3s/procedural-sounds (MIT; see
-// ./audio/THIRD-PARTY-NOTICES.md): every sound is generated at play time from
-// a small parameter patch, so there are no sample files and nothing loads
-// over the network. The AudioContext is created lazily on first play, which
-// always happens inside a click handler — so the browser's autoplay policy is
-// satisfied by construction.
+// When a sound plays is POLICY 4 of the icon kit: only for a consequential
+// action the person took themselves (send, complete, approve or deny, copy,
+// confirm a delete, summon an agent). Never hover, menus, display toggles, or
+// anything an agent or another person did.
 //
-// The judgment this module encodes, because "alive but not obnoxious" is a
-// judgment: sounds are ON by default and QUIET by design. The catalog was
-// tuned around -25 dB UI feedback and the master multiplier here only ever
-// brings it further down. A sound marks a STATE CHANGE the person caused or
-// needs to notice (completed, approved, sent, agent arrived, refused) — never
-// hover, never scroll, never anything that fires in a loop. Each name has a
-// retrigger guard so a spammed action cannot stack into a chord.
-//
-// The preference is per-machine (localStorage), toggled from the ⌘K palette
-// — the same register as the theme switch. It deliberately does not follow
-// prefers-reduced-motion: motion sensitivity and sound preference are
-// different accessibility axes, and conflating them takes sound away from
-// people who never asked.
+// The preference is the person's, not the machine's: the `sounds` key in the
+// appearance model (a PERSONAL key, so no space can turn it back on), set in
+// the appearance studio and from the palette. AppearanceProvider hands it to
+// `applySounds`, which sets the runtime's volume. A copy is kept on this
+// machine so the first click after a reload, before the account has loaded,
+// already obeys it. It deliberately does not follow prefers-reduced-motion:
+// motion sensitivity and sound preference are different accessibility axes,
+// and conflating them takes sound away from people who never asked.
 
-import { playPatch, patchDuration } from "./audio/synth";
-import { setMasterVolume } from "./audio/context";
-import { UI_PATCHES, type UiSoundName } from "./ui-sound-patches";
+import { playSound, setVolume } from "jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 
-export type { UiSoundName };
-
-const PREF_KEY = "ui-sounds";
-/** Global multiplier under the patches' own (already quiet) gains. */
-const MASTER = 0.55;
-
-let masterApplied = false;
-const busyUntil = new Map<string, number>();
+/** This machine's copy of the account's setting. */
+const CACHE_KEY = "operate-sounds";
+/** Where this machine kept its own on/off before the setting moved to the account. */
+const LEGACY_KEY = "ui-sounds";
+let enabled: boolean | null = null;
 
 export function soundsEnabled(): boolean {
   if (typeof window === "undefined") return false;
-  return window.localStorage.getItem(PREF_KEY) !== "off";
+  enabled ??= readCache();
+  return enabled;
 }
 
-export function setSoundsEnabled(on: boolean): void {
+function readCache(): boolean {
+  try {
+    const stored = window.localStorage.getItem(CACHE_KEY) ?? window.localStorage.getItem(LEGACY_KEY);
+    return stored !== "off";
+  } catch {
+    return true;
+  }
+}
+
+/** Apply the person's Sounds setting, and remember it here. */
+export function applySounds(on: boolean): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(PREF_KEY, on ? "on" : "off");
-  // Answer the toggle in its own medium — turning sounds ON says so.
-  if (on) uiSound("toggle_on");
+  enabled = on;
+  setVolume(on ? 1 : 0);
+  try {
+    window.localStorage.setItem(CACHE_KEY, on ? "on" : "off");
+  } catch {
+    // Private mode: the account still holds the setting.
+  }
 }
 
 /**
- * Play one of the UI sounds. Fire-and-forget: disabled, server-side, spammed
- * and failed plays are all silent no-ops — sound is seasoning, and a broken
- * AudioContext must never break the action that asked for it.
+ * "Off", if this machine was set to no sounds before the setting moved to the
+ * account and has not handed that over yet. Reading it hands it over.
  */
-export function uiSound(name: UiSoundName): void {
-  if (typeof window === "undefined" || !soundsEnabled()) return;
-  const now = performance.now();
-  const until = busyUntil.get(name) ?? 0;
-  if (now < until) return;
-  const patch = UI_PATCHES[name];
-  busyUntil.set(
-    name,
-    now + Math.max(80, patchDuration(patch) * 1000 * 0.6),
-  );
+export function takeLegacySoundsOff(): boolean {
+  if (typeof window === "undefined") return false;
   try {
-    // setMasterVolume constructs the AudioContext synchronously, so it sits
-    // inside the same net as the play: an environment with no Web Audio
-    // (jsdom, an exotic browser) must not crash the click that asked for a
-    // sound effect.
-    if (!masterApplied) {
-      masterApplied = true;
-      setMasterVolume(MASTER);
-    }
-    void playPatch(patch, {}).catch(() => {
-      // A suspended context (no gesture yet) — fine, stay silent.
+    const off = window.localStorage.getItem(LEGACY_KEY) === "off";
+    window.localStorage.removeItem(LEGACY_KEY);
+    return off;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Play an icon's sound where the moment has no icon of its own on screen.
+ * Fire-and-forget: off, server-side and failed plays are silent no-ops, so a
+ * broken AudioContext never breaks the action that asked for it.
+ */
+export function iconSound(icon: JiggiconComponent): void {
+  if (typeof window === "undefined" || !soundsEnabled()) return;
+  try {
+    void playSound(icon.icon).catch(() => {
+      // A suspended context (no gesture yet): stay silent.
     });
   } catch {
-    // No AudioContext at all — the app works exactly as before sounds.
+    // No AudioContext at all: the app works exactly as without sound.
   }
 }

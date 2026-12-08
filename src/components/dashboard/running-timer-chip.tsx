@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Pause, Timer } from "lucide-react";
+import { Pause, Timer } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import { formatDuration } from "@/lib/duration";
 
@@ -36,7 +36,7 @@ export function RunningTimerChip() {
   return (
     <div className="mb-3 rounded-2xl border border-red-300/40 bg-red-50/40 p-2 text-xs dark:border-red-800/40 dark:bg-red-950/40">
       <div className="flex items-center gap-2">
-        <Timer className="size-3.5 text-red-600 dark:text-red-400" aria-hidden />
+        <Timer animate="none" className="size-3.5 text-red-600 dark:text-red-400" aria-hidden />
         <span className="font-medium text-red-700 dark:text-red-400">
           {formatDuration(elapsed)}
         </span>

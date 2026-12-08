@@ -35,7 +35,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { JiggiconComponent } from "jiggicons-react";
 import { cn } from "@/lib/utils";
 
 export type TabItem = {
@@ -43,7 +43,7 @@ export type TabItem = {
   label: string;
   disabled?: boolean;
   /** Semantic glyph for the tab's subject. Never decorative. */
-  icon?: LucideIcon;
+  icon?: JiggiconComponent;
   /** A count beside the label — "12" on All, "3" on At risk. */
   count?: number;
 };

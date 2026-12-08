@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { ChevronRight, FileText, Pin, Plus, Trash2, X } from "lucide-react";
+import { Add, ChevronRight, Delete, Dismiss, DocumentText, Pin } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Card } from "@/components/ui/card";
@@ -222,7 +222,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
       <PageHeader
         // A page's own title is the first thing IN the document.
         headline={false}
-        icon={FileText}
+        icon={DocumentText}
         title={title ?? page.title}
         context={
           <span className="flex items-center gap-2">
@@ -272,7 +272,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
                   );
               }}
             >
-              <Trash2 className="size-3.5" />
+              <Delete className="size-3.5" />
             </Button>
           </div>
         }
@@ -296,7 +296,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
                   >
                     {a.title}
                   </Link>
-                  <ChevronRight className="size-3 flex-shrink-0" />
+                  <ChevronRight animate="none" className="size-3 flex-shrink-0" />
                 </span>
               ))}
             </nav>
@@ -382,7 +382,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
                 }}
                 className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
               >
-                <Plus className="size-3.5" />
+                <Add className="size-3.5" />
               </button>
             </div>
             {children.length === 0 ? (
@@ -499,7 +499,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
                       }}
                       className="tap-target flex-shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
                     >
-                      <X className="size-3" />
+                      <Dismiss className="size-3" />
                     </button>
                   </li>
                 ))}
@@ -606,7 +606,7 @@ function AttachPageButton({
         onClick={() => setOpen(true)}
         className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
       >
-        <Plus className="size-3.5" />
+        <Add className="size-3.5" />
       </button>
     );
   }

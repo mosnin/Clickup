@@ -202,6 +202,25 @@ function frozenHits(rule) {
   return out;
 }
 
+/**
+ * One rule over text that is not on disk, as if it were `file`: how a rule's
+ * own test proves it fails on the violation it exists for. Scope applies, so
+ * a file the rule does not cover answers [].
+ */
+export function checkText(id, file, text) {
+  const rule = config.rules.find((r) => r.id === id);
+  if (!rule) throw new Error(`no lint:arch rule "${id}"`);
+  if (!matcher(rule.files)(file) || matcher(rule.exclude)(file)) return [];
+  const saved = cache.get(file);
+  cache.set(file, { text });
+  try {
+    return check(rule, file);
+  } finally {
+    if (saved) cache.set(file, saved);
+    else cache.delete(file);
+  }
+}
+
 export function collect() {
   /** @type {Map<string, Map<string, {line:number,message:string}[]>>} */
   const results = new Map();

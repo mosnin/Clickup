@@ -1,14 +1,5 @@
-import {
-  Bot,
-  Columns3,
-  FileText,
-  FolderKanban,
-  Home,
-  Inbox,
-  ListTodo,
-  Search,
-  type LucideIcon,
-} from "lucide-react";
+import { BoardSplit, Bot, DocumentText, Home, LayoutColumnThree, MailInbox, Search, TaskList } from "@/components/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 
 // The navigation, as data.
 //
@@ -41,7 +32,7 @@ export type NavItem = {
   id: NavItemId;
   label: string;
   href: string;
-  icon: LucideIcon;
+  icon: JiggiconComponent;
   /** Match the route exactly rather than by prefix. */
   exact?: boolean;
   /** Never hideable — without it there is no way back to the product. */
@@ -52,13 +43,13 @@ export type NavItem = {
 
 export const NAV_ITEMS: NavItem[] = [
   { id: "home", label: "Home", href: "/dashboard", icon: Home, exact: true, required: true },
-  { id: "inbox", label: "Inbox", href: "/dashboard/inbox", icon: Inbox },
-  { id: "my-work", label: "My work", href: "/dashboard/my-work", icon: ListTodo, exact: true },
-  { id: "spaces", label: "Spaces", href: "/dashboard/spaces", icon: FolderKanban, exact: true },
+  { id: "inbox", label: "Inbox", href: "/dashboard/inbox", icon: MailInbox },
+  { id: "my-work", label: "My work", href: "/dashboard/my-work", icon: TaskList, exact: true },
+  { id: "spaces", label: "Spaces", href: "/dashboard/spaces", icon: BoardSplit, exact: true },
   // Two different questions: Spaces answers "where does this live", Projects
   // answers "what am I running".
-  { id: "projects", label: "Projects", href: "/dashboard/projects", icon: Columns3, exact: true },
-  { id: "pages", label: "Pages", href: "/dashboard/pages", icon: FileText },
+  { id: "projects", label: "Projects", href: "/dashboard/projects", icon: LayoutColumnThree, exact: true },
+  { id: "pages", label: "Pages", href: "/dashboard/pages", icon: DocumentText },
   { id: "agents", label: "Agents", href: "/dashboard/agents", icon: Bot },
   { id: "search", label: "Search", href: "/dashboard/search", icon: Search, dockOnly: true },
 ];

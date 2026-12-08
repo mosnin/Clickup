@@ -14,7 +14,7 @@
 
 import Link from "next/link";
 import { useIdentity } from "@/lib/identity";
-import { FileText, Hash, Lock } from "lucide-react";
+import { DocumentText, Lock, NumberSymbol } from "@/components/jiggicons";
 import { timeAgo } from "@/lib/time";
 import { Stagger, StaggerItem } from "@/components/motion";
 import type { ChatChannelSummary } from "@/lib/buzz/channel-types";
@@ -152,9 +152,9 @@ function WaitingGlyph({
   }
   const Glyph =
     channel.kind === "forum"
-      ? FileText
+      ? DocumentText
       : channel.visibility === "private"
         ? Lock
-        : Hash;
-  return <Glyph aria-hidden className="chat-quiet size-4 shrink-0" />;
+        : NumberSymbol;
+  return <Glyph animate="none" aria-hidden className="chat-quiet size-4 shrink-0" />;
 }

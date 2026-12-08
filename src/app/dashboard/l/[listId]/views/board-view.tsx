@@ -29,7 +29,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { CalendarDays, Ellipsis, GripVertical } from "lucide-react";
+import { Calendar, More, ReOrderDotsVertical } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -744,7 +744,7 @@ function ColumnMenu({ status }: { status: Doc<"listStatuses"> }) {
           aria-label={`${status.name} column options`}
           className="tap-target inline-flex size-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
         >
-          <Ellipsis className="size-3.5" />
+          <More className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52 p-3 normal-case">
@@ -904,7 +904,7 @@ function TaskCard({
             {...attributes}
             {...listeners}
           >
-            <GripVertical className="size-4" />
+            <ReOrderDotsVertical className="size-4" />
           </button>
           <Link
             href={taskPeekHref(searchParams, task._id)}
@@ -999,7 +999,7 @@ function CardMeta({ task }: { task: Doc<"tasks"> }) {
       )}
       {task.dueDate && (
         <span className="inline-flex items-center gap-1">
-          <CalendarDays className="size-3" aria-hidden />
+          <Calendar animate="none" className="size-3" aria-hidden />
           {formatDate(task.dueDate, {
             month: "short",
             day: "numeric",

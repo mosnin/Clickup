@@ -13,7 +13,7 @@
 // hanging under "Today" reads as a message with no author.
 
 import { useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/jiggicons";
 import type { ChatRow } from "@/lib/buzz/message-types";
 import { cn } from "@/lib/utils";
 import { ActorAvatar } from "./avatar";

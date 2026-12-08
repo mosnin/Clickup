@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Checkmark, Copy } from "@/components/jiggicons";
 import {
   snippetFor,
   type AgentRuntime,
@@ -83,7 +83,7 @@ export function ConnectSnippet({
           className="absolute right-2 top-2 inline-flex size-7 items-center justify-center rounded-lg bg-background/80 text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground"
         >
           {copied ? (
-            <Check className="size-3.5 text-positive" />
+            <Checkmark className="size-3.5 text-positive" />
           ) : (
             <Copy className="size-3.5" />
           )}

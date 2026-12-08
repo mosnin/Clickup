@@ -26,7 +26,7 @@
 //     `silence.tsx`.
 
 import { useState } from "react";
-import { X } from "lucide-react";
+import { Dismiss } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/time";
 import { useToast } from "@/components/toast";
@@ -217,7 +217,7 @@ export function AgentMemberRow({
           aria-label={`Remove ${agent.name} from ${roomLabel}`}
           className="chat-icon-button tap-target shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/agent:opacity-100"
         >
-          <X aria-hidden className="size-3.5" />
+          <Dismiss aria-hidden className="size-3.5" />
         </button>
       </div>
 

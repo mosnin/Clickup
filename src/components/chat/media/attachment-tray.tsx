@@ -11,7 +11,7 @@
 // The progress bar is measured, not animated — see `putBlob`.
 
 import { useRef } from "react";
-import { X } from "lucide-react";
+import { Dismiss } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { formatBytes } from "@/lib/buzz/media";
 import type { AttachmentSlot } from "./use-media-upload";
@@ -66,7 +66,7 @@ export function AttachmentTray({
             onClick={() => onRemove(slot.id)}
             className="chat-icon-button tap-target shrink-0"
           >
-            <X aria-hidden className="size-3.5" />
+            <Dismiss aria-hidden className="size-3.5" />
           </button>
 
           {slot.status === "uploading" ? (

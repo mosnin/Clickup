@@ -5,17 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/toast";
 import { useMutation, useQuery } from "convex/react";
-import {
-  ArrowLeft,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Copy,
-  Plus,
-  Settings,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Add, ArrowLeft, Checkmark, ChevronDown, ChevronUp, Copy, Delete, Dismiss, Settings } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -385,7 +375,7 @@ function OperationsSection({
                     }
                     className="tap-target inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                   >
-                    <X className="size-3" />
+                    <Dismiss className="size-3" />
                   </button>
                 </span>
               ))}
@@ -429,7 +419,7 @@ function OperationsSection({
                 }
                 className="text-muted-foreground hover:text-foreground"
               >
-                <X className="size-3" />
+                <Dismiss className="size-3" />
               </button>
             </span>
           ) : (
@@ -623,7 +613,7 @@ function DangerCard({ list }: { list: Doc<"lists"> }) {
             onClick={() => setConfirming(true)}
             className="text-destructive hover:text-destructive"
           >
-            <Trash2 className="size-4" /> Delete list
+            <Delete className="size-4" /> Delete list
           </Button>
         )}
       </CardContent>
@@ -750,7 +740,7 @@ function StatusRow({
           }
           className="tap-target flex-shrink-0 text-muted-foreground hover:text-foreground"
         >
-          <Trash2 className="size-4" />
+          <Delete className="size-4" />
         </Button>
       </div>
 
@@ -870,7 +860,7 @@ function CreateStatusForm({
         disabled={!name.trim() || pending}
         className="flex-shrink-0"
       >
-        <Plus className="size-4" /> Add
+        <Add className="size-4" /> Add
       </Button>
     </form>
   );
@@ -1085,7 +1075,7 @@ function FieldRow({
             }}
             className="tap-target text-muted-foreground hover:text-foreground"
           >
-            <Trash2 className="size-4" />
+            <Delete className="size-4" />
           </Button>
         </div>
       </div>
@@ -1162,7 +1152,7 @@ function OptionsEditor({
               className="flex-shrink-0 text-xs text-muted-foreground hover:text-foreground"
               aria-label={`Remove ${opt.label}`}
             >
-              <X className="size-3" />
+              <Dismiss className="size-3" />
             </button>
           </li>
         ))}
@@ -1494,7 +1484,7 @@ function CreateFieldForm({
         onClick={() => setOpen(true)}
         className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border p-3 text-sm text-muted-foreground hover:border-foreground/30 hover:text-foreground"
       >
-        <Plus className="size-4" /> Add field
+        <Add className="size-4" /> Add field
       </button>
     );
   }
@@ -1720,7 +1710,7 @@ function AutomationRow({
           }}
           className="tap-target ml-auto flex-shrink-0 text-muted-foreground hover:text-foreground"
         >
-          <Trash2 className="size-4" />
+          <Delete className="size-4" />
         </Button>
       </div>
     </div>
@@ -1880,7 +1870,7 @@ function CreateAutomationForm({
       className="flex justify-center"
     >
       <Button type="submit" size="sm" variant="outline" disabled={pending}>
-        <Plus className="size-4" /> Add automation
+        <Add className="size-4" /> Add automation
       </Button>
     </form>
   );
@@ -1951,7 +1941,7 @@ function FormsSection({ listId }: { listId: Id<"lists"> }) {
                   disabled={!title.trim() || pending}
                   className="flex-shrink-0"
                 >
-                  <Plus className="size-4" /> Add form
+                  <Add className="size-4" /> Add form
                 </Button>
               </form>
             )}
@@ -2031,7 +2021,7 @@ function FormRow({
           className="tap-target flex-shrink-0 text-muted-foreground hover:text-foreground"
         >
           {copied ? (
-            <Check className="size-4 text-positive" />
+            <Checkmark className="size-4 text-positive" />
           ) : (
             <Copy className="size-4" />
           )}
@@ -2050,7 +2040,7 @@ function FormRow({
           }}
           className="tap-target flex-shrink-0 text-muted-foreground hover:text-foreground"
         >
-          <Trash2 className="size-4" />
+          <Delete className="size-4" />
         </Button>
       </div>
 

@@ -13,7 +13,7 @@
 // reaction, it reads as lag.
 
 import { useRef, useState } from "react";
-import { SmilePlus } from "lucide-react";
+import { EmojiAdd } from "@/components/jiggicons";
 import { AnimatePresence, motion } from "@/components/motion";
 import { Popover } from "@/components/chat/transcript/popover";
 import { useHuddle } from "./huddle-provider";
@@ -47,7 +47,7 @@ export function ReactionControl() {
         onClick={() => setOpen((value) => !value)}
         className="tap-target chat-icon-button disabled:cursor-not-allowed disabled:opacity-45"
       >
-        <SmilePlus aria-hidden className="size-4" />
+        <EmojiAdd aria-hidden className="size-4" />
       </button>
 
       <Popover

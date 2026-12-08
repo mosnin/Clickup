@@ -875,11 +875,14 @@
   initial-value: 0turn;
 }
 
-/* Line-icon weight, app-wide. lucide sets stroke-width as a presentation
-   attribute, which any CSS declaration outranks — so one rule re-weights every
-   icon in the product without touching a call site. */
-svg.lucide {
-  stroke-width: var(--ui-icon-stroke);
+/* Line-icon weight, app-wide. Jiggicons set stroke-width as a presentation
+   attribute on the drawing's group, which any CSS declaration outranks, so one
+   rule re-weights every icon in the product without touching a call site.
+   The setting speaks in the old 24px-grid weights (default 2); Jiggicons are
+   drawn at 1.5, so the scale keeps the default exactly as drawn. Only the
+   standard weight is matched, so a deliberately finer detail keeps its own. */
+svg[data-jiggicon] [stroke-width="1.5"] {
+  stroke-width: calc(var(--ui-icon-stroke) * 0.75);
 }
 
 /* The body face, wherever it is asked for. The heading face is applied by the

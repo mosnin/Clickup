@@ -3,14 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import {
-  ArrowLeft,
-  CheckCircle2,
-  CircleDashed,
-  XCircle,
-  AlertTriangle,
-  X,
-} from "lucide-react";
+import { ArrowLeft, CheckmarkCircle, CircleDashes, Dismiss, DismissCircle, Warning } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -371,13 +364,13 @@ function WakeDeliveryDiagnostics({
               title={delivery.lastError}
             >
               {delivery.acknowledgedAt !== undefined ? (
-                <CheckCircle2 className="size-4 flex-none text-emerald-600" />
+                <CheckmarkCircle animate="none" className="size-4 flex-none text-emerald-600" />
               ) : delivery.status === "delivered" ? (
-                <CheckCircle2 className="size-4 flex-none text-sky-600" />
+                <CheckmarkCircle animate="none" className="size-4 flex-none text-sky-600" />
               ) : delivery.status === "failed" ? (
-                <XCircle className="size-4 flex-none text-destructive" />
+                <DismissCircle animate="none" className="size-4 flex-none text-destructive" />
               ) : (
-                <CircleDashed className="size-4 flex-none text-amber-600" />
+                <CircleDashes animate="none" className="size-4 flex-none text-amber-600" />
               )}
               <span className="min-w-0 flex-1 truncate">
                 {delivery.sourceKind
@@ -967,7 +960,7 @@ function GovernancePanel({
                   }}
                   className="tap-target text-muted-foreground hover:text-foreground"
                 >
-                  <X className="size-3" />
+                  <Dismiss className="size-3" />
                 </button>
               </Badge>
             ))}
@@ -1000,10 +993,10 @@ function GovernancePanel({
 }
 
 const RUN_ICON = {
-  running: CircleDashed,
-  succeeded: CheckCircle2,
-  failed: XCircle,
-  abandoned: AlertTriangle,
+  running: CircleDashes,
+  succeeded: CheckmarkCircle,
+  failed: DismissCircle,
+  abandoned: Warning,
 } as const;
 
 const RUN_COLOR = {
@@ -1028,7 +1021,7 @@ function RunRow({ run }: { run: Doc<"agentRuns"> }) {
             RUN_COLOR[run.status],
           )}
         >
-          <Icon className="size-3.5 flex-shrink-0" aria-hidden />
+          <Icon animate="none" className="size-3.5 flex-shrink-0" aria-hidden />
           {run.status}
         </span>
       </TableCell>

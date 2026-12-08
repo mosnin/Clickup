@@ -1,6 +1,6 @@
 "use client";
 
-import { PanelLeft } from "lucide-react";
+import { PanelLeft } from "@/components/jiggicons";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useAppearance } from "@/components/appearance/appearance-provider";
 import { cn } from "@/lib/utils";

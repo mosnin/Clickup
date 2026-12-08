@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
-import { Check } from "lucide-react";
+import { Checkmark } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { PRICING } from "@/lib/marketing-content";
 import { Container, CtaButton, SectionHeading } from "@/components/marketing/ui";
@@ -201,7 +201,7 @@ export function PricingSection() {
                   <ul className="space-y-3">
                     {tier.features.map((feature) => (
                       <li key={feature} className="flex items-start gap-2.5">
-                        <Check
+                        <Checkmark animate="none"
                           aria-hidden="true"
                           className={cn(
                             "mt-0.5 size-4 flex-shrink-0",

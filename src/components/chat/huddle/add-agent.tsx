@@ -16,7 +16,7 @@
 // indistinguishable from an agent that does not exist.
 
 import { useRef, useState } from "react";
-import { Bot } from "lucide-react";
+import { Bot } from "@/components/jiggicons";
 import { useQuery } from "convex/react";
 import { cn } from "@/lib/utils";
 import { Popover } from "@/components/chat/transcript/popover";

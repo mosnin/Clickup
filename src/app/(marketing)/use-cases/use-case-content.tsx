@@ -5,7 +5,7 @@
 // for every industry: pains -> a day in the life -> the plays -> proof ->
 // CTA, rendered in the navy-hero / white-content v2 grammar.
 
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/jiggicons";
 import gsap from "gsap";
 import { cn } from "@/lib/utils";
 import type { UseCase } from "@/lib/use-cases";

@@ -23,7 +23,7 @@
 
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import { Dialog } from "radix-ui";
-import { Plus, X } from "lucide-react";
+import { Add, Dismiss } from "@/components/jiggicons";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReference } from "convex/server";
 import { api } from "@convex/_generated/api";
@@ -321,7 +321,7 @@ export function ChannelBrowserDialog({
               aria-label="Close"
               className="tap-target inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <X aria-hidden className="size-4" />
+              <Dismiss aria-hidden className="size-4" />
             </Dialog.Close>
           </div>
 
@@ -420,7 +420,7 @@ export function ChannelBrowserDialog({
                     )}
                   >
                     <span className="icon-tile size-8 rounded-lg bg-background">
-                      <Plus aria-hidden className="size-4" />
+                      <Add animate="none" aria-hidden className="size-4" />
                     </span>
                     <span className="truncate text-compact font-semibold">
                       {canonicalChannelName(query).length > 0

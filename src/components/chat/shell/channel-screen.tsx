@@ -22,19 +22,7 @@
 
 import { useCallback, useReducer, useState } from "react";
 import { useIdentity } from "@/lib/identity";
-import {
-  Bot,
-  Check,
-  FileText,
-  GitBranch,
-  Hash,
-  Lock,
-  MoreHorizontal,
-  NotebookText,
-  PanelRight,
-  SquareKanban,
-  Users,
-} from "lucide-react";
+import { BoardSplit, Bot, Branch, Checkmark, DocumentText, Lock, More, Notebook, NumberSymbol, PanelRight, People } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/time";
 import type { ChatChannelSummary } from "@/lib/buzz/channel-types";
@@ -257,7 +245,7 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
               </div>
             ) : null}
             <span className="chat-quiet flex shrink-0 items-center gap-1 text-xs">
-              <Users aria-hidden className="size-3.5" />
+              <People animate="none" aria-hidden className="size-3.5" />
               {channel.memberCount}
             </span>
             {/* Start a call, or join the one already running — one control for
@@ -308,7 +296,7 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
                 aria-label="Canvas"
                 className="chat-icon-button tap-target"
               >
-                <NotebookText aria-hidden className="size-4" />
+                <Notebook aria-hidden className="size-4" />
               </button>
               {!isDirect ? (
                 <button
@@ -322,7 +310,7 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
                   aria-label="Branch"
                   className="chat-icon-button tap-target"
                 >
-                  <GitBranch aria-hidden className="size-4" />
+                  <Branch aria-hidden className="size-4" />
                 </button>
               ) : null}
               {!isDirect ? (
@@ -337,7 +325,7 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
                   aria-label="Work"
                   className="chat-icon-button tap-target"
                 >
-                  <SquareKanban aria-hidden className="size-4" />
+                  <BoardSplit aria-hidden className="size-4" />
                 </button>
               ) : null}
               <button
@@ -368,7 +356,7 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
                   aria-label="More room panels"
                   className="chat-icon-button tap-target"
                 >
-                  <MoreHorizontal aria-hidden className="size-4" />
+                  <More aria-hidden className="size-4" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-44">
                   <DropdownMenuItem
@@ -378,10 +366,10 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
                       )
                     }
                   >
-                    <NotebookText aria-hidden className="size-4" />
+                    <Notebook aria-hidden className="size-4" />
                     <span className="min-w-0 flex-1">Canvas</span>
                     {aux.kind === "canvas" ? (
-                      <Check aria-hidden className="size-4 shrink-0" />
+                      <Checkmark aria-hidden className="size-4 shrink-0" />
                     ) : null}
                   </DropdownMenuItem>
                   {!isDirect ? (
@@ -392,10 +380,10 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
                         )
                       }
                     >
-                      <GitBranch aria-hidden className="size-4" />
+                      <Branch aria-hidden className="size-4" />
                       <span className="min-w-0 flex-1">Branch</span>
                       {aux.kind === "branch" ? (
-                        <Check aria-hidden className="size-4 shrink-0" />
+                        <Checkmark aria-hidden className="size-4 shrink-0" />
                       ) : null}
                     </DropdownMenuItem>
                   ) : null}
@@ -407,10 +395,10 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
                         )
                       }
                     >
-                      <SquareKanban aria-hidden className="size-4" />
+                      <BoardSplit aria-hidden className="size-4" />
                       <span className="min-w-0 flex-1">Work</span>
                       {aux.kind === "work" ? (
-                        <Check aria-hidden className="size-4 shrink-0" />
+                        <Checkmark aria-hidden className="size-4 shrink-0" />
                       ) : null}
                     </DropdownMenuItem>
                   ) : null}
@@ -424,7 +412,7 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
                     <PanelRight aria-hidden className="size-4" />
                     <span className="min-w-0 flex-1">Room details</span>
                     {aux.kind === "details" ? (
-                      <Check aria-hidden className="size-4 shrink-0" />
+                      <Checkmark aria-hidden className="size-4 shrink-0" />
                     ) : null}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -552,11 +540,11 @@ function RoomGlyph({ channel }: { channel: ChatChannelSummary }) {
   if (channel.kind === "dm" || channel.kind === "group_dm") return null;
   const Glyph =
     channel.kind === "forum"
-      ? FileText
+      ? DocumentText
       : channel.visibility === "private"
         ? Lock
-        : Hash;
-  return <Glyph aria-hidden className="chat-quiet size-4 shrink-0" />;
+        : NumberSymbol;
+  return <Glyph animate="none" aria-hidden className="chat-quiet size-4 shrink-0" />;
 }
 
 /**

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { BookOpen, Link2, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Add, BookOpen, Delete, Dismiss, Edit, Link } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -121,7 +121,7 @@ export function TaskContext({
           </p>
         </div>
         <Button size="sm" variant="outline" onClick={openNew}>
-          <Plus className="size-3.5" />
+          <Add className="size-3.5" />
           New packet
         </Button>
       </div>
@@ -138,7 +138,7 @@ export function TaskContext({
               aria-label="Close context editor"
               onClick={closeEditor}
             >
-              <X className="size-4" />
+              <Dismiss className="size-4" />
             </Button>
           </div>
           <input
@@ -181,7 +181,7 @@ export function TaskContext({
         <div className="h-20 animate-pulse rounded-xl bg-muted/50" />
       ) : attached.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center">
-          <BookOpen className="mx-auto size-5 text-muted-foreground" />
+          <BookOpen animate="none" className="mx-auto size-5 text-muted-foreground" />
           <p className="mt-2 text-sm font-medium">No shared context yet</p>
           <p className="mt-1 text-xs text-muted-foreground">
             Add the brief once so parallel agents stop reconstructing it.
@@ -279,7 +279,7 @@ export function TaskContext({
                     variant="ghost"
                     onClick={() => openEdit(packet)}
                   >
-                    <Pencil className="size-3.5" />
+                    <Edit className="size-3.5" />
                     Edit source
                   </Button>
                   <Button
@@ -296,7 +296,7 @@ export function TaskContext({
                       }
                     }}
                   >
-                    <X className="size-3.5" />
+                    <Dismiss className="size-3.5" />
                     Detach
                   </Button>
                   <Button
@@ -323,7 +323,7 @@ export function TaskContext({
                       });
                     }}
                   >
-                    <Trash2 className="size-3.5" />
+                    <Delete className="size-3.5" />
                     Delete source
                   </Button>
                 </div>
@@ -368,7 +368,7 @@ export function TaskContext({
               }
             }}
           >
-            <Link2 className="size-3.5" />
+            <Link className="size-3.5" />
             Attach
           </Button>
         </div>

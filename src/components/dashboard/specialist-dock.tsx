@@ -14,7 +14,8 @@
 // workspace of the person's that mirrors the org, it renders nothing at all.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Plug, X } from "lucide-react";
+import { ArrowUp, Checkmark, Dismiss, PlugConnected } from "@/components/jiggicons";
+import { iconSound } from "@/lib/sound";
 import { ActorGlyph } from "@/components/appearance/actor-glyph";
 import { PresenceDot } from "@/components/motion";
 import { useToast } from "@/components/toast";
@@ -269,6 +270,8 @@ export function useDock(orgIds: readonly string[]) {
       const decided = readDecision(answer);
       setData((d) => applyDecision(d, s, decided));
       if (decided.kind === "refused") throw new DockError(409, decided.message);
+      // A receipt only for an answer that landed: accept or decline.
+      iconSound(outcome === "accept" ? Checkmark : Dismiss);
     },
     [call],
   );
@@ -337,7 +340,7 @@ export function SpecialistDockView({
             <SidebarMenuItem>
               <SidebarMenuButton asChild tooltip="Connect specialists">
                 <a href={signInHref()}>
-                  <Plug />
+                  <PlugConnected />
                   <span>Connect specialists</span>
                 </a>
               </SidebarMenuButton>
@@ -551,7 +554,7 @@ function AgentPanel({
               aria-label={`Dismiss ${c.title}`}
               onClick={() => dismiss(c).catch(fail)}
             >
-              <X />
+              <Dismiss />
             </Button>
           </span>
         </div>
@@ -597,6 +600,7 @@ function Composer({
     setSending(true);
     try {
       await summon(agent, body);
+      iconSound(ArrowUp);
       setText("");
     } catch (err) {
       onError(err);

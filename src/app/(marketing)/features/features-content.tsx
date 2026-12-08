@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Check, ArrowRight } from "lucide-react";
+import { ArrowRight, Checkmark } from "@/components/jiggicons";
 import gsap from "gsap";
 import { cn } from "@/lib/utils";
 import {
@@ -256,7 +256,7 @@ export function FeaturesContent() {
                       <ul className="mt-6 space-y-3">
                         {s.bullets.map((b) => (
                           <li key={b} className="flex items-start gap-2.5">
-                            <Check
+                            <Checkmark animate="none"
                               className="mt-0.5 size-4 shrink-0 text-azure-600"
                               aria-hidden
                             />

@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { JiggiconHandle } from "jiggicons-react";
+import { playIcon } from "@/lib/icon-play";
+import { CompletionTick } from "@/components/dashboard/completion-tick";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowDown, ArrowUp, Plus } from "lucide-react";
+import { Add, ArrowDown, ArrowUp } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { CustomFieldInput } from "@/components/dashboard/custom-field-input";
@@ -283,7 +286,7 @@ function AddTaskRow({ listId }: { listId: Id<"lists"> }) {
   return (
     <form onSubmit={submit} className="border-t border-border px-4 py-3">
       <div className="flex items-center gap-2">
-        <Plus className="size-4 text-muted-foreground" aria-hidden />
+        <Add animate="none" className="size-4 text-muted-foreground" aria-hidden />
         <input
           type="text"
           value={title}
@@ -418,6 +421,7 @@ function TableRowContent({
   }, [computed]);
 
   const status = statuses.find((s) => s._id === task.statusId);
+  const tick = useRef<JiggiconHandle>(null);
   const isDone =
     status?.category === "complete" || status?.category === "closed";
 
@@ -564,7 +568,9 @@ function TableRowContent({
           aria-label={isDone ? "Mark task open" : "Mark task complete"}
           onClick={async () => {
             try {
+              const completing = !isDone;
               await toggleComplete({ taskId: task._id });
+              if (completing) playIcon(tick.current);
             } catch (err) {
               const raw = err instanceof Error ? err.message : String(err);
               const msg = raw
@@ -582,23 +588,7 @@ function TableRowContent({
             backgroundColor: isDone ? status?.color : "transparent",
           }}
         >
-          <motion.svg
-            viewBox="0 0 16 16"
-            className="size-3 text-white"
-            aria-hidden
-            initial={false}
-            animate={{ scale: isDone ? 1 : 0, opacity: isDone ? 1 : 0 }}
-            transition={{ type: "spring", stiffness: 500, damping: 22 }}
-          >
-            <path
-              d="M3 8.5l3 3 7-7"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </motion.svg>
+          <CompletionTick ref={tick} done={isDone} />
         </motion.button>
       </TableCell>
       <TableCell className={cn("min-w-0", wrap && "whitespace-normal")}>

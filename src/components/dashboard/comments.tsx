@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useIdentity } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
-import { CheckCircle2, X } from "lucide-react";
+import { CheckmarkCircle, Dismiss, Send } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +13,7 @@ import { UserAvatar } from "@/components/identity/user-avatar";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/time";
 import { useToast } from "@/components/toast";
-import { uiSound } from "@/lib/sound";
+import { iconSound } from "@/lib/sound";
 import { EASE, motion } from "@/components/motion";
 import {
   extractMentionedClerkIds,
@@ -200,7 +200,7 @@ function MessageItem({
                   }
                   title={isResolved ? "Reopen" : "Mark resolved"}
                 >
-                  <CheckCircle2 className="size-3.5" />
+                  <CheckmarkCircle className="size-3.5" />
                   {isResolved ? "Reopen" : "Resolve"}
                 </Button>
               )}
@@ -542,7 +542,7 @@ function Composer({
           mentionClerkIds,
         });
       } else {
-        uiSound("send");
+        iconSound(Send);
         await create({
           parentType,
           parentId,
@@ -633,7 +633,7 @@ function Composer({
               size="sm"
               onClick={onDone}
             >
-              <X className="size-3" /> Cancel
+              <Dismiss className="size-3" /> Cancel
             </Button>
           )}
           <Button type="submit" size="sm" disabled={!body.trim() || pending}>

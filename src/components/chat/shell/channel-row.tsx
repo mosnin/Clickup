@@ -26,7 +26,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { BellOff, FileText, Hash, Lock } from "lucide-react";
+import { AlertOff, DocumentText, Lock, NumberSymbol } from "@/components/jiggicons";
 import { useMutation } from "convex/react";
 import { useToast } from "@/components/toast";
 import { cn } from "@/lib/utils";
@@ -93,7 +93,7 @@ export function ChannelRow({
         data-unread-count={unreadCount}
         className="chat-row"
       >
-        <RoomGlyph channel={channel} label={label} />
+        <RoomGlyph channel={channel} label={label} active={isActive} />
 
         {/* The width reservation: an invisible semibold copy in the same grid
             cell, so bold and regular occupy identical space. */}
@@ -108,7 +108,7 @@ export function ChannelRow({
         </span>
 
         {channel.muted && unreadCount === 0 ? (
-          <BellOff aria-hidden className="chat-quiet size-3.5 shrink-0" />
+          <AlertOff aria-hidden className="chat-quiet size-3.5 shrink-0" />
         ) : null}
         {mark.kind === "count" ? (
           <span className="chat-badge shrink-0">{mark.label}</span>
@@ -150,9 +150,11 @@ export function ChannelRow({
 function RoomGlyph({
   channel,
   label,
+  active,
 }: {
   channel: ChatChannelSummary;
   label: string;
+  active: boolean;
 }) {
   if (channel.kind === "dm" || channel.kind === "group_dm") {
     return (
@@ -166,11 +168,17 @@ function RoomGlyph({
   }
   const Glyph =
     channel.kind === "forum"
-      ? FileText
+      ? DocumentText
       : channel.visibility === "private"
         ? Lock
-        : Hash;
-  return <Glyph aria-hidden className="chat-quiet size-4 shrink-0" />;
+        : NumberSymbol;
+  return (
+    <Glyph
+      aria-hidden
+      variant={active ? "solid" : "outline"}
+      className="chat-quiet size-4 shrink-0"
+    />
+  );
 }
 
 async function copy(text: string) {
