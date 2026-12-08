@@ -1,6 +1,6 @@
 // Vendored from the Admetos repository (https://github.com/mosnin/Admetos), Apache-2.0:
-// platform/packages/mcp-check/src/index.ts at 25aaa65af8b60778a8879634dfb3b449566cd7e0. Do not edit here; change the source and vendor it again
-// (platform/docs/testing/mcp.md). content-sha256: cd7dda6b2ddb6e6075e6e8eee810d738bb201005cd0c6910e8addafedd3cf48a
+// platform/packages/mcp-check/src/index.ts at 1a37040a9a0ab5e7826a8ecd612e136e00bc2e1e. Do not edit here; change the source and vendor it again
+// (platform/docs/testing/mcp.md). content-sha256: 41d101195ff797ea4cbcdb0fece555f80fe18e8ff78665da5584a3f6fba2e320
 /**
  * The MCP server check every Admetos product runs (docs/testing/mcp.md).
  *
@@ -380,13 +380,14 @@ async function instructionsDigest(text: string | undefined): Promise<{ sha256: s
 /** The surface as committed: MCPJam's stable snapshot (`mcpjam server diff` reads it), each tool's annotations, and a digest of the server's `instructions`. */
 async function surface(o: McpCheckOptions, manager: MCPClientManager, id: string, tools: Tool[]): Promise<McpCheckResult> {
   const collected = await collectConnectedServerSnapshot(manager, id, o.name);
-  const live = {
+  const live: Record<string, unknown> = {
     ...(serializeStableServerSnapshot(collected) as unknown as Record<string, unknown>),
     annotations: Object.fromEntries([...tools].sort((a, b) => a.name.localeCompare(b.name)).map((t) => [t.name, t.annotations ?? null])),
     instructions: await instructionsDigest((manager.getInitializationInfo(id) as { instructions?: string } | undefined)?.instructions),
   };
   // MCPJam's initInfo carries the instructions text; the digest above is what is kept.
-  if (live.initInfo && typeof live.initInfo === "object") delete (live.initInfo as Record<string, unknown>).instructions;
+  const initInfo = live.initInfo;
+  if (typeof initInfo === "object" && initInfo !== null) live.initInfo = Object.fromEntries(Object.entries(initInfo).filter(([key]) => key !== "instructions"));
   const text = canonicalJson(live);
   const file = await fs();
   let committed: string | null = null;
