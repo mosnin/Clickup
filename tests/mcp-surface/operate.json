@@ -108,6 +108,12 @@
       "readOnlyHint": false,
       "title": "Attach context packet"
     },
+    "attach_evidence": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Attach evidence"
+    },
     "brief": {
       "destructiveHint": false,
       "openWorldHint": false,
@@ -847,6 +853,12 @@
       "readOnlyHint": true,
       "title": "Read channel"
     },
+    "read_gate": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Read gate"
+    },
     "read_page": {
       "destructiveHint": false,
       "openWorldHint": false,
@@ -944,6 +956,12 @@
       "openWorldHint": false,
       "readOnlyHint": false,
       "title": "Request approval"
+    },
+    "request_gate": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Request gate"
     },
     "request_revision": {
       "destructiveHint": false,
@@ -1783,10 +1801,23 @@
             "maxLength": 600,
             "type": "string"
           },
+          "level": {
+            "description": "strategic, tactical or operational (the default). I settle operational questions; above that my decision waits for a person, and strategy for an owner or admin",
+            "enum": [
+              "operational",
+              "strategic",
+              "tactical"
+            ],
+            "type": "string"
+          },
           "needsHuman": {
             "type": "boolean"
           },
           "projectId": {
+            "type": "string"
+          },
+          "servesId": {
+            "description": "the decision one level up this question serves (find_decisions lists them with their level)",
             "type": "string"
           }
         },
@@ -1957,6 +1988,76 @@
         "type": "object"
       },
       "name": "attach_context_packet",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "description": "The tool's JSON-compatible result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "description": "Put evidence forward for one evidence criterion of a gate (a pull request, a check run, a test report, a document, a demo, a review). It counts only after somebody else verifies it: a person for demos and reviews, the source itself for check runs and deployments. You cannot verify evidence, yours or anyone's. Pass replaces to supersede your earlier evidence on the same criterion.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "criterionId": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "call_approval",
+              "check_run",
+              "demo",
+              "deployment",
+              "document",
+              "flow_criterion",
+              "pull_request",
+              "review",
+              "shiptruth_verdict",
+              "test_report"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "replaces": {
+            "description": "an evidence id this one supersedes",
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "fail",
+              "pass"
+            ],
+            "type": "string"
+          },
+          "statusId": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "criterionId",
+          "kind",
+          "statusId",
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "name": "attach_evidence",
       "outputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
@@ -6972,6 +7073,35 @@
       }
     },
     {
+      "description": "What stands between a task and the columns ahead of it. Each gate lists its criteria (approvals, evidence, checklist, dependencies) with state missing, claimed, verified, failed or stale, plus who verified what and one sentence on what is still outstanding. Also reports the task's approval gate. Read this when a move is refused.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "taskId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "name": "read_gate",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "description": "The tool's JSON-compatible result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "description": "The full markdown of one page, exactly as stored — not a rendering of it. Read the pages attached to a project before planning work in it; they are the brief.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -7655,6 +7785,108 @@
         "type": "object"
       },
       "name": "request_approval",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "description": "The tool's JSON-compatible result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "description": "Ask for the gate on a column for this task: the column's own gate if it has one (omit criteria), or raise one where it has none (title plus 1 to 12 criteria). A person is told and decides it; you can never decide, waive or remove a gate. After a Rework verdict, calling this again opens a new round.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "criteria": {
+            "description": "only when raising a new gate",
+            "items": {
+              "properties": {
+                "accepts": {
+                  "items": {
+                    "enum": [
+                      "call_approval",
+                      "check_run",
+                      "demo",
+                      "deployment",
+                      "document",
+                      "flow_criterion",
+                      "pull_request",
+                      "review",
+                      "shiptruth_verdict",
+                      "test_report"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "excludeAuthor": {
+                  "type": "boolean"
+                },
+                "id": {
+                  "description": "lowercase letters, digits, - or _",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "approvals",
+                    "checklist",
+                    "dependencies",
+                    "evidence"
+                  ],
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "min": {
+                  "maximum": 10,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "must": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "kind"
+              ],
+              "type": "object"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "type": "array"
+          },
+          "note": {
+            "description": "what the person should look at",
+            "type": "string"
+          },
+          "statusId": {
+            "description": "the column the task is trying to enter",
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "title": {
+            "description": "only when raising a new gate",
+            "type": "string"
+          }
+        },
+        "required": [
+          "statusId",
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "name": "request_gate",
       "outputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
@@ -9438,6 +9670,17 @@
         }
       ]
     },
+    "attach_evidence": {
+      "securitySchemes": [
+        {
+          "scopes": [
+            "operate:read",
+            "operate:write"
+          ],
+          "type": "oauth2"
+        }
+      ]
+    },
     "brief": {
       "securitySchemes": [
         {
@@ -10694,6 +10937,16 @@
         }
       ]
     },
+    "read_gate": {
+      "securitySchemes": [
+        {
+          "scopes": [
+            "operate:read"
+          ],
+          "type": "oauth2"
+        }
+      ]
+    },
     "read_page": {
       "securitySchemes": [
         {
@@ -10847,6 +11100,17 @@
       ]
     },
     "request_approval": {
+      "securitySchemes": [
+        {
+          "scopes": [
+            "operate:read",
+            "operate:write"
+          ],
+          "type": "oauth2"
+        }
+      ]
+    },
+    "request_gate": {
       "securitySchemes": [
         {
           "scopes": [

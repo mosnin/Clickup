@@ -91,6 +91,7 @@ import type * as executionPolicy from "../executionPolicy.js";
 import type * as favorites from "../favorites.js";
 import type * as fieldLibrary from "../fieldLibrary.js";
 import type * as forms from "../forms.js";
+import type * as gates from "../gates.js";
 import type * as goals from "../goals.js";
 import type * as health from "../health.js";
 import type * as homeOverview from "../homeOverview.js";
@@ -252,6 +253,7 @@ declare const fullApi: ApiFromModules<{
   favorites: typeof favorites;
   fieldLibrary: typeof fieldLibrary;
   forms: typeof forms;
+  gates: typeof gates;
   goals: typeof goals;
   health: typeof health;
   homeOverview: typeof homeOverview;

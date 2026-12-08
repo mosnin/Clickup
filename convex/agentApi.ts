@@ -48,8 +48,17 @@ import {
   isComplimentaryScope,
 } from "./_adminEntitlements";
 import { stopNotice } from "./_agentStop";
+import { claimEvidenceCore, requestGateCore } from "./gates";
+import { gatesForTask, publicGate, resolveGate } from "./_gates";
+import {
+  describeOutstanding,
+  gateView,
+  legacyTaskGate,
+} from "../src/lib/gate";
 import { getSpaceForList } from "./_authz";
 import { addNodeCore, decideCore } from "./plans";
+import { checkClaimHorizon } from "./_planLevels";
+import { levelOf, type PlanLevel } from "../src/lib/plan-level";
 import { resolveEnvelope } from "./dataStream";
 import {
   SURFACE_TYPE as PRESENCE_SURFACE,
@@ -1002,6 +1011,12 @@ export const planAsk = mutation({
     body: v.string(),
     /** Ask for a person to be the one who settles it. */
     needsHuman: v.optional(v.boolean()),
+    /** strategic, tactical or operational. Above operational, a person settles it. */
+    level: v.optional(
+      v.union(v.literal("strategic"), v.literal("tactical"), v.literal("operational")),
+    ),
+    /** The decision one level up this question serves. */
+    servesId: v.optional(v.id("planNodes")),
   },
   handler: async (ctx, args) => {
     const { agent } = await requireAgentByKey(ctx, args.apiKey, "write");
@@ -1011,6 +1026,8 @@ export const planAsk = mutation({
       kind: "question",
       body: args.body,
       needsHuman: args.needsHuman,
+      level: args.level,
+      servesId: args.servesId,
       actor: agentActor(agent),
     });
     return { nodeId };
@@ -1144,6 +1161,7 @@ export const planExpect = mutation({
     if (args.dueAt <= Date.now()) {
       throw new ConvexError("A claim has to reach into the future");
     }
+    await checkClaimHorizon(ctx, decision, args.dueAt);
 
     const project = await ctx.db.get(decision.projectId);
     if (!project) throw new ConvexError("Project not found");
@@ -1274,6 +1292,8 @@ export const planRead = query({
       acceptedByName: r.acceptedByName ?? null,
       ref: r.ref ?? null,
       retractedAt: r.retractedAt ?? null,
+      level: r.kind === "question" ? levelOf(r.level) : null,
+      servesId: (r.servesId as string | undefined) ?? null,
     }));
   },
 });
@@ -1419,6 +1439,8 @@ export const findDecisions = query({
       .take(400);
 
     const out: {
+      decisionId: string;
+      level: PlanLevel;
       body: string;
       question: string;
       projectId: string;
@@ -1437,6 +1459,8 @@ export const findDecisions = query({
         continue;
       }
       out.push({
+        decisionId: row._id as string,
+        level: levelOf(question.level),
         body: row.body,
         question: question.body,
         projectId: row.projectId as string,
@@ -4210,6 +4234,119 @@ export const requestApproval = mutation({
         break;
       }
     }
+  },
+});
+
+// ── Gates ──────────────────────────────────────────────────────────────
+//
+// What stands between a task and the next column (src/lib/gate.ts). An agent
+// reads a gate, asks for one, and puts evidence forward. It never votes,
+// verifies or decides: those take a person, and the evidence an agent
+// attaches counts only once someone else has confirmed it.
+
+export const readGate = query({
+  args: { apiKey: v.string(), taskId: v.id("tasks") },
+  handler: async (ctx, { apiKey, taskId }) => {
+    const { agent } = await requireAgentByKey(ctx, apiKey);
+    const { task } = await requireTaskAccessForAgent(ctx, taskId, agent);
+    const ahead = (await gatesForTask(ctx, task)).filter(
+      (g) => g.status._id !== task.statusId,
+    );
+    // The task's approval gate, read as a gate, so one call answers
+    // "what is this waiting on" whichever kind of gate it is.
+    const legacy = legacyTaskGate({ ...task, _id: task._id });
+    const approval = legacy
+      ? (() => {
+          const view = gateView(legacy.def, legacy.evidence, {
+            checklistDone: null,
+            dependenciesDone: true,
+          }, legacy.decision);
+          return {
+            state: view.state,
+            verdict: view.verdict ?? null,
+            waiting: waitsOnApproval(task),
+            outstanding: describeOutstanding(view),
+          };
+        })()
+      : null;
+    return { approval, gates: ahead.map(publicGate) };
+  },
+});
+
+export const requestGate = mutation({
+  args: {
+    apiKey: v.string(),
+    taskId: v.id("tasks"),
+    statusId: v.id("listStatuses"),
+    title: v.optional(v.string()),
+    criteria: v.optional(v.any()),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const { agent } = await requireAgentByKey(ctx, args.apiKey, "write");
+    const { task } = await requireTaskAccessForAgent(ctx, args.taskId, agent);
+    await requireTaskExecutionReady(ctx, args.taskId, agent._id);
+    const actor = agentActor(agent);
+    const gateId = await requestGateCore(
+      ctx,
+      task,
+      { statusId: args.statusId, title: args.title, criteria: args.criteria },
+      actor,
+    );
+    const g = await resolveGate(ctx, task, args.statusId);
+    // Tell a person, the way request_approval does: a gate nobody hears
+    // about is a task that silently stops.
+    const candidates = [...task.assigneeClerkIds, task.createdByClerkId];
+    if (agent.parentType === "workspace") {
+      const ws = await ctx.db.get(agent.parentId as Id<"workspaces">);
+      if (ws) candidates.push(ws.ownerClerkId);
+    } else {
+      candidates.push(agent.parentId);
+    }
+    const human = candidates.find((cid) => !ctx.db.normalizeId("agents", cid));
+    if (human && g) {
+      await notify(ctx, {
+        userClerkId: human,
+        type: "approval",
+        title: `${agent.name} is ready for ${g.def.title}`,
+        body: args.note?.trim().slice(0, 500) || task.title,
+        href: `/dashboard/l/${task.listId}/t/${task._id}`,
+      });
+    }
+    return { gateId, gate: g ? publicGate(g) : null };
+  },
+});
+
+export const attachEvidence = mutation({
+  args: {
+    apiKey: v.string(),
+    taskId: v.id("tasks"),
+    statusId: v.id("listStatuses"),
+    criterionId: v.string(),
+    kind: v.string(),
+    url: v.optional(v.string()),
+    note: v.optional(v.string()),
+    result: v.optional(v.union(v.literal("pass"), v.literal("fail"))),
+    replaces: v.optional(v.id("gateEvidence")),
+  },
+  handler: async (ctx, args) => {
+    const { agent } = await requireAgentByKey(ctx, args.apiKey, "write");
+    const { task } = await requireTaskAccessForAgent(ctx, args.taskId, agent);
+    const evidenceId = await claimEvidenceCore(
+      ctx,
+      task,
+      {
+        statusId: args.statusId,
+        criterionId: args.criterionId,
+        kind: args.kind,
+        url: args.url,
+        note: args.note,
+        result: args.result,
+        invalidates: args.replaces,
+      },
+      agentActor(agent),
+    );
+    return { evidenceId, verified: false };
   },
 });
 

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "crypto";
+import { PLAN_LEVELS } from "@/lib/plan-level";
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import { ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
@@ -28,6 +29,7 @@ import {
 } from "@convex/_admetosTrace";
 import { personMcpHandler } from "@/lib/admetos/person-mcp";
 import { DEPRECATED_TOOL_ALIASES } from "@/lib/mcp-tool-aliases";
+import { CRITERION_KINDS, EVIDENCE_KINDS } from "@/lib/gate";
 import {
   ADMETOS_SCOPES_META,
   admetosScopesFor,
@@ -189,8 +191,24 @@ const checklistArg = z
 // Annotation hints surfaced to MCP clients on tools/list. Reads, overwrites,
 // irreversible actions, and external side effects are classified independently;
 // safely-retryable mutations also get idempotentHint.
+// Built from the gate vocabulary, never retyped, so the tool can never offer
+// a criterion or an evidence kind the gate would refuse.
+const GATE_EVIDENCE_KINDS = EVIDENCE_KINDS.filter(
+  (k): k is Exclude<(typeof EVIDENCE_KINDS)[number], "approval"> => k !== "approval",
+) as [Exclude<(typeof EVIDENCE_KINDS)[number], "approval">, ...Exclude<(typeof EVIDENCE_KINDS)[number], "approval">[]];
+const GATE_CRITERION_SCHEMA = z.object({
+  id: z.string().describe("lowercase letters, digits, - or _"),
+  kind: z.enum(CRITERION_KINDS),
+  label: z.string().optional(),
+  must: z.boolean().optional(),
+  min: z.number().int().min(1).max(10).optional(),
+  excludeAuthor: z.boolean().optional(),
+  accepts: z.array(z.enum(GATE_EVIDENCE_KINDS)).optional(),
+});
+
 const READ_TOOLS = new Set([
   "brief",
+  "read_gate",
   "my_fleet",
   "read_plan",
   "find_decisions",
@@ -679,6 +697,16 @@ const TOOLS: ToolDef[] = [
       projectId: z.string(),
       body: z.string().max(600).describe("the question, in one sentence"),
       needsHuman: z.boolean().optional(),
+      level: z
+        .enum(PLAN_LEVELS)
+        .optional()
+        .describe(
+          "strategic, tactical or operational (the default). I settle operational questions; above that my decision waits for a person, and strategy for an owner or admin",
+        ),
+      servesId: z
+        .string()
+        .optional()
+        .describe("the decision one level up this question serves (find_decisions lists them with their level)"),
     },
     run: (c, k, a) =>
       c.mutation(asMutation(api.agentApi.planAsk), { apiKey: k, ...a }),
@@ -1420,6 +1448,50 @@ const TOOLS: ToolDef[] = [
     },
     run: (c, k, a) =>
       c.mutation(asMutation(api.agentApi.requestApproval), { apiKey: k, ...a }),
+  },
+  {
+    name: "read_gate",
+    description:
+      "What stands between a task and the columns ahead of it. Each gate lists its criteria (approvals, evidence, checklist, dependencies) with state missing, claimed, verified, failed or stale, plus who verified what and one sentence on what is still outstanding. Also reports the task's approval gate. Read this when a move is refused.",
+    shape: { taskId: z.string() },
+    run: (c, k, a) =>
+      c.query(asQuery(api.agentApi.readGate), { apiKey: k, ...a }),
+  },
+  {
+    name: "request_gate",
+    description:
+      "Ask for the gate on a column for this task: the column's own gate if it has one (omit criteria), or raise one where it has none (title plus 1 to 12 criteria). A person is told and decides it; you can never decide, waive or remove a gate. After a Rework verdict, calling this again opens a new round.",
+    shape: {
+      taskId: z.string(),
+      statusId: z.string().describe("the column the task is trying to enter"),
+      title: z.string().optional().describe("only when raising a new gate"),
+      criteria: z
+        .array(GATE_CRITERION_SCHEMA)
+        .min(1)
+        .max(12)
+        .optional()
+        .describe("only when raising a new gate"),
+      note: z.string().optional().describe("what the person should look at"),
+    },
+    run: (c, k, a) =>
+      c.mutation(asMutation(api.agentApi.requestGate), { apiKey: k, ...a }),
+  },
+  {
+    name: "attach_evidence",
+    description:
+      "Put evidence forward for one evidence criterion of a gate (a pull request, a check run, a test report, a document, a demo, a review). It counts only after somebody else verifies it: a person for demos and reviews, the source itself for check runs and deployments. You cannot verify evidence, yours or anyone's. Pass replaces to supersede your earlier evidence on the same criterion.",
+    shape: {
+      taskId: z.string(),
+      statusId: z.string(),
+      criterionId: z.string(),
+      kind: z.enum(GATE_EVIDENCE_KINDS),
+      url: z.string().optional(),
+      note: z.string().optional(),
+      result: z.enum(["pass", "fail"]).optional(),
+      replaces: z.string().optional().describe("an evidence id this one supersedes"),
+    },
+    run: (c, k, a) =>
+      c.mutation(asMutation(api.agentApi.attachEvidence), { apiKey: k, ...a }),
   },
   {
     name: "delete_task",

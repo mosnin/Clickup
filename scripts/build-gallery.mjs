@@ -131,6 +131,8 @@ await build({
         // The specialist dock, connected for real to the fake agent layer
         // scripts/verify-dock.mjs serves.
         dock: join(SRC, "dock.html"),
+        // Gates: the node on a column header and the rows in a task rail.
+        gates: join(SRC, "gates.html"),
       },
     },
   },
@@ -150,6 +152,7 @@ for (const page of [
   "broken.html",
   "collab.html",
   "dock.html",
+  "gates.html",
 ]) {
   const html = join(OUT, page);
   writeFileSync(

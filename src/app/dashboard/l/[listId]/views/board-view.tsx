@@ -29,7 +29,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { CalendarDays, Ellipsis, GripVertical } from "lucide-react";
+import { CalendarDays, Circle, Ellipsis, GripVertical, ShieldCheck } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -57,6 +57,12 @@ import {
 } from "@/lib/view-settings";
 import { formatDate } from "@/lib/dates";
 import { useDraft } from "@/lib/use-draft";
+import { errorMessage } from "@/lib/errors";
+import {
+  normalizeGateTemplate,
+  type Decider,
+  type GateDef,
+} from "@/lib/gate";
 
 // Swimlanes: group the same status columns into horizontal bands. "none" is
 // the original single-row board — its layout and DnD wiring stay byte-for-
@@ -613,6 +619,7 @@ function Column({
   locationLabel?: string;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: domId });
+  const gate = normalizeGateTemplate(status.gate);
 
   const wipLimit = status.wipLimit;
   const wipCount = totalInStatus ?? tasks.length;
@@ -667,7 +674,8 @@ function Column({
               ? `${wipCount}/${wipLimit}`
               : tasks.length}
           </span>
-          <ColumnMenu status={status} />
+          {gate && <ColumnGate status={status} gate={gate} />}
+          <ColumnMenu status={status} gated={gate !== null} />
         </span>
       </header>
       <SortableContext
@@ -696,15 +704,23 @@ function Column({
           ))}
         </ul>
       </SortableContext>
-      <ColumnAdd listId={listId} statusId={status._id} />
+      {/* A gated column is entered through its gate, never by creating into it. */}
+      {!gate && <ColumnAdd listId={listId} statusId={status._id} />}
     </section>
   );
 }
 
 // Per-column WIP limit menu. Advisory only — never blocks drops, just flags
 // the column header when a limit is set and exceeded.
-function ColumnMenu({ status }: { status: Doc<"listStatuses"> }) {
+function ColumnMenu({
+  status,
+  gated,
+}: {
+  status: Doc<"listStatuses">;
+  gated: boolean;
+}) {
   const update = useMutation(api.listStatuses.update);
+  const setGate = useMutation(api.gates.setStatusGate);
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const limit = status.wipLimit ? String(status.wipLimit) : "";
@@ -782,6 +798,129 @@ function ColumnMenu({ status }: { status: Doc<"listStatuses"> }) {
             Clear limit
           </Button>
         )}
+        {!gated && (
+          <>
+            <p className="mt-4 text-micro font-semibold uppercase tracking-wider text-muted-foreground">
+              Gate
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {GATE_PRESETS.map((preset) => (
+                <Button
+                  key={preset.title}
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      await setGate({ statusId: status._id, gate: preset });
+                      toast(`${preset.title} gate on ${status.name}`);
+                      setOpen(false);
+                    } catch (err) {
+                      toast(errorMessage(err, "Couldn't set the gate"), {
+                        kind: "error",
+                      });
+                    }
+                  }}
+                >
+                  {preset.title}
+                </Button>
+              ))}
+            </div>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+// Three gates cover most columns, and each is a starting point rather than a
+// form: pick one, see it on the column, change it later.
+const GATE_PRESETS = [
+  {
+    title: "Review",
+    decider: "people",
+    criteria: [
+      { id: "review", kind: "approvals", min: 1, excludeAuthor: true, label: "Someone else approves" },
+    ],
+  },
+  {
+    title: "Definition of Done",
+    decider: "people",
+    criteria: [
+      { id: "review", kind: "approvals", min: 1, excludeAuthor: true, label: "Someone else approves" },
+      { id: "checklist", kind: "checklist" },
+      { id: "blockers", kind: "dependencies" },
+    ],
+  },
+  {
+    title: "Checklist",
+    decider: "auto",
+    criteria: [{ id: "checklist", kind: "checklist" }],
+  },
+] as const;
+
+const DECIDER_LINE: Record<Decider, string> = {
+  people: "A person decides",
+  auto: "Opens itself when ready",
+  external: "Decided in another app",
+};
+
+// The column's gate, as a node on its header. Opens to what it asks for.
+function ColumnGate({
+  status,
+  gate,
+}: {
+  status: Doc<"listStatuses">;
+  gate: GateDef;
+}) {
+  const setGate = useMutation(api.gates.setStatusGate);
+  const { toast } = useToast();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="outline"
+          aria-label={`${status.name} gate: ${gate.title}`}
+          data-gate-node
+        >
+          <ShieldCheck />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        <div className="p-2 normal-case">
+          <p className="text-sm font-semibold">{gate.title}</p>
+          <p className="text-xs text-muted-foreground">
+            Into {status.name} · {DECIDER_LINE[gate.decider]}
+          </p>
+          <ul className="mt-2 space-y-1">
+            {gate.criteria.map((c) => (
+              <li key={c.id} className="flex items-center gap-2 text-sm">
+                <Circle aria-hidden className="size-3 flex-shrink-0 text-muted-foreground" />
+                <span className={cn("truncate", !c.must && "text-muted-foreground")}>
+                  {c.label}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={async () => {
+              try {
+                await setGate({ statusId: status._id, gate: null });
+                toast(`Gate removed from ${status.name}`);
+              } catch (err) {
+                toast(errorMessage(err, "Couldn't remove the gate"), { kind: "error" });
+              }
+            }}
+            className="mt-2 -ml-3.5"
+          >
+            Remove gate
+          </Button>
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );
