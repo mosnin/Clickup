@@ -20,7 +20,12 @@ import { mcpWwwAuthenticate, oauthResource } from "@/lib/oauth-server";
 import { applyMcpCors, applyOperateAuthorization } from "@/lib/oauth-slash";
 import { admetosTokenGate, type AdmetosGate } from "@/lib/admetos/agent-token";
 import { continueTrace, logAdmetosRequest } from "@convex/_admetosBus";
-import { withTrace } from "@convex/_admetosTrace";
+import {
+  isReceiptId,
+  RECEIPT_ID_HEADER,
+  withReceipt,
+  withTrace,
+} from "@convex/_admetosTrace";
 import { personMcpHandler } from "@/lib/admetos/person-mcp";
 import { DEPRECATED_TOOL_ALIASES } from "@/lib/mcp-tool-aliases";
 import {
@@ -3121,13 +3126,16 @@ const admetosHandler = createOperateMcpHandler("admetos");
 // The credential handed to every tool carries the request's trace
 // (convex/_admetosTrace.ts), so an event a tool call causes publishes on the
 // trace the caller started; `guarded` below has already set `traceparent`.
+// It carries the gateway's policy receipt too, when `answer` kept one: only
+// an Admetos agent's call, only in the contract's shape, and only as a
+// reference a claim names, never as anything that decides access.
 function withAgentAuth(mcpHandler: (req: Request) => Promise<Response>) {
   return withMcpAuth(
     mcpHandler,
     async (req, bearerToken) => {
       if (!bearerToken) return undefined;
       const apiKey = withTrace(
-        bearerToken,
+        withReceipt(bearerToken, req.headers.get(RECEIPT_ID_HEADER)),
         continueTrace(req.headers.get("traceparent")).traceId,
       );
       try {
@@ -3196,6 +3204,16 @@ async function guarded(req: Request): Promise<Response> {
   return response;
 }
 
+/**
+ * The gateway's policy receipt, kept only on an Admetos agent's call and only
+ * in the contract's shape; every other caller's header is removed, so an
+ * Operate key cannot stamp a receipt on its own work.
+ */
+function receiptHeader(headers: Headers, gate: AdmetosGate): void {
+  const receipt = headers.get(RECEIPT_ID_HEADER);
+  if (gate.kind !== "agent" || !isReceiptId(receipt)) headers.delete(RECEIPT_ID_HEADER);
+}
+
 async function answer(
   req: Request,
   searchParams: URLSearchParams,
@@ -3214,6 +3232,7 @@ async function answer(
     const accept = req.headers.get("accept") ?? "";
     const headers = applyOperateAuthorization(new Headers(req.headers), req.url);
     headers.set("traceparent", traceparent);
+    receiptHeader(headers, gate);
     // Request will compute the correct length for the rebuilt body. Keeping
     // the inbound value would be wrong when a legacy tool name changes size.
     headers.delete("content-length");
@@ -3271,6 +3290,7 @@ async function answer(
   } else {
     const headers = applyOperateAuthorization(new Headers(req.headers), req.url);
     headers.set("traceparent", traceparent);
+    receiptHeader(headers, gate);
     transportRequest = new Request(req.url, {
       method: req.method,
       headers,
