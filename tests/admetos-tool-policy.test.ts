@@ -53,6 +53,35 @@ vi.mock("convex/browser", () => ({
 process.env.NEXT_PUBLIC_CONVEX_URL ??= "https://placeholder-000.convex.cloud";
 
 const route = await import("../src/app/api/[transport]/route");
+const protectedResource = await import("../src/app/.well-known/oauth-protected-resource/route");
+const authorizationServer = await import("../src/app/.well-known/oauth-authorization-server/route");
+const openidConfiguration = await import("../src/app/.well-known/openid-configuration/route");
+
+/**
+ * Operate's own MCP endpoint, as a person's AI client reaches it at
+ * operate.to/api/mcp: the route, its protected resource metadata and the
+ * authorization server's discovery, in process. The bearer it hands a client
+ * is an Operate key; the gate above treats it as one.
+ */
+const mcpEndpoint: kit.McpEndpoint = {
+  url: "https://www.operate.to/api/mcp",
+  authorizationServer: true,
+  async fetch(req) {
+    const path = new URL(req.url).pathname;
+    if (path === "/api/mcp") {
+      return req.method === "OPTIONS" ? route.OPTIONS(req) : route.POST(req);
+    }
+    if (path.startsWith("/.well-known/oauth-protected-resource")) {
+      return req.method === "OPTIONS" ? protectedResource.OPTIONS(req) : protectedResource.GET(req);
+    }
+    if (path.startsWith("/.well-known/oauth-authorization-server")) return authorizationServer.GET(req);
+    if (path.startsWith("/.well-known/openid-configuration")) return openidConfiguration.GET(req);
+    return new Response(null, { status: 404 });
+  },
+  async token(profile) {
+    return profile.pastedHeader === "authorization" ? "Bearer cua_test" : "cua_test";
+  },
+};
 
 type ListedTool = {
   name: string;
@@ -172,6 +201,25 @@ describe("the manifest declares every MCP tool", () => {
   });
 });
 
+/**
+ * Client profiles of kit 0.7.0 that Operate's own endpoint does not meet yet,
+ * each with why. Both are decisions, not regressions:
+ * - chatgpt-cimd: Operate's authorization server registers clients dynamically
+ *   and reads no client ID metadata documents, so ChatGPT registers there
+ *   (clients.chatgpt and clients.chatgpt-callback pass).
+ * - browser: Operate allows credentials on its CORS answers on purpose
+ *   (src/lib/oauth-slash.ts: some browser clients preflight with
+ *   credentials: "include"); the kit holds that a bearer-only endpoint never
+ *   should. /api/mcp reads no cookie, so a credentialed request gains nothing,
+ *   but whether to drop it is the owner's call.
+ */
+const KNOWN_CLIENT_GAPS: Record<string, { problem: RegExp }> = {
+  "clients.chatgpt-cimd": {
+    problem: /\/\.well-known\/(oauth-authorization-server|openid-configuration): does not advertise client_id_metadata_document_supported, so this client cannot name itself/g,
+  },
+  "clients.browser": { problem: /[^;]+: allows credentials; a bearer-only endpoint never should/g },
+};
+
 describe("the Admetos conformance kit", () => {
   it("is the build its header names", () => {
     const text = readFileSync(
@@ -202,6 +250,7 @@ describe("the Admetos conformance kit", () => {
       // What the gateway federates: the agent and the person catalogs.
       mcpTools: async () => [...agentCatalog, ...personCatalog, ...aliases],
       spendingTools: ["settle_payment"],
+      mcpEndpoint,
     });
     // The token, webhook, lifecycle and event rules need adapters over
     // Operate's handlers that this file does not build; those behaviours are
@@ -213,10 +262,19 @@ describe("the Admetos conformance kit", () => {
       "policy.spend-declared",
       "policy.environment-declared",
       "policy.declarations-match-tools",
+      ...kit.CLIENT_TOOL_RULES,
+      ...kit.CLIENT_PROFILE_RULES.filter((id) => !(id in KNOWN_CLIENT_GAPS)),
     ];
     const ran = results.filter((r) => rules.includes(r.id));
     expect(ran.map((r) => r.id).sort()).toEqual([...rules].sort());
     expect(formatResults(ran)).toBe(rules.map((id) => `ok   ${id}`).join("\n"));
+    // Each known gap fails for its stated reason and nothing else, so a new problem in
+    // that client, or the gap closing, changes this test.
+    for (const [id, gap] of Object.entries(KNOWN_CLIENT_GAPS)) {
+      const result = results.find((r) => r.id === id);
+      expect(result?.ok, id).toBe(false);
+      expect(result!.detail!.replace(gap.problem, "").replace(/[;\s]/g, ""), id).toBe("");
+    }
   });
 });
 
