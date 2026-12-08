@@ -7,7 +7,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import { EASE, SPRING } from "@/components/motion";
 import { LiveNumber } from "@/components/dashboard/live-number";
 import { timeAgo } from "@/lib/time";
-import { TextShimmer } from "@/components/beui/text-shimmer";
+import { StreamingText } from "@/components/reveal-03/StreamingText";
 import { cn } from "@/lib/utils";
 import { Checkmark } from "@/components/jiggicons";
 
@@ -57,17 +57,15 @@ export function RunTheater({ taskId }: { taskId: Id<"tasks"> }) {
             {run.lastNarration && (
               <motion.p
                 key={run.lastNarration}
-                initial={{ opacity: 0, y: 3 }}
-                animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -3 }}
                 transition={{ duration: 0.2, ease: EASE }}
                 aria-live="polite"
                 className="mt-1.5 text-xs italic"
               >
-                {/* The beui thinking shimmer: light travels along the words
-                    while the agent works, so "live" is visible in the line
-                    itself rather than asserted by a dot next to it. */}
-                <TextShimmer duration={2.2}>{run.lastNarration}</TextShimmer>
+                {/* The agent's sentence arrives as the reveal-03 wave in
+                    the room's accent: the line is being written by a
+                    machine, and the wave says so in the text itself. */}
+                <StreamingText text={run.lastNarration} done={false} />
               </motion.p>
             )}
           </AnimatePresence>

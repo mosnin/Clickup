@@ -4379,3 +4379,9 @@ html {
     animation: none;
   }
 }
+
+/* Reveal 03 (agent text arriving): the wave is the room's accent, so a
+   space that retunes its accent retunes the wave too. */
+:root {
+  --reveal-03-wave: var(--color-brand-500);
+}
