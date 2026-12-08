@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
-// @ts-expect-error: a plain .mjs config with no type declarations
 import config from "../lint/architecture.mjs";
 
 // The no-dots rule is a regex, and a regex can drift away from the markup it
 // was written for. These are the shapes the board, rows and chips actually
 // used to draw, so a change to the pattern that stops catching one fails here.
 
-const rule = (config as { rules: { id: string; pattern?: RegExp }[] }).rules.find((r) => r.id === "no-dots");
-const pattern = rule!.pattern!;
+// The config is typed through allowJs; read the rule's pattern from it as is.
+const rule = config.rules.find((r) => r.id === "no-dots");
+if (!rule || !("pattern" in rule) || !(rule.pattern instanceof RegExp)) {
+  throw new Error("lint/architecture.mjs has no no-dots pattern");
+}
+const pattern = rule.pattern;
 
 describe("no-dots", () => {
   it("catches the board column's status-colour mark", () => {
