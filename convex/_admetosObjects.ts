@@ -19,6 +19,7 @@ export const OBJECT_URN_PATTERN =
 
 export const UNIVERSAL_KINDS = [
   "person",
+  "organization",
   "agent",
   "work",
   "document",
@@ -27,6 +28,7 @@ export const UNIVERSAL_KINDS = [
   "meeting",
   "run",
   "file",
+  "claim",
 ] as const;
 export type UniversalKind = (typeof UNIVERSAL_KINDS)[number];
 
