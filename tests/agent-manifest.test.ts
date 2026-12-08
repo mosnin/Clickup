@@ -11,6 +11,7 @@ import {
   MCP_TOOL_NAMES,
 } from "../src/lib/mcp-tool-names";
 import { INSTALLABLE_SKILLS, skillDigests } from "../src/lib/agent-skills";
+import { DEPRECATED_TOOL_ALIASES } from "../src/lib/mcp-tool-aliases";
 
 const ISSUER = "https://operate.to";
 
@@ -57,9 +58,7 @@ describe("the tool registry cannot drift from the route", () => {
   it("omits the deprecated aliases", () => {
     // They are old names for tools already listed. An agent discovering
     // them from the manifest would be learning a vocabulary we are retiring.
-    const aliases = [
-      ...source.matchAll(/^\s{2}([a-z_]+): "([a-z_]+)",$/gm),
-    ].map((match) => match[1]);
+    const aliases = Object.keys(DEPRECATED_TOOL_ALIASES);
     const legacy = aliases.filter((name) => name.endsWith("_folder") || name.endsWith("_folders"));
     expect(legacy.length).toBeGreaterThan(0);
     for (const name of legacy) expect(MCP_TOOL_NAMES).not.toContain(name);

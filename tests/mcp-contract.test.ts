@@ -22,6 +22,12 @@ import { join } from "node:path";
 
 const ROUTE = join(process.cwd(), "src/app/api/[transport]/route.ts");
 const source = readFileSync(ROUTE, "utf8");
+// The deprecated aliases moved beside the route so the Admetos manifest test
+// can import them.
+const aliasSource = readFileSync(
+  join(process.cwd(), "src/lib/mcp-tool-aliases.ts"),
+  "utf8",
+);
 const agentApiSource = readFileSync(
   join(process.cwd(), "convex/agentApi.ts"),
   "utf8",
@@ -138,7 +144,7 @@ describe("MCP tool catalog", () => {
     }
     // Deprecated aliases are registered dynamically and are legitimately
     // absent from the literal catalog.
-    const aliasBlock = source.match(
+    const aliasBlock = aliasSource.match(
       /const DEPRECATED_TOOL_ALIASES[^=]*= \{([\s\S]*?)\n\};/,
     )?.[1] ?? "";
     for (const m of aliasBlock.matchAll(/^\s+([a-z0-9_]+):/gm)) {
@@ -178,7 +184,7 @@ describe("MCP tool catalog", () => {
 
   it("keeps every deprecated alias pointing at a live tool", () => {
     const declared = new Set(declaredToolNames());
-    const aliasBlock = source.match(
+    const aliasBlock = aliasSource.match(
       /const DEPRECATED_TOOL_ALIASES[^=]*= \{([\s\S]*?)\n\};/,
     )?.[1] ?? "";
     const pairs = [

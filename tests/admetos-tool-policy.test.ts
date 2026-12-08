@@ -9,6 +9,7 @@ import {
   isIrreversible,
   toolDeclaration,
 } from "../src/lib/admetos/tool-policy";
+import { DEPRECATED_TOOL_ALIASES } from "../src/lib/mcp-tool-aliases";
 import * as kit from "./support/admetos-conformance/index.js";
 import {
   formatResults,
@@ -90,10 +91,29 @@ const declared = manifest.mcp.tools.map((d) => d.name);
 const names = (tools: ListedTool[]) => tools.map((t) => t.name).sort();
 
 describe("the manifest declares every MCP tool", () => {
-  it("names each tool an Admetos principal is served, and nothing else", () => {
+  it("names each tool an Admetos principal can call, and nothing else", () => {
     const served = new Set([...names(agentCatalog), ...names(personCatalog)]);
-    expect([...declared].sort()).toEqual([...served].sort());
+    // A renamed tool is still callable under its old name (the route
+    // rewrites the call), so the gateway sees that name and must find it.
+    const callable = new Set([...served, ...Object.keys(DEPRECATED_TOOL_ALIASES)]);
+    expect([...declared].sort()).toEqual([...callable].sort());
     expect(new Set(declared).size).toBe(declared.length);
+  });
+
+  it("declares each deprecated alias exactly as the tool it calls", () => {
+    const served = new Set(names(agentCatalog));
+    const aliases = Object.entries(DEPRECATED_TOOL_ALIASES);
+    expect(aliases.length).toBeGreaterThan(0);
+    for (const [alias, target] of aliases) {
+      expect([alias, served.has(alias), served.has(target)]).toEqual([
+        alias,
+        false,
+        true,
+      ]);
+      const { name: _a, ...aliasPolicy } = toolDeclaration(alias);
+      const { name: _t, ...targetPolicy } = toolDeclaration(target);
+      expect([alias, aliasPolicy]).toEqual([alias, targetPolicy]);
+    }
   });
 
   it("serves an Admetos agent the same tools as an Operate key", () => {

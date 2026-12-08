@@ -20,6 +20,7 @@ import { mcpWwwAuthenticate, oauthResource } from "@/lib/oauth-server";
 import { applyMcpCors, applyOperateAuthorization } from "@/lib/oauth-slash";
 import { admetosTokenGate } from "@/lib/admetos/agent-token";
 import { personMcpHandler } from "@/lib/admetos/person-mcp";
+import { DEPRECATED_TOOL_ALIASES } from "@/lib/mcp-tool-aliases";
 import {
   ADMETOS_SCOPES_META,
   admetosScopesFor,
@@ -2957,20 +2958,6 @@ const TOOLS: ToolDef[] = [
       c.mutation(asMutation(api.agentApi.writePage), { apiKey: k, ...a }),
   },
 ];
-
-// Renamed tools, kept reachable under their old names.
-//
-// Folders became Projects — the same layer with the meaning it always should
-// have had. An agent mid-run holds a tool list from before the rename, and
-// having its next call fail with "unknown tool" is a worse outcome than
-// answering it. These delegate to the canonical implementation and are hidden
-// from tools/list, so new agents only ever learn the current name.
-const DEPRECATED_TOOL_ALIASES: Record<string, string> = {
-  create_folder: "create_project",
-  rename_folder: "rename_project",
-  delete_folder: "delete_project",
-  reorder_folders: "reorder_projects",
-};
 
 // The Chat tools carry their own classification, for the same reason they carry
 // their own definitions: adding one must not mean editing this file.
