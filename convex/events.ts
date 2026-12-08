@@ -7,6 +7,7 @@ import { canAccessSpace, getSpaceForList } from "./_authz";
 import type { Actor } from "./_agentAuth";
 import { ADMETOS_EVENT_TYPES, admetosBusConfig } from "./_admetosBus";
 import { admetosAgentProofFor } from "./_admetosAgentProof";
+import { traceFor } from "./_admetosTrace";
 
 // Append-only activity log. emitEvent() is called from inside mutations
 // (tasks, messages, sprints, scheduled tasks) so the event row commits in
@@ -110,6 +111,9 @@ export async function emitEvent(
 // one scheduled call, which runs as soon as the mutation commits; retries
 // never carry it. Any other agent, or a token too close to expiry, publishes
 // as `system` with the agent in `data.actor`, as before.
+//
+// When a request from Admetos caused this mutation (a bus delivery, an MCP
+// call), the publish goes out on that request's trace (_admetosTrace.ts).
 async function scheduleAdmetosPublish(
   ctx: MutationCtx,
   eventId: Id<"events">,
@@ -121,10 +125,12 @@ async function scheduleAdmetosPublish(
   const workspace = workspaceId ? await ctx.db.get(workspaceId) : null;
   if (!workspace?.admetosOrgId) return;
   const proof = admetosAgentProofFor(ctx.db, e.actor, workspace._id, Date.now());
+  const traceId = traceFor(ctx.db);
   await ctx.scheduler.runAfter(0, internal.admetosBus.publish, {
     eventId,
     orgId: workspace.admetosOrgId,
     attempt: 0,
+    ...(traceId ? { traceId } : {}),
     ...(proof
       ? {
           agent: {

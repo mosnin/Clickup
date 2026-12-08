@@ -220,6 +220,21 @@ describe("Admetos agent tokens on /api/mcp", () => {
     expect(created.some((e) => e.type === "agent.created")).toBe(true);
   });
 
+  it("fetches the issuer's keys on the request's trace", async () => {
+    await seedWorkspace();
+    const traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+    const result = await admetosTokenGate(mcpRequest(await mint()), traceId);
+    expect(result.kind).toBe("agent");
+    const calls = vi.mocked(fetch).mock.calls.map(([input, init]) => ({
+      url: String(input),
+      trace: new Headers(init?.headers).get("traceparent")?.split("-")[1],
+    }));
+    expect(calls).toEqual([
+      { url: `${ISSUER}/.well-known/openid-configuration`, trace: traceId },
+      { url: `${ISSUER}/.well-known/jwks.json`, trace: traceId },
+    ]);
+  });
+
   it("reuses the agent on later tokens", async () => {
     await seedWorkspace();
     const first = await mint();

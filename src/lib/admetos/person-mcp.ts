@@ -1,4 +1,6 @@
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
+import { continueTrace } from "@convex/_admetosBus";
+import { withTrace } from "@convex/_admetosTrace";
 import { z } from "zod";
 import { ConvexHttpClient } from "convex/browser";
 import { ConvexError } from "convex/values";
@@ -209,16 +211,22 @@ const personHandler = createMcpHandler(
   { basePath: "/api", disableSse: true, maxDuration: 60 },
 );
 
-/** The person tools behind bearer auth: the bearer is the registered token. */
+/**
+ * The person tools behind bearer auth: the bearer is the registered token.
+ * Each tool hands Convex the token with the request's trace on it
+ * (convex/_admetosTrace.ts; the MCP route set `traceparent`).
+ */
 export const personMcpHandler = withMcpAuth(
   personHandler,
-  async (_req, bearerToken) => {
+  async (req, bearerToken) => {
     if (!bearerToken) return undefined;
+    const token = withTrace(
+      bearerToken,
+      continueTrace(req.headers.get("traceparent")).traceId,
+    );
     try {
-      const me = await convex().query(api.admetosPeople.whoami, {
-        token: bearerToken,
-      });
-      return { token: bearerToken, clientId: me.userId, scopes: [] };
+      const me = await convex().query(api.admetosPeople.whoami, { token });
+      return { token, clientId: me.userId, scopes: [] };
     } catch {
       return undefined;
     }

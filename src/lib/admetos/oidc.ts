@@ -103,7 +103,11 @@ export async function discover(
   return doc;
 }
 
-export async function keySet(discovery: Discovery, forceReload = false) {
+export async function keySet(
+  discovery: Discovery,
+  forceReload = false,
+  traceId?: string,
+) {
   const now = Date.now();
   if (
     !forceReload &&
@@ -113,7 +117,7 @@ export async function keySet(discovery: Discovery, forceReload = false) {
   ) {
     return jwksCache.value;
   }
-  const jwks = (await fetchJson(discovery.jwks_uri)) as JSONWebKeySet;
+  const jwks = (await fetchJson(discovery.jwks_uri, traceId)) as JSONWebKeySet;
   const value = createLocalJWKSet(jwks);
   jwksCache = { uri: discovery.jwks_uri, at: now, value };
   return value;

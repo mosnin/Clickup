@@ -109,8 +109,9 @@ function refuse(message: string): never {
 export async function verifyAdmetosToken(
   token: string,
   config: AgentTokenConfig,
+  traceId?: string,
 ): Promise<VerifiedAdmetosToken> {
-  const payload = await verifySignature(token, config);
+  const payload = await verifySignature(token, config, traceId);
   if (
     typeof payload.exp !== "number" ||
     typeof payload.iat !== "number" ||
@@ -130,9 +131,10 @@ export async function verifyAdmetosToken(
 async function verifySignature(
   token: string,
   config: AgentTokenConfig,
+  traceId?: string,
 ): Promise<JWTPayload> {
   try {
-    const discovery = await discover({ issuer: config.issuer });
+    const discovery = await discover({ issuer: config.issuer }, traceId);
     const options = {
       issuer: discovery.issuer,
       audience: config.audience,
@@ -141,14 +143,17 @@ async function verifySignature(
       clockTolerance: 30,
     };
     try {
-      return (await jwtVerify(token, await keySet(discovery), options)).payload;
+      return (
+        await jwtVerify(token, await keySet(discovery, false, traceId), options)
+      ).payload;
     } catch (err) {
       // One reload covers a key rotation inside the cache window.
       if ((err as { code?: string }).code !== "ERR_JWKS_NO_MATCHING_KEY") {
         throw err;
       }
-      return (await jwtVerify(token, await keySet(discovery, true), options))
-        .payload;
+      return (
+        await jwtVerify(token, await keySet(discovery, true, traceId), options)
+      ).payload;
     }
   } catch (err) {
     const code = (err as { code?: string }).code;
@@ -379,8 +384,12 @@ export type AdmetosGate =
 /**
  * The MCP route's gate for JWT bearers. Operate keys never reach the
  * verifier; an Admetos token is verified, registered, and sorted by kind.
+ * A fetch of the issuer's keys goes out on `traceId`, the request's trace.
  */
-export async function admetosTokenGate(req: Request): Promise<AdmetosGate> {
+export async function admetosTokenGate(
+  req: Request,
+  traceId?: string,
+): Promise<AdmetosGate> {
   const header = req.headers.get("authorization") ?? "";
   const match = /^Bearer\s+(\S+)\s*$/i.exec(header);
   const token = match?.[1];
@@ -399,7 +408,7 @@ export async function admetosTokenGate(req: Request): Promise<AdmetosGate> {
     };
   }
   try {
-    const claims = await verifyAdmetosToken(token, config);
+    const claims = await verifyAdmetosToken(token, config, traceId);
     await registerVerifiedToken(token, claims, config);
     return { kind: claims.kind };
   } catch (err) {

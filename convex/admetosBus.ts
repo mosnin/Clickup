@@ -9,6 +9,7 @@ import {
   BusTokenCache,
   admetosBusConfig,
   buildEnvelope,
+  isTraceId,
   newTraceId,
   publishToBus,
 } from "./_admetosBus";
@@ -82,8 +83,12 @@ export const publish = internalAction({
     agent: v.optional(
       v.object({ id: v.string(), token: v.string(), expiresAt: v.number() }),
     ),
+    // The trace of the request from Admetos that caused the event (a bus
+    // delivery, an MCP call; convex/_admetosTrace.ts). Retries keep it.
+    // Absent, each attempt starts its own trace.
+    traceId: v.optional(v.string()),
   },
-  handler: async (ctx, { eventId, orgId, attempt, agent }) => {
+  handler: async (ctx, { eventId, orgId, attempt, agent, traceId: caused }) => {
     const cfg = admetosBusConfig();
     if (!cfg) return;
     const found = await ctx.runQuery(internal.admetosBus._event, { eventId });
@@ -102,7 +107,7 @@ export const publish = internalAction({
     if (!envelope) return;
     const token = envelope.actortype === "agent" ? proof?.token : undefined;
 
-    const traceId = newTraceId();
+    const traceId = caused && isTraceId(caused) ? caused : newTraceId();
     const outcome = await publishToBus(
       envelope,
       cfg,
@@ -125,7 +130,7 @@ export const publish = internalAction({
       await ctx.scheduler.runAfter(
         outcome.kind === "retry" ? BUS_RETRY_DELAYS_MS[attempt] : 0,
         internal.admetosBus.publish,
-        { eventId, orgId, attempt: attempt + 1 },
+        { eventId, orgId, attempt: attempt + 1, ...(caused ? { traceId } : {}) },
       );
       return;
     }

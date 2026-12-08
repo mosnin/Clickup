@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { httpAction, internalMutation, internalQuery } from "./_generated/server";
-import type { MutationCtx } from "./_generated/server";
+import type { ActionCtx, MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -25,6 +25,8 @@ import {
   revokeAdmetosAgentTokens,
 } from "./_admetosAgentBlock";
 import { emitEvent } from "./events";
+import { continueTrace, logAdmetosRequest } from "./_admetosBus";
+import { noteTrace } from "./_admetosTrace";
 import { createTaskFromActionItem, settleHeldCall } from "./_admetosIntake";
 import type { Actor } from "./_agentAuth";
 import { unownedMarker } from "./_admetos";
@@ -149,11 +151,15 @@ export const apply = internalMutation({
         ),
       }),
     ),
+    // The delivery's trace (continueTrace): what this event causes Operate
+    // to publish goes out on it (convex/_admetosTrace.ts).
+    traceId: v.optional(v.string()),
   },
   handler: async (
     ctx,
-    { orgId, eventId, type, action, accounts, actionItem: item, heldCall },
+    { orgId, eventId, type, action, accounts, actionItem: item, heldCall, traceId },
   ) => {
+    noteTrace(ctx.db, traceId);
     const seen = await ctx.db
       .query("admetosInboundEvents")
       .withIndex("by_org_event", (q) =>
@@ -595,7 +601,26 @@ function reply(status: number, error?: string): Response {
     : new Response(null, { status });
 }
 
+// Every delivery logs one line, in the same format as an outbound call
+// (`admetos: POST /admetos/events trace=<id> -> <status>`), on the trace
+// the bus sent or a new one when it sent none that is valid.
 export const receive = httpAction(async (ctx, request) => {
+  const trace = continueTrace(request.headers.get("traceparent"));
+  let status: number | "failed" = "failed";
+  try {
+    const res = await receiveOn(ctx, request, trace.traceId);
+    status = res.status;
+    return res;
+  } finally {
+    logAdmetosRequest("POST", "/admetos/events", trace.traceId, status);
+  }
+});
+
+async function receiveOn(
+  ctx: ActionCtx,
+  request: Request,
+  traceId: string,
+): Promise<Response> {
   const cfg = admetosConsumerConfig();
   if (!cfg) return reply(404, "not_configured");
 
@@ -639,6 +664,7 @@ export const receive = httpAction(async (ctx, request) => {
     accounts: accountsAction(envelope) ?? undefined,
     actionItem: actionItem(envelope) ?? callApproval(envelope) ?? undefined,
     heldCall: callApprovalUpdate(envelope) ?? undefined,
+    traceId,
   });
   return reply(204);
-});
+}

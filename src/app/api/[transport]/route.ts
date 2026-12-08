@@ -18,7 +18,9 @@ import { ALL_SHAPES } from "@/lib/panel";
 import { STYLE_ENUMS } from "@/lib/component-style";
 import { mcpWwwAuthenticate, oauthResource } from "@/lib/oauth-server";
 import { applyMcpCors, applyOperateAuthorization } from "@/lib/oauth-slash";
-import { admetosTokenGate } from "@/lib/admetos/agent-token";
+import { admetosTokenGate, type AdmetosGate } from "@/lib/admetos/agent-token";
+import { continueTrace, logAdmetosRequest } from "@convex/_admetosBus";
+import { withTrace } from "@convex/_admetosTrace";
 import { personMcpHandler } from "@/lib/admetos/person-mcp";
 import { DEPRECATED_TOOL_ALIASES } from "@/lib/mcp-tool-aliases";
 import {
@@ -3114,21 +3116,29 @@ const admetosHandler = createOperateMcpHandler("admetos");
 // Bearer-token auth: the token IS the agent API key. Verified upstream by
 // asking Convex who it belongs to; tools then pass it through on each call
 // (Convex re-validates every function).
+//
+// The credential handed to every tool carries the request's trace
+// (convex/_admetosTrace.ts), so an event a tool call causes publishes on the
+// trace the caller started; `guarded` below has already set `traceparent`.
 function withAgentAuth(mcpHandler: (req: Request) => Promise<Response>) {
   return withMcpAuth(
     mcpHandler,
-    async (_req, bearerToken) => {
+    async (req, bearerToken) => {
       if (!bearerToken) return undefined;
+      const apiKey = withTrace(
+        bearerToken,
+        continueTrace(req.headers.get("traceparent")).traceId,
+      );
       try {
         const me = await convexClient().mutation(
           asMutation(api.agentApi.connect),
           {
-            apiKey: bearerToken,
+            apiKey,
             resource: oauthResource(),
           },
         );
         return {
-          token: bearerToken,
+          token: apiKey,
           clientId: (me as { agentId: string }).agentId,
           scopes: [],
         };
@@ -3164,22 +3174,45 @@ async function guarded(req: Request): Promise<Response> {
   // token (their AI client through the Admetos MCP gateway) gets the person
   // tools, which act as that person. Operate keys pass through untouched.
   // The gate reads the credential wherever this route accepts one.
+  //
+  // A request continues the caller's W3C trace when it sent a valid
+  // `traceparent`, and starts one when not. Operate's span is handed on in
+  // `traceparent` to the handlers below, and every call to Admetos the
+  // request causes (the issuer's keys here, the events its tools publish)
+  // goes out on that trace. A request from an Admetos principal logs one
+  // line, in the same format as an outbound call.
+  const trace = continueTrace(req.headers.get("traceparent"));
   const gate = await admetosTokenGate(
     new Request(req.url, {
       headers: applyOperateAuthorization(new Headers(req.headers), req.url),
     }),
+    trace.traceId,
   );
+  const response = await answer(req, searchParams, gate, trace.traceparent);
+  if (gate.kind !== "operate") {
+    logAdmetosRequest(req.method, pathname, trace.traceId, response.status);
+  }
+  return response;
+}
+
+async function answer(
+  req: Request,
+  searchParams: URLSearchParams,
+  gate: AdmetosGate,
+  traceparent: string,
+): Promise<Response> {
   if (gate.kind === "refused") return withCors(req, gate.response);
   // Streamable HTTP formally asks clients to advertise both response types.
   // A large share of first connections are hand-written curl commands,
   // though, and older examples only sent Content-Type. Normalize that narrow
   // case at our boundary so a valid JSON-RPC request does not authenticate,
   // turn the agent green, and then confusingly fail with HTTP 406.
-  let transportRequest = req;
+  let transportRequest: Request;
   if (req.method === "POST") {
     const rawBody = await req.arrayBuffer();
     const accept = req.headers.get("accept") ?? "";
     const headers = applyOperateAuthorization(new Headers(req.headers), req.url);
+    headers.set("traceparent", traceparent);
     // Request will compute the correct length for the rebuilt body. Keeping
     // the inbound value would be wrong when a legacy tool name changes size.
     headers.delete("content-length");
@@ -3222,12 +3255,11 @@ async function guarded(req: Request): Promise<Response> {
     });
   } else {
     const headers = applyOperateAuthorization(new Headers(req.headers), req.url);
-    if (headers.get("authorization") !== req.headers.get("authorization")) {
-      transportRequest = new Request(req.url, {
-        method: req.method,
-        headers,
-      });
-    }
+    headers.set("traceparent", traceparent);
+    transportRequest = new Request(req.url, {
+      method: req.method,
+      headers,
+    });
   }
   const profile = searchParams.get("profile");
   const selectedHandler =

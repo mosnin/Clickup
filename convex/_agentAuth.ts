@@ -4,6 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { getSpaceForList } from "./_authz";
 import { buildPaymentRequired, paymentRequiredError, x402Config } from "./_x402";
 import { ADMETOS_AGENT_WRITE_SCOPE } from "./_admetos";
+import { noteTrace, splitTrace } from "./_admetosTrace";
 import { noteAdmetosAgentProof } from "./_admetosAgentProof";
 import {
   ADMIN_BURST_LIMIT_PER_MINUTE,
@@ -130,7 +131,7 @@ function utcMinute(): string {
 //                can still report liveness and read its inbox.
 export async function requireAgentByKey(
   ctx: QueryCtx | MutationCtx,
-  apiKey: string,
+  rawKey: string,
   mode: "read" | "write" | "presence" = "read",
   expectedOAuthResource?: string,
 ): Promise<{
@@ -140,6 +141,10 @@ export async function requireAgentByKey(
     | Doc<"oauthAccessTokens">
     | Doc<"admetosAgentTokens">;
 }> {
+  // The MCP route appends the request's trace (convex/_admetosTrace.ts).
+  const { credential, traceId } = splitTrace(rawKey);
+  noteTrace(ctx.db, traceId);
+  const apiKey = credential;
   const keyHash = sha256Hex(apiKey);
   const agentKey = await ctx.db
     .query("agentKeys")

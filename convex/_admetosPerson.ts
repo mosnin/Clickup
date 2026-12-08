@@ -3,6 +3,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { sha256Hex } from "./_agentAuth";
 import { ADMETOS_AGENT_WRITE_SCOPE } from "./_admetos";
+import { noteTrace, splitTrace } from "./_admetosTrace";
 
 // An Admetos PERSON access token, after the MCP route verified it offline and
 // registered it (admetosPeople.registerPersonToken). This file turns the
@@ -29,9 +30,12 @@ export type Person = {
  */
 export async function requirePersonByToken(
   ctx: QueryCtx | MutationCtx,
-  token: string,
+  rawToken: string,
   mode: "read" | "write" = "read",
 ): Promise<Person> {
+  // The MCP route appends the request's trace (convex/_admetosTrace.ts).
+  const { credential: token, traceId } = splitTrace(rawToken);
+  noteTrace(ctx.db, traceId);
   const row = await ctx.db
     .query("admetosPersonTokens")
     .withIndex("by_token_hash", (q) => q.eq("tokenHash", sha256Hex(token)))

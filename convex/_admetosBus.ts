@@ -464,6 +464,58 @@ export function traceparent(traceId: string): string {
   return `00-${traceId}-${randomHex(8)}-01`;
 }
 
+const TRACEPARENT =
+  /^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-.*)?$/;
+
+/** A W3C trace id Operate will carry: 32 lowercase hex, not all zeros. */
+export function isTraceId(value: string): boolean {
+  return /^[0-9a-f]{32}$/.test(value) && !/^0+$/.test(value);
+}
+
+/**
+ * The trace a request from Admetos continues. A valid incoming
+ * `traceparent` keeps its trace id, and Operate's work on the request is a
+ * child span of the caller's (`parentSpanId`). Absent or malformed (bad
+ * shape, version ff, an all-zero id, version 00 with trailing fields), a
+ * new trace starts. `traceparent` is what to hand on for Operate's span.
+ */
+export function continueTrace(header: string | null | undefined): {
+  traceId: string;
+  spanId: string;
+  parentSpanId?: string;
+  traceparent: string;
+} {
+  const spanId = randomHex(8);
+  const m = TRACEPARENT.exec((header ?? "").trim());
+  const valid =
+    m !== null &&
+    m[1] !== "ff" &&
+    !(m[1] === "00" && m[5] !== undefined) &&
+    isTraceId(m[2]) &&
+    !/^0+$/.test(m[3]);
+  const traceId = valid ? m[2] : newTraceId();
+  return {
+    traceId,
+    spanId,
+    ...(valid ? { parentSpanId: m[3] } : {}),
+    traceparent: `00-${traceId}-${spanId}-01`,
+  };
+}
+
+/**
+ * The one log line for a request to or from Admetos:
+ * `admetos: <METHOD> <path> trace=<id> -> <status>`. Outbound calls log
+ * Admetos's path, requests Admetos makes here log Operate's.
+ */
+export function logAdmetosRequest(
+  method: string,
+  path: string,
+  traceId: string,
+  status: number | "failed",
+): void {
+  console.log(`admetos: ${method} ${path} trace=${traceId} -> ${status}`);
+}
+
 /**
  * Every outbound call to Admetos goes through here: a deadline, a
  * `traceparent`, and one log line naming the call, its trace and its answer.
@@ -484,10 +536,10 @@ export async function admetosFetch(
       headers: { ...(init.headers as Record<string, string>), traceparent: traceparent(traceId) },
       signal: controller.signal,
     });
-    console.log(`admetos: ${method} ${path} trace=${traceId} -> ${res.status}`);
+    logAdmetosRequest(method, path, traceId, res.status);
     return res;
   } catch (err) {
-    console.log(`admetos: ${method} ${path} trace=${traceId} -> failed`);
+    logAdmetosRequest(method, path, traceId, "failed");
     throw err;
   } finally {
     clearTimeout(timer);
