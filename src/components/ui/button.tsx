@@ -34,6 +34,19 @@ const buttonVariants = cva(
         ghost:
           "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
         link: "text-primary underline-offset-4 hover:underline",
+        // A control that reads as the line of text it sits in (a group's
+        // name, which folds it): no fill, the surrounding type and colour.
+        bare: "bg-transparent text-inherit [font:inherit]",
+        // A word in a muted line that does something (a hidden group's name,
+        // which shows it again).
+        "inline-link":
+          "text-inherit [font:inherit] underline-offset-4 hover:text-foreground hover:underline",
+        // A word that acts inside a quiet line of small type (a fact's
+        // action): the line's size, set apart by weight and ink.
+        "inline-action":
+          "text-[length:inherit] text-foreground underline-offset-2 hover:underline",
+        // A small glyph control that stays out of the way until wanted.
+        quiet: "text-muted-foreground hover:bg-muted hover:text-foreground",
       },
       size: {
         default: "h-9 px-4 py-2 has-[>svg]:px-3",
@@ -46,6 +59,8 @@ const buttonVariants = cva(
         "icon-xs": "size-6 tap-target [&_svg:not([class*='size-'])]:size-3",
         "icon-sm": "size-8 tap-target",
         "icon-lg": "size-10",
+        // No box of its own: as tall as its line, no padding.
+        inline: "h-auto gap-2.5 p-0",
       },
     },
     defaultVariants: {

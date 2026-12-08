@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Checkmark, ChevronRight, Circle } from "@/components/jiggicons";
+import { Checkmark, ChevronRight } from "@/components/jiggicons";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
@@ -135,7 +135,8 @@ function DropdownMenuRadioItem({
     >
       <span className="pointer-events-none absolute left-2 flex size-3.5 items-center justify-center">
         <DropdownMenuPrimitive.ItemIndicator>
-          <Circle animate="none" variant="solid" className="size-2" />
+          {/* A check, not a filled circle: the product draws no dots. */}
+          <Checkmark animate="none" className="size-4" />
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}

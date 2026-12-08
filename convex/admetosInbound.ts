@@ -32,7 +32,7 @@ import {
 import { emitEvent } from "./events";
 import { continueTrace, logAdmetosRequest } from "./_admetosBus";
 import { noteTrace } from "./_admetosTrace";
-import { createTaskFromActionItem, escalateHeldCall, settleHeldCall } from "./_admetosIntake";
+import { askApprovers, createTaskFromActionItem, escalateHeldCall, heldTaskId, settleHeldCall } from "./_admetosIntake";
 import type { Actor } from "./_agentAuth";
 import { admitMembershipChange, unownedMarker } from "./_admetos";
 import { erasePerson } from "./_admetosErasure";
@@ -266,8 +266,12 @@ export const apply = internalMutation({
       return { outcome: "applied" as const, paused: 0 };
     }
     if (escalated) {
-      const moved = await escalateHeldCall(ctx, workspace._id, escalated);
-      return { outcome: moved ? ("applied" as const) : ("ignored" as const), paused: 0 };
+      const result = await escalateHeldCall(ctx, workspace._id, escalated);
+      if (result === "moved") {
+        const task = await heldTaskId(ctx, workspace._id, escalated.sourceUrn);
+        if (task) await askApprovers(ctx, workspace._id, task);
+      }
+      return { outcome: result === "ignored" ? ("ignored" as const) : ("applied" as const), paused: 0 };
     }
     if (hold) {
       const paused = await applyHold(ctx, workspace._id, hold);

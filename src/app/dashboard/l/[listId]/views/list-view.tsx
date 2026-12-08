@@ -28,13 +28,18 @@ import { Monogram } from "@/components/dashboard/monogram";
 import { taskPeekHref } from "@/components/dashboard/task-peek";
 import { GroupHeader, HiddenGroups } from "@/components/dashboard/list-group";
 import {
+  DateCell,
+  PriorityCell,
+  StatusCell,
+} from "@/components/dashboard/task-cells";
+import {
   PRIORITY_LABEL,
   PRIORITY_ORDER,
   type TaskPriority,
 } from "@/components/dashboard/priority";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/errors";
-import { fromDateInputValue, toDateInputValue } from "@/lib/dates";
+import { toDateInputValue } from "@/lib/dates";
 import { parseQuickAdd } from "@/lib/quick-add";
 import { QuickAddChips } from "@/components/dashboard/quick-add-chips";
 import { useToast } from "@/components/toast";
@@ -205,42 +210,46 @@ export function ListView({
           have room", never the viewport. */}
       <div className="ui-grouped @container -mx-4 sm:-mx-6">
           <Table containerClassName="overflow-visible">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead scope="col" className="w-10">
-                  <Checkbox
-                    aria-label="Select all tasks"
-                    checked={
-                      shown.length > 0 && selectedVisible.length === shown.length
-                    }
-                    onCheckedChange={toggleAll}
-                  />
-                </TableHead>
-                <TableHead scope="col" className="w-10" />
-                {/* The row language's catalogue-number column — a header
-                    label would repeat what the numbers already say. */}
-                <TableHead scope="col" className="w-8" />
-                <TableHead
-                  scope="col"
-                  className="text-xs font-medium text-muted-foreground"
-                >
-                  Title
-                </TableHead>
-                {columns.map((c, i) => (
+            {/* An empty list has no columns to name: the empty line stands
+                alone. */}
+            {shown.length > 0 && (
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead scope="col" className="w-10">
+                    <Checkbox
+                      aria-label="Select all tasks"
+                      checked={
+                        shown.length > 0 && selectedVisible.length === shown.length
+                      }
+                      onCheckedChange={toggleAll}
+                    />
+                  </TableHead>
+                  <TableHead scope="col" className="w-10" />
+                  {/* The row language's catalogue-number column — a header
+                      label would repeat what the numbers already say. */}
+                  <TableHead scope="col" className="w-8" />
                   <TableHead
                     scope="col"
-                    key={c.key}
-                    className={cn(
-                      "truncate text-xs font-medium text-muted-foreground",
-                      i < 2 ? "hidden @sm:table-cell" : "hidden @md:table-cell",
-                    )}
+                    className="text-xs font-medium text-muted-foreground"
                   >
-                    {c.label}
+                    Title
                   </TableHead>
-                ))}
-                <TableHead scope="col" />
-              </TableRow>
-            </TableHeader>
+                  {columns.map((c, i) => (
+                    <TableHead
+                      scope="col"
+                      key={c.key}
+                      className={cn(
+                        "truncate text-xs font-medium text-muted-foreground",
+                        i < 2 ? "hidden @sm:table-cell" : "hidden @md:table-cell",
+                      )}
+                    >
+                      {c.label}
+                    </TableHead>
+                  ))}
+                  <TableHead scope="col" />
+                </TableRow>
+              </TableHeader>
+            )}
             {shown.length === 0 && (
               <TableBody>
                 <TableRow className="hover:bg-transparent">
@@ -772,13 +781,12 @@ function TaskRow({
   function renderCell(key: string) {
     if (key === "status") {
       return (
-        <select
-          aria-label="Status"
-          value={task.statusId}
-          onChange={async (e) => {
-            const nextStatusId = e.currentTarget.value as Id<"listStatuses">;
+        <StatusCell
+          status={status}
+          statuses={statuses}
+          onChange={async (statusId) => {
             try {
-              await update({ taskId: task._id, statusId: nextStatusId });
+              await update({ taskId: task._id, statusId });
             } catch (err) {
               const raw = err instanceof Error ? err.message : String(err);
               const msg = raw
@@ -789,73 +797,32 @@ function TaskRow({
               toast(msg || "Couldn't update status", { kind: "error" });
             }
           }}
-          className="soft-field px-2 py-1 text-xs"
-          style={{
-            backgroundColor: status ? `${status.color}33` : undefined,
-          }}
-        >
-          {statuses.map((s) => (
-            <option key={s._id} value={s._id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
+        />
       );
     }
     if (key === "priority") {
       return (
-        <select
-          aria-label="Priority"
-          value={task.priority ?? ""}
-          onChange={(e) => {
-            const value = e.currentTarget.value;
-            // Explicit null clears the priority — undefined would be
-            // dropped from the wire and the clear silently ignored.
-            update({
-              taskId: task._id,
-              priority: (value || null) as TaskPriority | null,
-            });
-          }}
-          className="soft-field px-2 py-1 text-xs"
-        >
-          <option value="">None</option>
-          {PRIORITY_ORDER.map((p) => (
-            <option key={p} value={p}>
-              {PRIORITY_LABEL[p]}
-            </option>
-          ))}
-        </select>
+        <PriorityCell
+          priority={task.priority as TaskPriority | undefined}
+          onChange={(priority) => update({ taskId: task._id, priority })}
+        />
       );
     }
     if (key === "start") {
       return (
-        <input
-          type="date"
-          aria-label="Start date"
-          value={task.startDate ? toDateInputValue(task.startDate) : ""}
-          onChange={(e) =>
-            update({
-              taskId: task._id,
-              startDate: fromDateInputValue(e.currentTarget.value) ?? null,
-            })
-          }
-          className="soft-field px-2 py-1 text-xs"
+        <DateCell
+          label="Start date"
+          value={task.startDate}
+          onChange={(startDate) => update({ taskId: task._id, startDate })}
         />
       );
     }
     if (key === "due") {
       return (
-        <input
-          type="date"
-          aria-label="Due date"
-          value={task.dueDate ? toDateInputValue(task.dueDate) : ""}
-          onChange={(e) =>
-            update({
-              taskId: task._id,
-              dueDate: fromDateInputValue(e.currentTarget.value) ?? null,
-            })
-          }
-          className="soft-field px-2 py-1 text-xs"
+        <DateCell
+          label="Due date"
+          value={task.dueDate}
+          onChange={(dueDate) => update({ taskId: task._id, dueDate })}
         />
       );
     }

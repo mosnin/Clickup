@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Add, BoxCheckmark, Checkmark, Dismiss, HandRight, Lock, ShieldCheckmark, Warning } from "@/components/jiggicons";
+import { Add, ArrowUndo, BoxCheckmark, Checkmark, Dismiss, HandRight, Lock, ShieldCheckmark, Warning } from "@/components/jiggicons";
 import { playIcon } from "@/lib/icon-play";
 import type { JiggiconComponent, JiggiconHandle } from "jiggicons-react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
+import { revertibleAgentChange } from "@convex/_agentChange";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -47,6 +48,10 @@ export function TaskBanners({
   const approve = useMutation(api.tasks.approve);
   const decideEffect = useMutation(api.pendingEffects.decide);
   const clearHold = useMutation(api.tasks.clearThrashHold);
+  const revertAgentChange = useMutation(api.tasks.revertAgentChange);
+  // The change being put back, by when the agent made it: hidden while the
+  // undo window is open, and a later change by an agent shows again.
+  const [puttingBack, setPuttingBack] = useState<number | null>(null);
   // Work an agent finished that nobody has consented to yet. Fetched here
   // rather than derived from the task, because the task looks completely
   // ordinary while one of these is outstanding — which is the whole problem.
@@ -75,6 +80,7 @@ export function TaskBanners({
     () => new Map((assignable ?? []).map((a) => [a.id, a])),
     [assignable],
   );
+  const agentChange = revertibleAgentChange(task);
   const claimant = task.claimedByActorId
     ? byId.get(task.claimedByActorId)
     : undefined;
@@ -220,6 +226,32 @@ export function TaskBanners({
             }}
           >
             {holdSentence(task)}
+          </Fact>
+        )}
+        {/* An agent's last change, while it can still be put back (ADR
+            0056). Putting it back waits for the undo window, like a delete,
+            and is published to the agent's record once it happens. */}
+        {agentChange && puttingBack !== agentChange.at && (
+          <Fact
+            icon={ArrowUndo}
+            action={{
+              label: "Put back",
+              onClick: () => {
+                const at = agentChange.at;
+                setPuttingBack(at);
+                toast("Change put back", {
+                  action: { label: "Undo", onClick: () => setPuttingBack(null) },
+                  onExpire: () =>
+                    void revertAgentChange({ taskId: task._id }).catch((e) => {
+                      setPuttingBack(null);
+                      toast(errorMessage(e, "Couldn't put this back"), { kind: "error" });
+                    }),
+                });
+              },
+            }}
+          >
+            {byId.get(agentChange.agentId)?.name ?? "An agent"} changed this{" "}
+            {timeAgo(agentChange.at)}
           </Fact>
         )}
         {/* A held call Govern decided is the same fact, finished: how it
@@ -386,13 +418,13 @@ function Fact({
           <span aria-hidden className="opacity-40">
             ·
           </span>
-          <button
-            type="button"
+          <Button
+            variant="inline-action"
+            size="inline"
             onClick={action.onClick}
-            className="tap-target font-medium text-foreground underline-offset-2 hover:underline"
           >
             {action.label}
-          </button>
+          </Button>
         </>
       )}
     </span>
@@ -452,8 +484,7 @@ export function TaskAssignees({
         return (
           <Badge
             key={id}
-            variant="outline"
-            className="gap-1.5 py-1 pr-1 pl-3 text-sm font-normal"
+            variant="person"
           >
             {person?.kind === "agent" && (
               <Monogram name={person.name} size="sm" />
@@ -645,11 +676,8 @@ export function TaskBlockedBy({
           return (
             <Badge
               key={id}
-              variant="outline"
-              className={cn(
-                "gap-1.5 py-1 pr-1 pl-3 text-sm font-normal",
-                !open && "opacity-60",
-              )}
+              variant="person"
+              data-muted={!open}
             >
               <Link
                 href={`/dashboard/l/${listId}/t/${id}`}

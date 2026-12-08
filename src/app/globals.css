@@ -1400,20 +1400,6 @@ th.ui-group-head {
   text-align: left;
   vertical-align: middle;
 }
-.ui-group-toggle {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: 0.625rem;
-  margin-left: -0.875rem;
-  border-radius: var(--ui-radius-control);
-  color: var(--color-foreground);
-  font: inherit;
-}
-.ui-group-toggle:focus-visible {
-  outline: 2px solid var(--color-ring);
-  outline-offset: 2px;
-}
 .ui-group-chevron {
   width: 0.625rem;
   height: 0.625rem;
@@ -1446,18 +1432,6 @@ th.ui-group-head {
   .ui-group-actions {
     opacity: 1;
   }
-}
-.ui-group-action {
-  display: grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: calc(var(--ui-radius-control) / 2);
-  color: var(--color-muted-foreground);
-}
-.ui-group-action:hover {
-  background: var(--color-muted);
-  color: var(--color-foreground);
 }
 /* Timings are the measured ones (150ms chevron, 200ms fold); the curve is
    this product's one ease, never a second one.

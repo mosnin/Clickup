@@ -329,6 +329,8 @@ export default defineSchema({
         name: v.string(),
         // Optional phase target (local-midnight ms) for timeline framing.
         targetDate: v.optional(v.number()),
+        // The strategic goal this phase serves; see milestones.goalId.
+        goalId: v.optional(v.id("goals")),
       }),
     ),
     position: v.number(),
@@ -353,7 +355,13 @@ export default defineSchema({
     // clerkId (human) or agent document id — the actor pattern's id shape.
     createdByActorId: v.string(),
     createdAt: v.number(),
-  }).index("by_list", ["listId"]),
+    // The strategic goal this checkpoint serves (src/lib/plan-level.ts:
+    // tactical serves strategic). A link, not a copy: the goal reads its
+    // targets live, and deleting the goal clears it.
+    goalId: v.optional(v.id("goals")),
+  })
+    .index("by_list", ["listId"])
+    .index("by_goal", ["goalId"]),
 
   // Per-list custom workflow stages. Every list seeds 4 defaults
   // (To Do / In Progress / Complete / Closed) on creation; users can
@@ -597,6 +605,20 @@ export default defineSchema({
         v.literal("refused"),
       ),
     ),
+    // The last change an agent made to the fields a person can put back
+    // (ADR 0056): what they were and what the agent made them. A person may
+    // revert it only while the task still shows exactly what the agent left
+    // (tasks.revertAgentChange); the first revert is stamped in
+    // `revertCorrectedAt` and published once as a refuted claim.
+    agentChange: v.optional(
+      v.object({
+        agentId: v.string(),
+        at: v.number(),
+        before: v.any(),
+        after: v.any(),
+      }),
+    ),
+    revertCorrectedAt: v.optional(v.number()),
     // Phase F — scrum planning:
     //   - estimatePoints: story-point estimate; sums drive sprint capacity
     //     bars, points-based velocity, and workload balancing.
@@ -1930,6 +1952,12 @@ export default defineSchema({
     acceptedAt: v.optional(v.number()),
     acceptedByClerkId: v.optional(v.string()),
     acceptedByName: v.optional(v.string()),
+    /**
+     * Decisions an Admetos agent made: when a person first retracted it, the
+     * correction published as a refuted claim (Admetos ADR 0056). Set once,
+     * so retracting, restoring and retracting again is one correction.
+     */
+    correctedAt: v.optional(v.number()),
     /** A link back into the work this node is about. */
     ref: v.optional(v.object({ kind: v.string(), id: v.string() })),
     /**
@@ -2161,14 +2189,17 @@ export default defineSchema({
   admetosHeldCallOutcomes: defineTable({
     workspaceId: v.id("workspaces"),
     sourceUrn: v.string(),
-    status: v.union(
+    // Absent while only an escalation has come ahead of the request.
+    status: v.optional(v.union(
       v.literal("approved"),
       v.literal("denied"),
       v.literal("expired"),
       v.literal("executed"),
       v.literal("failed"),
       v.literal("refused"),
-    ),
+    )),
+    /** Govern escalated the call away from this team before its request arrived. */
+    escalatedFrom: v.optional(v.string()),
     receivedAt: v.number(),
   })
     .index("by_workspace_source", ["workspaceId", "sourceUrn"])
@@ -2611,7 +2642,11 @@ export default defineSchema({
     retrospective: v.optional(v.string()),
     createdByActorId: v.string(),
     createdAt: v.number(),
-  }).index("by_workspace", ["workspaceId"]),
+    // The strategic goal this sprint serves; see milestones.goalId.
+    goalId: v.optional(v.id("goals")),
+  })
+    .index("by_workspace", ["workspaceId"])
+    .index("by_goal", ["goalId"]),
 
   // Time-based recurring task definitions ("every Monday at 9am UTC"),
   // complementing the completion-triggered `tasks.recurrence`. An hourly

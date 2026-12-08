@@ -567,3 +567,91 @@ describe("a claim is about its own project", () => {
     expect(baseline).toBe(2);
   });
 });
+
+describe("a missed strategy is read with the claims that served it", () => {
+  /** A decided question at `level`, optionally serving a decision above it. */
+  async function decideAt(
+    state: Awaited<ReturnType<typeof seed>>,
+    level: "strategic" | "tactical",
+    body: string,
+    servesId?: Id<"planNodes">,
+  ) {
+    const questionId = await state.alice.mutation(api.plans.ask, {
+      projectId: state.projectId,
+      body,
+      level,
+      ...(servesId ? { servesId } : {}),
+    });
+    const optionId = await state.alice.mutation(api.plans.addOption, { questionId, body: "Yes" });
+    const { nodeId } = await state.alice.mutation(api.plans.decide, {
+      questionId,
+      chosenOptionId: optionId,
+      body: `${body}: yes`,
+    });
+    return nodeId;
+  }
+
+  /** Stand in for the cron: a claim that has already been graded. */
+  async function graded(
+    t: Awaited<ReturnType<typeof seed>>["t"],
+    decisionId: Id<"planNodes">,
+    verdict: "met" | "missed",
+  ) {
+    await t.run(async (ctx) => {
+      await ctx.db.patch(decisionId, {
+        expectation: { query: OPEN_TASKS, direction: "down", baseline: 3, dueAt: Date.now() - 1000 },
+        outcome: { verdict, value: 3, checkedAt: Date.now() },
+      });
+    });
+  }
+
+  it("reads 'the bet' when the tactics under a missed strategy held", async () => {
+    const state = await seed();
+    const strategy = await decideAt(state, "strategic", "Do we move upmarket?");
+    const a = await decideAt(state, "tactical", "Do we ship SSO this quarter?", strategy);
+    const b = await decideAt(state, "tactical", "Do we hire two AEs?", strategy);
+    const c = await decideAt(state, "tactical", "Do we drop the free tier?", strategy);
+    await graded(state.t, strategy, "missed");
+    await graded(state.t, a, "met");
+    await graded(state.t, b, "met");
+    await graded(state.t, c, "missed");
+
+    const reading = await state.alice.query(api.calibration.cascade, { decisionId: strategy });
+    expect(reading).toEqual({ reading: "bet", met: 2, graded: 3 });
+
+    const rows = await state.alice.query(api.calibration.forScope, {
+      scopeType: "workspace",
+      scopeId: state.workspaceId,
+    });
+    const row = rows.find((r) => r.decisionId === strategy);
+    expect(row?.level).toBe("strategic");
+    expect(row?.cascade?.reading).toBe("bet");
+    // A tactic serves nothing graded under it, so it carries no reading.
+    expect(rows.find((r) => r.decisionId === a)?.cascade).toBeNull();
+  });
+
+  it("reads 'the execution' when most of them missed too, and ignores retracted ones", async () => {
+    const state = await seed();
+    const strategy = await decideAt(state, "strategic", "Do we move upmarket?");
+    const a = await decideAt(state, "tactical", "Do we ship SSO this quarter?", strategy);
+    const b = await decideAt(state, "tactical", "Do we hire two AEs?", strategy);
+    const gone = await decideAt(state, "tactical", "Do we rebrand?", strategy);
+    await graded(state.t, strategy, "missed");
+    await graded(state.t, a, "missed");
+    await graded(state.t, b, "met");
+    await graded(state.t, gone, "met");
+    await state.alice.mutation(api.plans.retract, { nodeId: gone });
+
+    const reading = await state.alice.query(api.calibration.cascade, { decisionId: strategy });
+    // 1 of 2 held: not a majority, so the work is where to look.
+    expect(reading).toEqual({ reading: "execution", met: 1, graded: 2 });
+  });
+
+  it("answers nothing to someone outside the project", async () => {
+    const state = await seed();
+    const strategy = await decideAt(state, "strategic", "Do we move upmarket?");
+    await graded(state.t, strategy, "missed");
+    const outsider = state.t.withIdentity(OUTSIDER);
+    expect(await outsider.query(api.calibration.cascade, { decisionId: strategy })).toBeNull();
+  });
+});

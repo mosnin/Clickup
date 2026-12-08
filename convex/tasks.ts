@@ -19,6 +19,8 @@ import { enforceGate, statusGate, supersedeOnLeave } from "./_gates";
 import { enqueueAgentPingDelivery } from "./agentPingDeliveries";
 import { listUserSpaces } from "./_userSpaces";
 import { inApprovingTeam, requireApprovingTeam } from "./_admetosTeams";
+import { publishCorrection } from "./_corrections";
+import { revertibleChange, stillAsAgentLeft } from "./_agentChange";
 import {
   approveRefusal,
   awaitingApproval,
@@ -898,6 +900,12 @@ export async function updateTaskCore(
     patch.approvedAt = Date.now();
   }
 
+  // An agent's change to the fields a person can put back is remembered,
+  // with what they were, so a person can revert it (ADR 0056).
+  if (actor.type === "agent") {
+    const change = revertibleChange(task, patch);
+    if (change) patch.agentChange = { agentId: actor.id, at: Date.now(), ...change };
+  }
   await ctx.db.patch(args.taskId, patch);
   if (args.statusId !== undefined && args.statusId !== task.statusId) {
     await supersedeOnLeave(ctx, task._id, task.statusId);
@@ -1454,6 +1462,63 @@ export const create = mutation({
       },
       actor,
     );
+  },
+});
+
+/**
+ * Put a task back to what it was before an agent's last change (ADR 0056).
+ *
+ * Only a person, only while the task still shows exactly what the agent
+ * left (anything since is someone's later work, and putting it back would
+ * clobber them), and through the ordinary update path as that person, so
+ * automations, events and access apply as for any edit. The first revert of
+ * an Admetos agent's change on this task is published as a refuted claim.
+ */
+export const revertAgentChange = mutation({
+  args: { taskId: v.id("tasks") },
+  handler: async (ctx, { taskId }) => {
+    const { identity, task } = await requireTaskAccess(ctx, taskId);
+    const change = task.agentChange as { agentId: string; at: number; before: Record<string, unknown>; after: Record<string, unknown> } | undefined;
+    if (!change) throw new ConvexError("No agent change to revert");
+    if (!stillAsAgentLeft(task, change.after)) {
+      throw new ConvexError("The task changed since the agent's edit, so it can't be put back");
+    }
+    const actor = await userActor(ctx, identity.subject);
+    const b = change.before;
+    await updateTaskCore(
+      ctx,
+      {
+        taskId,
+        ...("title" in b ? { title: (b.title as string) ?? "" } : {}),
+        ...("description" in b ? { description: (b.description as string | null) ?? "" } : {}),
+        ...("statusId" in b ? { statusId: b.statusId as Id<"listStatuses"> } : {}),
+        ...("priority" in b ? { priority: (b.priority as UpdateTaskArgs["priority"]) ?? null } : {}),
+        ...("startDate" in b ? { startDate: (b.startDate as number | null) ?? null } : {}),
+        ...("dueDate" in b ? { dueDate: (b.dueDate as number | null) ?? null } : {}),
+        ...("assigneeClerkIds" in b ? { assigneeIds: (b.assigneeClerkIds as string[] | null) ?? [] } : {}),
+      },
+      actor,
+    );
+    const now = Date.now();
+    const first = task.revertCorrectedAt === undefined;
+    await ctx.db.patch(taskId, { agentChange: undefined, ...(first ? { revertCorrectedAt: now } : {}) });
+    if (!first) return;
+    const list = await ctx.db.get(task.listId);
+    const scope = list ? await scopeForList(ctx, list) : null;
+    if (!scope) return;
+    await publishCorrection(ctx, {
+      kind: "revert",
+      work: { kind: "task", id: taskId },
+      agentId: change.agentId,
+      workAt: change.at,
+      at: now,
+      by: identity.subject,
+      scopeType: scope.scopeType,
+      scopeId: scope.scopeId,
+      entityType: "task",
+      entityId: taskId,
+      listId: task.listId,
+    });
   },
 });
 

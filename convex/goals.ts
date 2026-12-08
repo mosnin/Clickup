@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { requireIdentity, requireListAccess } from "./_authz";
 import { getRollup } from "./rollups";
 import { scopeForList } from "./events";
+import { clearGoalLinks } from "./goalLinks";
 
 // Phase L: a goal linked to a list (sourceListId) derives its progress
 // live from that list's completed-task rollup on every read — "complete
@@ -72,7 +73,7 @@ const statusValidator = v.union(
   v.literal("abandoned"),
 );
 
-async function checkParentAccess(
+export async function checkParentAccess(
   ctx: Parameters<typeof requireIdentity>[0],
   parentType: "user" | "workspace",
   parentId: string,
@@ -288,6 +289,8 @@ export const remove = mutation({
     const goal = await ctx.db.get(goalId);
     if (!goal) return;
     await checkParentAccess(ctx, goal.parentType, goal.parentId);
+    // A tactical target outlives the goal it served; only the link goes.
+    await clearGoalLinks(ctx, goal);
     await ctx.db.delete(goalId);
   },
 });
