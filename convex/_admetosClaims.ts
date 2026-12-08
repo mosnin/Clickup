@@ -1,4 +1,5 @@
 import { isTraceId } from "./_admetosBus";
+import { isReceiptId } from "./_admetosTrace";
 import { operateUrn } from "./_admetosObjects";
 
 // Claims in the Admetos shared model (ADR 0030), the part Operate publishes.
@@ -58,6 +59,7 @@ export type OperateClaim = {
   madeAt: string;
   dueAt: string;
   traceId?: string;
+  receiptId?: string;
   capability: { app: "operate"; tool: string };
 };
 
@@ -115,6 +117,8 @@ export function expectationClaim(e: {
   madeAt: number;
   dueAt: number;
   traceId?: string;
+  /** The gateway's policy receipt for the call; a reference, never trusted. */
+  receiptId?: string;
 }): OperateClaim | null {
   if (!e.admetosAgentId || !AGENT_ID.test(e.admetosAgentId)) return null;
   if (typeof e.baseline !== "number" || !Number.isFinite(e.baseline)) return null;
@@ -143,6 +147,7 @@ export function expectationClaim(e: {
     madeAt: new Date(e.madeAt).toISOString(),
     dueAt: new Date(e.dueAt).toISOString(),
     ...(e.traceId && isTraceId(e.traceId) ? { traceId: e.traceId } : {}),
+    ...(isReceiptId(e.receiptId) ? { receiptId: e.receiptId } : {}),
     capability: { app: "operate", tool: EXPECTATION_TOOL },
   };
 }

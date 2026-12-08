@@ -141,7 +141,7 @@ import {
 import { seedDefaultStatuses } from "./listStatuses";
 import { emitEvent, scopeForList } from "./events";
 import { expectationClaim } from "./_admetosClaims";
-import { traceFor } from "./_admetosTrace";
+import { receiptFor, traceFor } from "./_admetosTrace";
 import { getRollup } from "./rollups";
 import { executionPlanSummary, executionPlanView } from "./executionPlans";
 import {
@@ -1188,6 +1188,7 @@ export const planExpect = mutation({
       madeAt,
       dueAt: args.dueAt,
       traceId: traceFor(ctx.db),
+      receiptId: receiptFor(ctx.db),
     });
     await ctx.db.patch(args.decisionId, {
       expectation: {

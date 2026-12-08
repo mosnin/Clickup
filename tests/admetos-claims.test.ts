@@ -10,6 +10,7 @@ import {
   expectationClaim,
   expectationVerdict,
 } from "../convex/_admetosClaims";
+import { withReceipt } from "../convex/_admetosTrace";
 import manifest from "../public/.well-known/admetos-app.json";
 import { formatResults, runConformance } from "./support/admetos-conformance/index.js";
 
@@ -172,6 +173,40 @@ describe("an agent's expectation as a claim", () => {
     expect(formatResults(ran)).toBe(rules.map((id) => `ok   ${id}`).join("\n"));
   });
 
+  it("names the gateway's policy receipt for the call that made it", async () => {
+    const state = await seed();
+    const decisionId = await decide(state);
+    const receipt = "pdr_claims_receipt.1";
+    await state.t.mutation(api.agentApi.planExpect, {
+      apiKey: withReceipt(state.keys.admetos!, receipt),
+      decisionId,
+      query: OPEN_TASKS,
+      direction: "down",
+      dueAt: Date.now() + HOUR,
+    });
+    await makeDue(state, decisionId);
+    const [made, graded] = await envelopes(await claimRows(state));
+    const claim = (made!.data as { claim: Record<string, unknown> }).claim;
+    expect(claim.receiptId).toBe(receipt);
+    expect((graded!.data as { claim: Record<string, unknown> }).claim.receiptId).toBe(receipt);
+    const { results } = await runConformance({ manifest, claimEvents: async () => [made, graded] });
+    const ran = results.filter((r) => r.id === "claims.events-valid");
+    expect(formatResults(ran)).toBe("ok   claims.events-valid");
+
+    // Without one, the claim says nothing about a receipt.
+    const again = await decide(state);
+    await state.t.mutation(api.agentApi.planExpect, {
+      apiKey: state.keys.admetos!,
+      decisionId: again,
+      query: OPEN_TASKS,
+      direction: "down",
+      dueAt: Date.now() + HOUR,
+    });
+    const rows = (await claimRows(state)).filter((r) => r.type === "claim.made");
+    const last = (rows.at(-1)!.payload as { claim: Record<string, unknown> }).claim;
+    expect(last).not.toHaveProperty("receiptId");
+  });
+
   it("keeps the claim of an agent Admetos does not know in Operate", async () => {
     const state = await seed();
     const decisionId = await decide(state);
@@ -262,6 +297,13 @@ describe("the claim, built", () => {
     expect(expectationClaim({ ...base, admetosAgentId: "k17agent" })).toBeNull();
     expect(expectationClaim({ ...base, baseline: null })).toBeNull();
     expect(expectationClaim({ ...base, dueAt: base.madeAt + CLAIM_MAX_HORIZON_MS + 1 })).toBeNull();
+  });
+
+  it("carries a receipt only in the contract's shape", () => {
+    expect(expectationClaim({ ...base, receiptId: "pdr_memory_3" })?.receiptId).toBe("pdr_memory_3");
+    for (const bad of ["", "pdr 3", "x".repeat(101)]) {
+      expect(expectationClaim({ ...base, receiptId: bad })).not.toHaveProperty("receiptId");
+    }
   });
 
   it("settles with what it read, or says it could not", () => {
