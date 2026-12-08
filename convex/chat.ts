@@ -209,6 +209,7 @@ export const thread = query({
         authorName: author.name,
         authorIsAgent: author.isAgent,
         refs: m.refs ?? [],
+        ui: m.ui,
         editedAt: m.editedAt,
         createdAt: m.createdAt,
       });

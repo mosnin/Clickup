@@ -4,7 +4,7 @@
 // Offline (always, including CI without secrets):
 //   node scripts/smoke-mcp.mjs
 // Certifies the source catalog is exactly
-// 174 work + 12 chat − 2 excluded = 184 advertised. A PR that drifts fails.
+// 177 work + 12 chat − 5 excluded = 184 advertised. A PR that drifts fails.
 //
 // Live (only when MCP_KEY is set):
 //   MCP_KEY=cua_... node scripts/smoke-mcp.mjs

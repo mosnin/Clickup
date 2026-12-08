@@ -447,8 +447,41 @@ async function shootOnlyWhenList(width, label) {
   await p.close();
 }
 
+// ── Gates: the column node and the task rail ────────────────────────────
+//
+// Both widths, both themes, and once with the Done column's gate open,
+// because the node is a closed button until somebody presses it and a state
+// never opened is a state that ships unseen.
+async function shootGates(width, label) {
+  const p = await browser.newPage({
+    viewport: { width, height: 900 },
+    deviceScaleFactor: 2,
+  });
+  p.on("pageerror", (e) => errors.push(String(e)));
+  await p.goto("http://127.0.0.1:4599/gates.html");
+  await p.waitForTimeout(1800);
+  for (const theme of ["light", "dark"]) {
+    await p.evaluate((t) => {
+      if (t === "dark") document.documentElement.setAttribute("data-theme", "dark");
+      else document.documentElement.removeAttribute("data-theme");
+    }, theme);
+    await p.waitForTimeout(700);
+    await p.screenshot({ path: join(SHOTS, `gates-${label}-${theme}.png`), fullPage: true });
+    console.log(`shot gates-${label}-${theme}.png`);
+    await p.getByRole("button", { name: "Done gate: Definition of Done" }).click();
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: join(SHOTS, `gates-node-${label}-${theme}.png`) });
+    console.log(`shot gates-node-${label}-${theme}.png`);
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(300);
+  }
+  await p.close();
+}
+
 await shootHome(1180, "desktop");
 await shootHome(390, "mobile");
+await shootGates(1440, "desktop");
+await shootGates(390, "mobile");
 await shootMintShelf(1180, "desktop");
 await shootMintShelf(390, "mobile");
 await shootOnlyWhen(1180, "desktop");
@@ -523,6 +556,7 @@ for (const page of [
   // phone is exactly the shape that overflows, and it had never been measured.
   "home.html?studio=1",
   "collab.html",
+  "gates.html",
 ]) {
   await mobile.goto(`http://127.0.0.1:4599/${page}`);
   await mobile.waitForTimeout(900);

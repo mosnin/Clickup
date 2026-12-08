@@ -375,6 +375,10 @@ export default defineSchema({
     // column over its limit rather than refusing the drop — matching the
     // task-claim philosophy (signal, don't block).
     wipLimit: v.optional(v.number()),
+    // What must be true before a task enters this column (src/lib/gate.ts).
+    // Stored as authored and read through normalizeGateTemplate on every
+    // use, so a malformed value is no gate rather than a weaker one.
+    gate: v.optional(v.any()),
     position: v.number(),
     createdAt: v.number(),
   }).index("by_list", ["listId"]),
@@ -576,6 +580,10 @@ export default defineSchema({
     // Admetos ADR 0044: only people in this team (membership admetosTeams)
     // may approve or complete it. Set from Govern's approverTeam.
     approverTeamId: v.optional(v.string()),
+    // ADR 0044 decision 3d: the team could no longer reach its quorum and
+    // Govern handed the call to the org's admins; only an owner or admin of
+    // the workspace may approve or complete it now.
+    approverRole: v.optional(v.literal("admin")),
     // Where the held tool call behind this task ended up, as Govern reported
     // it (call_approval.decided, then .executed; src/lib/call-approval.ts).
     // Absent while it waits, and for every task that is not a held call.
@@ -1174,6 +1182,12 @@ export default defineSchema({
           label: v.string(),
         }),
       ),
+    ),
+    // A card an agent put under its words (src/lib/genui, Podium's docs/GENUI.md): the
+    // OpenUI Lang program alone, checked and rebuilt by createMessageCore.
+    // The body stays the message; old clients and search see only that.
+    ui: v.optional(
+      v.object({ type: v.literal("genui"), v: v.literal(1), program: v.string() }),
     ),
     createdAt: v.number(),
   })
@@ -1945,8 +1959,26 @@ export default defineSchema({
     expectationDueAt: v.optional(v.number()),
     retractedAt: v.optional(v.number()),
     retractedByName: v.optional(v.string()),
+    /**
+     * Questions only: strategic, tactical or operational (src/lib/plan-level.ts).
+     * Unset reads as operational. The level decides who settles the question and
+     * how far a claim on its decision may reach.
+     */
+    level: v.optional(
+      v.union(
+        v.literal("strategic"),
+        v.literal("tactical"),
+        v.literal("operational"),
+      ),
+    ),
+    /**
+     * Questions only: the decision one level up that this question serves.
+     * Any project in the same scope, because strategy outlives a project.
+     */
+    servesId: v.optional(v.id("planNodes")),
   })
     .index("by_project", ["projectId"])
+    .index("by_serves", ["servesId"])
     // What is due for grading, cheaply. Only decisions carrying a live
     // expectation land in this range.
     .index("by_expectation_due", ["expectationDueAt"])
@@ -3078,4 +3110,53 @@ export default defineSchema({
   // whole of C12 is reads across the two sides, and the single fact neither
   // side can hold alone is the edge between them.
   ...buzzBridgeTables,
+  // A gate on one task's way into one status (src/lib/gate.ts). Created on
+  // the first write that needs it (a vote, evidence, a request, a verdict),
+  // never by a refusal, so a refused move leaves nothing behind. A row from
+  // a column's template has no `criteria` until it is decided: it reads the
+  // template live, and the verdict snapshots what it was decided against.
+  // Leaving the status supersedes the row; coming back is a new round.
+  gates: defineTable({
+    taskId: v.id("tasks"),
+    listId: v.id("lists"),
+    statusId: v.id("listStatuses"),
+    fromTemplate: v.boolean(),
+    title: v.optional(v.string()),
+    decider: v.optional(v.string()),
+    criteria: v.optional(v.any()),
+    decision: v.optional(v.any()),
+    history: v.optional(v.array(v.any())),
+    requestedByType: v.optional(v.string()),
+    requestedById: v.optional(v.string()),
+    supersededAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_task", ["taskId"])
+    .index("by_task_status", ["taskId", "statusId"]),
+
+  // Evidence for a gate. Append-only: nothing patches or deletes a row while
+  // its task exists. A changed fact is a new row (`verifies` a claim,
+  // `invalidates` an older one), so the record of what was believed when
+  // survives.
+  gateEvidence: defineTable({
+    gateId: v.id("gates"),
+    taskId: v.id("tasks"),
+    criterionId: v.string(),
+    kind: v.string(),
+    result: v.union(v.literal("pass"), v.literal("fail"), v.literal("neutral")),
+    byType: v.union(
+      v.literal("user"),
+      v.literal("agent"),
+      v.literal("system"),
+      v.literal("external"),
+    ),
+    byId: v.string(),
+    byName: v.optional(v.string()),
+    verifies: v.optional(v.id("gateEvidence")),
+    invalidates: v.optional(v.id("gateEvidence")),
+    url: v.optional(v.string()),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index("by_gate", ["gateId"]),
 });

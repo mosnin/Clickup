@@ -1,5 +1,6 @@
 "use client";
 
+import { defaultHorizon, horizonsFor, type PlanLevel } from "@/lib/plan-level";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
@@ -53,10 +54,17 @@ const DIRECTION_WORDS: Record<Direction, string> = {
 
 export function ExpectationControl({
   decision,
+  level = null,
 }: {
   // No project needed: the server derives it from the decision and forces the
   // measurement to it, so there is nothing for a caller to get wrong.
   decision: PlanNode & { expectation?: unknown; outcome?: unknown };
+  /**
+   * The question's chosen level. Strategy is graded over quarters, operations
+   * over weeks, so only the horizons that fit are offered (the server refuses
+   * the others).
+   */
+  level?: PlanLevel | null;
 }) {
   const attach = useMutation(api.calibration.attach);
   const now = useNow(60_000);
@@ -66,7 +74,8 @@ export function ExpectationControl({
   const [presetId, setPresetId] = useState(PANEL_PRESETS[0]?.id ?? "");
   const [direction, setDirection] = useState<Direction>("down");
   const [target, setTarget] = useState(0);
-  const [days, setDays] = useState(HORIZONS[2]?.days ?? 30);
+  const horizons = level ? horizonsFor(level) : HORIZONS;
+  const [days, setDays] = useState(level ? defaultHorizon(level) : (HORIZONS[2]?.days ?? 30));
 
   const stored = normalizeExpectation(decision.expectation);
   const outcome = decision.outcome as
@@ -207,7 +216,7 @@ export function ExpectationControl({
 
       <Row label="By">
         <div className="segmented w-full" role="group" aria-label="By">
-          {HORIZONS.map((h) => (
+          {horizons.map((h) => (
             <button
               key={h.days}
               type="button"

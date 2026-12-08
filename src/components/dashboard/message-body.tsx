@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { GenuiMessage } from "@/components/genui";
+import { isGenui } from "@/lib/genui/client";
 
 // Rendering a message body.
 //
@@ -15,6 +17,11 @@ import { cn } from "@/lib/utils";
 // It covers the inline subset a message actually uses — bold, italic, code,
 // links, and the app's three tokens — and nothing else. Messages are prose,
 // not documents; a message that needs a table wants to be a page.
+//
+// The one exception rides beside the prose rather than inside it: an agent's
+// message may carry a card (`ui`, src/components/genui), a program in a closed
+// vocabulary that Convex checked before storing. It is drawn as React nodes
+// too, under the words, which stay the message.
 
 export type MessageRef = { kind: string; id: string; label: string };
 export type ResolvedRef = MessageRef & { href: string | null };
@@ -97,16 +104,22 @@ export function MessageBody({
   body,
   resolved,
   className,
+  ui,
+  onCardReply,
 }: {
   body: string;
   /** Hrefs for the references in this message, from chat.resolveRefs. */
   resolved?: ResolvedRef[];
   className?: string;
+  /** An agent's card, as stored on the message. Drawn only with `onCardReply`. */
+  ui?: unknown;
+  /** Posts a card's reply or form answers as the viewer, in the same conversation. */
+  onCardReply?: (text: string) => Promise<void>;
 }) {
   const hrefFor = (kind: string, id: string) =>
     resolved?.find((r) => r.kind === kind && r.id === id)?.href ?? null;
 
-  return (
+  const text = (
     <div className={cn("whitespace-pre-wrap break-words text-sm", className)}>
       {body.split("\n").map((line, lineIndex) => (
         <Fragment key={lineIndex}>
@@ -117,6 +130,13 @@ export function MessageBody({
         </Fragment>
       ))}
     </div>
+  );
+  if (!isGenui(ui) || !onCardReply) return text;
+  return (
+    <>
+      {text}
+      <GenuiMessage card={ui} send={onCardReply} />
+    </>
   );
 }
 
