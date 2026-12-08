@@ -488,11 +488,42 @@ const ADMETOS_USER_ID = /^usr_[A-Za-z0-9]{8,64}$/;
 const ROLES = ["owner", "admin", "member"] as const;
 type Role = (typeof ROLES)[number];
 
+/** A membership version as Accounts stamps it: a whole number from 1. Anything else reads as unstamped. */
+export function readMembershipVersion(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1
+    ? value
+    : undefined;
+}
+
+/**
+ * The contracts rule, copied because Operate does not depend on the Admetos
+ * packages (the vendored conformance kit checks it): a change applies when it
+ * is not older than the newest one applied; an unstamped change applies only
+ * while nothing stamped has been.
+ */
+export function membershipChangeApplies(
+  mark: number | undefined,
+  version: number | undefined,
+): boolean {
+  if (version === undefined) return mark === undefined;
+  return mark === undefined || version >= mark;
+}
+
 /** What one Accounts event asks of the workspace mirroring its org. */
 export type AccountsAction =
-  | { kind: "member_removed"; userId: string; reason: "removed" | "left" }
-  | { kind: "member_role_changed"; userId: string; role: Role }
-  | { kind: "person_erased"; userId: string }
+  | {
+      kind: "member_removed";
+      userId: string;
+      reason: "removed" | "left";
+      membershipVersion?: number;
+    }
+  | {
+      kind: "member_role_changed";
+      userId: string;
+      role: Role;
+      membershipVersion?: number;
+    }
+  | { kind: "person_erased"; userId: string; membershipVersion?: number }
   | { kind: "organization_deleted" }
   | { kind: "installation_removed" }
   | { kind: "agent_revoked"; admetosAgentId: string };
@@ -506,6 +537,10 @@ export type AccountsAction =
 export function accountsAction(e: InboundEnvelope): AccountsAction | null {
   if (e.data.org !== e.orgid) return null;
   const userId = typeof e.data.userId === "string" ? e.data.userId : "";
+  // Accounts' version of the membership (contracts MembershipVersion); a
+  // product applies nothing older than what it already applied.
+  const version = readMembershipVersion(e.data.membershipVersion);
+  const stamped = version === undefined ? {} : { membershipVersion: version };
   switch (e.type) {
     case ACCOUNTS_MEMBER_REMOVED:
       return ADMETOS_USER_ID.test(userId)
@@ -513,6 +548,7 @@ export function accountsAction(e: InboundEnvelope): AccountsAction | null {
             kind: "member_removed",
             userId,
             reason: e.data.reason === "left" ? "left" : "removed",
+            ...stamped,
           }
         : null;
     case ACCOUNTS_MEMBER_ROLE_CHANGED: {
@@ -520,11 +556,13 @@ export function accountsAction(e: InboundEnvelope): AccountsAction | null {
         ? (e.data.role as Role)
         : null;
       return ADMETOS_USER_ID.test(userId) && role
-        ? { kind: "member_role_changed", userId, role }
+        ? { kind: "member_role_changed", userId, role, ...stamped }
         : null;
     }
     case ACCOUNTS_PERSON_ERASED:
-      return ADMETOS_USER_ID.test(userId) ? { kind: "person_erased", userId } : null;
+      return ADMETOS_USER_ID.test(userId)
+        ? { kind: "person_erased", userId, ...stamped }
+        : null;
     case ACCOUNTS_ORGANIZATION_DELETED:
       return { kind: "organization_deleted" };
     case ACCOUNTS_INSTALLATION_REMOVED:

@@ -31,7 +31,7 @@ import { continueTrace, logAdmetosRequest } from "./_admetosBus";
 import { noteTrace } from "./_admetosTrace";
 import { createTaskFromActionItem, settleHeldCall } from "./_admetosIntake";
 import type { Actor } from "./_agentAuth";
-import { unownedMarker } from "./_admetos";
+import { admitMembershipChange, unownedMarker } from "./_admetos";
 import { erasePerson } from "./_admetosErasure";
 
 // POST /admetos/events: the Admetos event bus delivering Govern's agent
@@ -114,13 +114,19 @@ export const apply = internalMutation({
           kind: v.literal("member_removed"),
           userId: v.string(),
           reason: v.union(v.literal("removed"), v.literal("left")),
+          membershipVersion: v.optional(v.number()),
         }),
         v.object({
           kind: v.literal("member_role_changed"),
           userId: v.string(),
           role: v.union(v.literal("owner"), v.literal("admin"), v.literal("member")),
+          membershipVersion: v.optional(v.number()),
         }),
-        v.object({ kind: v.literal("person_erased"), userId: v.string() }),
+        v.object({
+          kind: v.literal("person_erased"),
+          userId: v.string(),
+          membershipVersion: v.optional(v.number()),
+        }),
         v.object({ kind: v.literal("organization_deleted") }),
         v.object({ kind: v.literal("installation_removed") }),
         v.object({ kind: v.literal("agent_revoked"), admetosAgentId: v.string() }),
@@ -197,6 +203,28 @@ export const apply = internalMutation({
     }
     if (!action && !item && !accounts && !heldCall) {
       return { outcome: "ignored" as const, paused: 0 };
+    }
+
+    // A change to one person's membership applies only if it is not older
+    // than the newest one applied (an event, or the token they signed in
+    // with). The mark moves even before any workspace mirrors the org, so a
+    // token minted before this change cannot create the membership later.
+    // Erasure is applied whatever its version: it is final.
+    if (
+      accounts &&
+      (accounts.kind === "member_removed" ||
+        accounts.kind === "member_role_changed" ||
+        accounts.kind === "person_erased")
+    ) {
+      const current = await admitMembershipChange(
+        ctx,
+        orgId,
+        accounts.userId,
+        accounts.membershipVersion,
+      );
+      if (!current && accounts.kind !== "person_erased") {
+        return { outcome: "ignored" as const, paused: 0 };
+      }
     }
 
     const workspace = await ctx.db

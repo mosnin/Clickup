@@ -11,14 +11,22 @@ const modules = import.meta.glob("../convex/**/*.*s");
 const ISSUER = "https://accounts.test";
 const ORG = { id: "org_acme0001", slug: "acme", name: "Acme" };
 
-function admetos(sub: string, role: "owner" | "admin" | "member") {
+function admetos(
+  sub: string,
+  role: "owner" | "admin" | "member",
+  membershipVersion?: number,
+) {
   return {
     subject: sub,
     issuer: ISSUER,
     email: `${sub}@acme.test`,
     emailVerified: true,
     name: sub,
-    org: { ...ORG, role },
+    org: {
+      ...ORG,
+      role,
+      ...(membershipVersion === undefined ? {} : { membershipVersion }),
+    },
   };
 }
 
@@ -108,6 +116,34 @@ describe("Admetos org → workspace", () => {
     await t.withIdentity(admetos("usr_owner001", "admin")).mutation(api.users.ensureCurrent, {});
     ({ workspaces } = await state(t));
     expect(workspaces[0].ownerClerkId).not.toBe("usr_owner001");
+  });
+
+  it("applies a token's role only if its membership version is not older than one already applied", async () => {
+    const t = convexTest(schema, modules);
+    const signIn = (role: "owner" | "admin" | "member", v?: number) =>
+      t.withIdentity(admetos("usr_ada000001", role, v)).mutation(api.users.ensureCurrent, {});
+    const role = async () => (await state(t)).memberships.map((m) => m.role);
+
+    await signIn("admin", 3);
+    expect(await role()).toEqual(["admin"]);
+    // An older token, still unexpired, from before the change to admin.
+    await signIn("member", 2);
+    expect(await role()).toEqual(["admin"]);
+    // A token without a version, once a stamped one applied.
+    await signIn("member");
+    expect(await role()).toEqual(["admin"]);
+    // The same version and a newer one apply.
+    await signIn("admin", 3);
+    await signIn("owner", 4);
+    expect(await role()).toEqual(["owner"]);
+    expect((await state(t)).workspaces[0]!.ownerClerkId).toBe("usr_ada000001");
+  });
+
+  it("keeps applying unstamped tokens while no stamped one has been", async () => {
+    const t = convexTest(schema, modules);
+    await t.withIdentity(admetos("usr_ada000001", "admin")).mutation(api.users.ensureCurrent, {});
+    await t.withIdentity(admetos("usr_ada000001", "member")).mutation(api.users.ensureCurrent, {});
+    expect((await state(t)).memberships.map((m) => m.role)).toEqual(["member"]);
   });
 
   it("ignores an org claim from any issuer other than Admetos", async () => {

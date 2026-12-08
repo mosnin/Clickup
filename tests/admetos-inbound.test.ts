@@ -1236,6 +1236,122 @@ describe("Accounts lifecycle events", () => {
     ]);
   });
 
+  describe("membership versions (Admetos membershipChangeApplies)", () => {
+    const roleChanged = (role: string, previousRole: string, membershipVersion?: number) =>
+      accounts(ACCOUNTS_MEMBER_ROLE_CHANGED, {
+        memberId: "mem_1",
+        userId: ADA,
+        role,
+        previousRole,
+        ...(membershipVersion === undefined ? {} : { membershipVersion }),
+      });
+    const signIn = (role: "owner" | "admin" | "member", membershipVersion?: number) =>
+      t
+        .withIdentity({
+          subject: ADA,
+          issuer: ENV.ADMETOS_ISSUER,
+          email: "ada@acme.test",
+          emailVerified: true,
+          name: "Ada",
+          org: {
+            id: ORG,
+            slug: "acme",
+            name: "Acme",
+            role,
+            ...(membershipVersion === undefined ? {} : { membershipVersion }),
+          },
+        })
+        .mutation(api.users.ensureCurrent, {});
+    const mark = () =>
+      t.run(async (ctx) =>
+        (await ctx.db.query("admetosMembershipMarks").collect()).map((r) => [
+          r.admetosOrgId,
+          r.userClerkId,
+          r.version,
+        ]),
+      );
+
+    it("role changes delivered out of order leave the newer role, and redeliveries change nothing", async () => {
+      const ws = await seedWorkspace(ORG);
+      await seedMember(ws, ADA, "admin");
+      await seedSubscription(ORG);
+      // Accounts: admin -> owner (v2) -> member (v3). The bus delivers v3 first.
+      const v2 = roleChanged("owner", "admin", 2);
+      const v3 = roleChanged("member", "owner", 3);
+      for (const e of [v3, v2, v3, v2]) expect((await deliver(e)).status).toBe(204);
+      expect((await memberships(ws)).map((m) => m.role)).toEqual(["member"]);
+      // The stale owner change never made them the owner either.
+      expect((await t.run(async (ctx) => ctx.db.get(ws)))!.ownerClerkId).toBe("usr_owner001");
+      expect(await events("member.role_changed")).toMatchObject([
+        { entityId: ADA, payload: { role: "member", previousRole: "admin" } },
+      ]);
+      expect(await mark()).toEqual([[ORG, ADA, 3]]);
+      // Once a stamped change applied, an unstamped one is older.
+      await deliver(roleChanged("admin", "member"));
+      expect((await memberships(ws)).map((m) => m.role)).toEqual(["member"]);
+    });
+
+    it("a token minted before a removal does not add the person back; a token after it does", async () => {
+      const ws = await seedWorkspace(ORG);
+      await seedSubscription(ORG);
+      await signIn("admin", 4);
+      expect((await memberships(ws)).map((m) => [m.userClerkId, m.role])).toEqual([[ADA, "admin"]]);
+
+      await deliver(
+        accounts(ACCOUNTS_MEMBER_REMOVED, {
+          memberId: "mem_1",
+          userId: ADA,
+          role: "admin",
+          reason: "removed",
+          membershipVersion: 5,
+        }),
+      );
+      expect(await memberships(ws)).toHaveLength(0);
+      // The mark outlives the membership it guarded.
+      expect(await mark()).toEqual([[ORG, ADA, 5]]);
+
+      // The ID token from before the removal is still unexpired.
+      await signIn("admin", 4);
+      await signIn("admin");
+      expect(await memberships(ws)).toHaveLength(0);
+
+      // Invited back: Accounts moved the version again, and the new token applies.
+      await signIn("member", 6);
+      expect((await memberships(ws)).map((m) => [m.userClerkId, m.role])).toEqual([[ADA, "member"]]);
+      expect(await mark()).toEqual([[ORG, ADA, 6]]);
+    });
+
+    it("a removal that arrives before any workspace mirrors the org still outranks an older token", async () => {
+      await seedSubscription(ORG);
+      await deliver(
+        accounts(ACCOUNTS_MEMBER_REMOVED, {
+          memberId: "mem_1",
+          userId: ADA,
+          role: "owner",
+          reason: "left",
+          membershipVersion: 3,
+        }),
+      );
+      await signIn("owner", 2);
+      const workspaces = await t.run(async (ctx) => ctx.db.query("workspaces").collect());
+      // The org is mirrored, but nobody holds it on a token from before the removal.
+      expect(workspaces.map((w) => [w.admetosOrgId, w.ownerClerkId])).toEqual([
+        [ORG, `admetos-org:${ORG}`],
+      ]);
+      expect(await memberships(workspaces[0]!._id)).toHaveLength(0);
+    });
+
+    it("an erasure applies whatever its version", async () => {
+      const ws = await seedWorkspace(ORG);
+      await seedMember(ws, ADA, "admin");
+      await seedSubscription(ORG);
+      await deliver(roleChanged("member", "admin", 7));
+      await deliver(accounts(ACCOUNTS_PERSON_ERASED, { userId: ADA, by: ADA, membershipVersion: 2 }));
+      expect(await memberships(ws)).toHaveLength(0);
+      expect(await mark()).toEqual([[ORG, ADA, 7]]);
+    });
+  });
+
   it("ignores a payload whose org disagrees with the envelope", async () => {
     const ws = await seedWorkspace(ORG);
     await seedMember(ws, ADA);

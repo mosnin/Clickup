@@ -1,7 +1,11 @@
 import type { UserIdentity } from "convex/server";
 import type { MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { admetosConsumerConfig } from "./_admetosInbound";
+import {
+  admetosConsumerConfig,
+  membershipChangeApplies,
+  readMembershipVersion,
+} from "./_admetosInbound";
 
 // Admetos is an OIDC issuer Convex trusts beside Clerk (auth.config.ts). Its
 // ID tokens carry an `org` claim — exactly one organization per token — and
@@ -13,6 +17,9 @@ export type AdmetosOrgClaim = {
   slug: string;
   name: string;
   role: "owner" | "admin" | "member";
+  // Accounts' version of this membership when the token was minted. Absent on
+  // tokens from before Accounts stamped it.
+  membershipVersion?: number;
 };
 
 /** True when this identity came from the configured Admetos issuer. */
@@ -35,7 +42,56 @@ export function orgClaim(identity: UserIdentity): AdmetosOrgClaim | null {
   ) {
     return null;
   }
-  return { id: o.id, slug: o.slug, name: o.name, role: o.role };
+  const version = readMembershipVersion(o.membershipVersion);
+  return {
+    id: o.id,
+    slug: o.slug,
+    name: o.name,
+    role: o.role,
+    ...(version === undefined ? {} : { membershipVersion: version }),
+  };
+}
+
+// ── Membership versions (Admetos contracts: membershipChangeApplies) ────
+//
+// Accounts' lifecycle events arrive in any order and more than once, and a
+// person can sign in with a token minted before a removal or demotion Operate
+// already applied. Each event and person token carries Accounts' version of
+// that membership, which only grows; Operate keeps the newest version it
+// applied per (org, person) in admetosMembershipMarks, a row that outlives the
+// membership, and applies nothing older (the rule is membershipChangeApplies
+// in _admetosInbound.ts).
+
+/**
+ * Decide whether a change to `subject`'s membership in `orgId` applies, and
+ * when it does and is stamped, move the mark to it. Call before changing the
+ * membership; on false, change nothing.
+ */
+export async function admitMembershipChange(
+  ctx: MutationCtx,
+  orgId: string,
+  subject: string,
+  version: number | undefined,
+): Promise<boolean> {
+  const row = await ctx.db
+    .query("admetosMembershipMarks")
+    .withIndex("by_org_user", (q) =>
+      q.eq("admetosOrgId", orgId).eq("userClerkId", subject),
+    )
+    .first();
+  if (!membershipChangeApplies(row?.version, version)) return false;
+  if (version === undefined) return true;
+  if (!row) {
+    await ctx.db.insert("admetosMembershipMarks", {
+      admetosOrgId: orgId,
+      userClerkId: subject,
+      version,
+      updatedAt: Date.now(),
+    });
+  } else if (version > row.version) {
+    await ctx.db.patch(row._id, { version, updatedAt: Date.now() });
+  }
+  return true;
 }
 
 // Placeholder owner for a mirrored workspace whose Admetos owner has not
@@ -66,6 +122,15 @@ export async function syncAdmetosOrg(
   org: AdmetosOrgClaim,
 ) {
   const now = Date.now();
+  // A token minted before a change Operate already applied (a removal, a
+  // demotion) must not put the old membership or ownership back. The
+  // workspace is still mirrored: the org exists whatever this person holds.
+  const current = await admitMembershipChange(
+    ctx,
+    org.id,
+    subject,
+    org.membershipVersion,
+  );
   let workspace = await ctx.db
     .query("workspaces")
     .withIndex("by_admetos_org", (q) => q.eq("admetosOrgId", org.id))
@@ -85,7 +150,8 @@ export async function syncAdmetosOrg(
     const id = await ctx.db.insert("workspaces", {
       name: org.name || org.slug,
       slug,
-      ownerClerkId: org.role === "owner" ? subject : unownedMarker(org.id),
+      ownerClerkId:
+        current && org.role === "owner" ? subject : unownedMarker(org.id),
       createdAt: now,
       admetosOrgId: org.id,
     });
@@ -97,7 +163,11 @@ export async function syncAdmetosOrg(
         orgId: org.id,
       });
     }
-  } else if (
+  }
+
+  if (!current) return workspace._id;
+
+  if (
     org.role === "owner" &&
     workspace.ownerClerkId === unownedMarker(org.id)
   ) {
