@@ -58,7 +58,14 @@ export type WorkState = "open" | "active" | "done" | "canceled";
 export type ObjectCard =
   | { is: "work"; title: string; state: WorkState; due?: string; assignee?: Ref }
   | { is: "document"; title: string }
-  | { is: "message"; title: string; author?: Ref; at?: string };
+  | { is: "message"; title: string; author?: Ref; at?: string }
+  | {
+      is: "claim";
+      title: string;
+      state: "open" | "graded";
+      due?: string;
+      outcome?: "met" | "missed" | "refuted" | "unevaluable";
+    };
 
 /**
  * Operate's nouns in the shared model. One source of truth: the manifest's
@@ -74,6 +81,8 @@ export const OPERATE_OBJECTS = {
   run: "run",
   question: "thread",
   decision: "document",
+  // An agent's expectation on a decision (ADR 0030; _admetosClaims.ts).
+  claim: "claim",
 } as const satisfies Record<string, UniversalKind>;
 export type OperateKind = keyof typeof OPERATE_OBJECTS;
 

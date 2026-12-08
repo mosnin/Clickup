@@ -1,0 +1,256 @@
+{
+  "annotations": {
+    "comment_on_task": {
+      "readOnlyHint": false
+    },
+    "create_task": {
+      "readOnlyHint": false
+    },
+    "get_task": {
+      "readOnlyHint": true
+    },
+    "get_tree": {
+      "readOnlyHint": true
+    },
+    "list_tasks": {
+      "readOnlyHint": true
+    },
+    "update_task": {
+      "readOnlyHint": false
+    },
+    "whoami": {
+      "readOnlyHint": true
+    }
+  },
+  "capabilities": {
+    "tools": {
+      "listChanged": true
+    }
+  },
+  "initInfo": {
+    "clientCapabilities": {
+      "extensions": {
+        "io.modelcontextprotocol/ui": {
+          "mimeTypes": [
+            "text/html;profile=mcp-app"
+          ]
+        }
+      }
+    },
+    "instructions": "You act in operate.to as the signed-in person, with exactly their access in one workspace. Call whoami first, then get_tree to find lists. Writes need the context:write scope.",
+    "protocolVersion": "2025-11-25",
+    "serverCapabilities": {
+      "tools": {
+        "listChanged": true
+      }
+    },
+    "serverVersion": {
+      "name": "operate",
+      "version": "1.0.0"
+    },
+    "transport": "streamable-http"
+  },
+  "kind": "server-snapshot",
+  "prompts": [],
+  "resourceTemplates": [],
+  "resourceTemplatesSupported": true,
+  "resources": [],
+  "schemaVersion": 1,
+  "target": "operate-person",
+  "tools": [
+    {
+      "description": "Post a comment on a task, as you.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "body",
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "name": "comment_on_task"
+    },
+    {
+      "description": "Add a task to a list, as you.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "dueDate": {
+            "description": "ISO 8601 date/time or epoch milliseconds",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "listId": {
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "high",
+              "low",
+              "normal",
+              "urgent"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "listId",
+          "title"
+        ],
+        "type": "object"
+      },
+      "name": "create_task"
+    },
+    {
+      "description": "One task in full, with the statuses its list allows.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "taskId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "name": "get_task"
+    },
+    {
+      "description": "The spaces, projects and lists you can open in this workspace, with their ids.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get_tree"
+    },
+    {
+      "description": "The tasks in one list, with status, priority, due date and assignees.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "listId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "listId"
+        ],
+        "type": "object"
+      },
+      "name": "list_tasks"
+    },
+    {
+      "description": "Change a task's title, description, status, priority or due date, as you. Pass null to clear priority or due date.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "number",
+              "string"
+            ]
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "low",
+                  "normal",
+                  "urgent"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statusId": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "name": "update_task"
+    },
+    {
+      "description": "Who this connection acts as in Operate: you, the workspace, your role, and whether it can make changes.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {},
+        "type": "object"
+      },
+      "name": "whoami"
+    }
+  ],
+  "toolsMetadata": {
+    "comment_on_task": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
+    "create_task": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
+    "get_task": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "get_tree": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "list_tasks": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "update_task": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
+    "whoami": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    }
+  }
+}

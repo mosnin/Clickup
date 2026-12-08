@@ -5,8 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import manifest from "../public/.well-known/admetos-app.json";
 import {
   ADMETOS_SCOPES_META,
+  TARGET_KINDS,
   admetosScopesFor,
   isIrreversible,
+  targetArguments,
   toolDeclaration,
 } from "../src/lib/admetos/tool-policy";
 import { DEPRECATED_TOOL_ALIASES } from "../src/lib/mcp-tool-aliases";
@@ -34,12 +36,16 @@ vi.mock("@/lib/admetos/agent-token", async (importOriginal) => ({
   },
 }));
 // The handlers' auth step asks Convex who the bearer is; any answer will do.
+// Every mutation's arguments are kept, so a test can see what a tool handed
+// Convex after the route's boundary rewrites.
+const mutations: unknown[] = [];
 vi.mock("convex/browser", () => ({
   ConvexHttpClient: class {
     async query() {
       return { userId: "usr_test" };
     }
-    async mutation() {
+    async mutation(_fn: unknown, args: unknown) {
+      mutations.push(args);
       return { agentId: "agent_test" };
     }
   },
@@ -50,6 +56,7 @@ const route = await import("../src/app/api/[transport]/route");
 
 type ListedTool = {
   name: string;
+  inputSchema?: unknown;
   annotations?: {
     readOnlyHint?: boolean;
     destructiveHint?: boolean;
@@ -182,10 +189,18 @@ describe("the Admetos conformance kit", () => {
   });
 
   it("passes the manifest and policy rules", async () => {
+    // A renamed tool is called under its old name with the new one's
+    // arguments (the route rewrites only the name), so the gateway sees it
+    // with that schema.
+    const byName = new Map(agentCatalog.map((t) => [t.name, t]));
+    const aliases = Object.entries(DEPRECATED_TOOL_ALIASES).map(([alias, target]) => ({
+      ...byName.get(target)!,
+      name: alias,
+    }));
     const { results } = await runConformance({
       manifest,
       // What the gateway federates: the agent and the person catalogs.
-      mcpTools: async () => [...agentCatalog, ...personCatalog],
+      mcpTools: async () => [...agentCatalog, ...personCatalog, ...aliases],
       spendingTools: ["settle_payment"],
     });
     // The token, webhook, lifecycle and event rules need adapters over
@@ -196,9 +211,81 @@ describe("the Admetos conformance kit", () => {
       "policy.tools-declared",
       "policy.irreversible-declared",
       "policy.spend-declared",
+      "policy.environment-declared",
+      "policy.declarations-match-tools",
     ];
     const ran = results.filter((r) => rules.includes(r.id));
     expect(ran.map((r) => r.id).sort()).toEqual([...rules].sort());
     expect(formatResults(ran)).toBe(rules.map((id) => `ok   ${id}`).join("\n"));
+  });
+});
+
+describe("what a call is declared to touch", () => {
+  const declarations = manifest.mcp.tools as ReturnType<typeof toolDeclaration>[];
+
+  it("names the kind of record every target argument holds", () => {
+    const targets = declarations.flatMap((d) => (d.target ? [d.target.argument] : []));
+    expect(targets.length).toBeGreaterThan(20);
+    for (const argument of new Set(targets)) {
+      expect([argument, TARGET_KINDS[argument] !== undefined]).toEqual([argument, true]);
+    }
+  });
+
+  it("checks the same tool both catalogs serve the same way", () => {
+    // create_task, update_task and get_task are served to people too: a
+    // declared argument must be one both versions take.
+    const person = new Map(personCatalog.map((t) => [t.name, t]));
+    for (const d of declarations) {
+      const theirs = person.get(d.name)?.inputSchema as { properties?: object } | undefined;
+      if (!theirs || !d.target) continue;
+      expect([d.name, Object.hasOwn(theirs.properties ?? {}, d.target.argument)]).toEqual([d.name, true]);
+    }
+  });
+
+  it("only ever takes back a call inside Operate, and only by a call that changes something", () => {
+    for (const d of declarations) {
+      if (typeof d.compensation !== "object") continue;
+      expect([d.name, toolDeclaration(d.compensation.tool).effect]).not.toEqual([d.name, "read"]);
+      expect([d.name, toolDeclaration(d.compensation.tool).effect]).not.toEqual([d.name, "external"]);
+    }
+    for (const d of declarations.filter((x) => x.effect === "destructive")) {
+      expect([d.name, d.compensation]).toEqual([d.name, "none"]);
+    }
+  });
+
+  it("reads a target's URN back to the id, and nothing else", () => {
+    expect(targetArguments("update_task", { taskId: "urn:admetos:operate:task:k17abc", title: "x" })).toEqual({
+      taskId: "k17abc",
+      title: "x",
+    });
+    expect(targetArguments("update_task", { taskId: "k17abc" })).toBeNull();
+    // Another kind, another app, a tool with no target: left for the tool to refuse.
+    expect(targetArguments("update_task", { taskId: "urn:admetos:operate:project:k17abc" })).toBeNull();
+    expect(targetArguments("update_task", { taskId: "urn:admetos:podium:task:k17abc" })).toBeNull();
+    expect(targetArguments("create_task", { listId: "urn:admetos:operate:task:k17abc" })).toBeNull();
+  });
+
+  it("hands the tool the id when an Admetos agent names its target by URN", async () => {
+    mutations.length = 0;
+    const res = await route.POST(
+      new Request("https://operate.to/api/mcp", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer admetos-agent",
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: { name: "complete_task", arguments: { taskId: "urn:admetos:operate:task:k17abc" } },
+        }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    await res.text();
+    expect(mutations).toContainEqual(expect.objectContaining({ taskId: "k17abc" }));
+    expect(JSON.stringify(mutations)).not.toContain("urn:admetos");
   });
 });

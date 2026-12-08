@@ -36,6 +36,7 @@ import {
   protectedResourceMetadataUrl,
 } from "../src/lib/oauth-server";
 import { publicOrigin } from "../src/lib/public-origin";
+import { checkResourceAllowed } from "@modelcontextprotocol/sdk/shared/auth-utils.js";
 
 describe("public MCP OAuth discovery", () => {
   beforeEach(() => {
@@ -99,14 +100,14 @@ describe("public MCP OAuth discovery", () => {
     expect(oauth.code_challenge_methods_supported).toEqual(["S256"]);
   });
 
-  it("publishes one canonical protected resource and rejects lookalikes", async () => {
+  it("publishes the resource a client reached, and rejects lookalikes", async () => {
     const metadata = await getProtectedResource(
       new Request(
         "https://www.operate.to/.well-known/oauth-protected-resource",
       ),
     ).json();
     expect(metadata).toMatchObject({
-      resource: "https://operate.to/api/mcp",
+      resource: "https://www.operate.to/api/mcp",
       bearer_methods_supported: ["header", "query"],
       token_types_supported: ["Bearer", "Token"],
     });
@@ -159,7 +160,26 @@ describe("public MCP OAuth discovery", () => {
     expect(oauth.issuer).toBe("https://www.operate.to");
     expect(oauth.token_endpoint).toBe("https://www.operate.to/oauth/token");
     expect(resource.authorization_servers).toEqual(["https://www.operate.to"]);
-    expect(resource.resource).toBe(CANONICAL_PRODUCTION_MCP_RESOURCE);
+    expect(resource.resource).toBe("https://www.operate.to/api/mcp");
+    expect(sameMcpResource(resource.resource, CANONICAL_PRODUCTION_MCP_RESOURCE)).toBe(true);
+  });
+
+  // RFC 9728 section 3.3: a client refuses metadata whose resource is not the
+  // URL it connected to. The MCP SDK's own check compares origins, so www's
+  // metadata naming the apex refused every client at the advertised URL.
+  it("names a resource the MCP SDK accepts for the URL Operate advertises", async () => {
+    const advertised = "https://www.operate.to/api/mcp";
+    for (const path of [
+      "/.well-known/oauth-protected-resource/api/mcp",
+      "/.well-known/oauth-protected-resource",
+    ]) {
+      const metadata = await getProtectedResourceByPath(
+        new Request(`https://www.operate.to${path}`),
+      ).json();
+      expect([path, checkResourceAllowed({ requestedResource: advertised, configuredResource: metadata.resource })]).toEqual([path, true]);
+    }
+    const card = await getMcpDiscovery(new Request("https://www.operate.to/.well-known/mcp")).json();
+    expect(checkResourceAllowed({ requestedResource: card.url, configuredResource: card.resource })).toBe(true);
   });
 
   it("uses the official request origin for MCP 401 challenges too", () => {
@@ -203,7 +223,7 @@ describe("public MCP OAuth discovery", () => {
     expect(underMcpPath).toEqual(root);
     expect(byPath.authorization_servers).toEqual(["https://www.operate.to"]);
     expect(byPath.authorization_server).toBe("https://www.operate.to");
-    expect(byPath.resource).toBe(CANONICAL_PRODUCTION_MCP_RESOURCE);
+    expect(byPath.resource).toBe("https://www.operate.to/api/mcp");
   });
 
   it("serves AS and OpenID metadata at the resource path so those GETs are not 404", async () => {
@@ -277,7 +297,7 @@ describe("public MCP OAuth discovery", () => {
     const request = new Request("https://www.operate.to/.well-known/mcp");
     const card = await getMcpDiscovery(request).json();
     expect(card.url).toBe("https://www.operate.to/api/mcp");
-    expect(card.resource).toBe(CANONICAL_PRODUCTION_MCP_RESOURCE);
+    expect(card.resource).toBe(card.url);
     expect(card.resource_metadata).toBe(
       "https://www.operate.to/.well-known/oauth-protected-resource/api/mcp",
     );

@@ -9,6 +9,7 @@ import {
   type Link,
   type ObjectCard,
 } from "./_admetosObjects";
+import { readClaim, type OperateClaim, type OperateVerdict } from "./_admetosClaims";
 
 // Publishing to the Admetos event bus. Pure: no Convex context, every network
 // call goes through an injected fetch, so the whole path runs offline in a
@@ -46,6 +47,11 @@ export const ADMETOS_EVENT_TYPES: Readonly<Record<string, string>> = {
   "task.approved": `com.admetos.${ADMETOS_APP_ID}.task.approved`,
   "comment.created": `com.admetos.${ADMETOS_APP_ID}.comment.created`,
   "question.decided": `com.admetos.${ADMETOS_APP_ID}.question.decided`,
+  // An agent's expectation on a decision, and calibration's verdict on it
+  // (ADR 0030; convex/_admetosClaims.ts). Only claims an agent Admetos knows
+  // made through planExpect are ever emitted under these types.
+  "claim.made": `com.admetos.${ADMETOS_APP_ID}.claim.made`,
+  "claim.graded": `com.admetos.${ADMETOS_APP_ID}.claim.graded`,
 };
 
 export type AdmetosBusConfig = {
@@ -285,9 +291,45 @@ export function busObject(
         ],
       };
     }
+    case "claim.made":
+    case "claim.graded": {
+      const c = claimPayload(row);
+      if (!c) return null;
+      return {
+        subject: c.claim.id,
+        // The title is the generated statement, never anything typed.
+        object: {
+          is: "claim",
+          title: clip(c.claim.statement),
+          due: c.claim.dueAt,
+          ...(c.verdict ? { state: "graded", outcome: c.verdict.outcome } : { state: "open" }),
+        },
+        links: [
+          { rel: "about", ...operateRef("decision", c.decisionId) },
+          { rel: "part_of", ...operateRef("project", row.entityId) },
+        ],
+      };
+    }
     default:
       return null;
   }
+}
+
+/** A claim event's stored payload, or null when it is not one this app wrote. */
+function claimPayload(
+  row: BusEventRow,
+): { decisionId: string; claim: OperateClaim; verdict?: OperateVerdict } | null {
+  const p =
+    row.payload && typeof row.payload === "object"
+      ? (row.payload as Record<string, unknown>)
+      : {};
+  const decisionId = str(p.decisionId);
+  const claim = readClaim(p.claim);
+  if (!decisionId || !claim) return null;
+  if (row.type === "claim.made") return { decisionId, claim };
+  const verdict = p.verdict as OperateVerdict | undefined;
+  if (!verdict || typeof verdict !== "object" || verdict.claim !== claim.id) return null;
+  return { decisionId, claim, verdict };
 }
 
 /**
@@ -341,6 +383,16 @@ export function busData(
         questionId: str(p.questionId),
         projectId: row.entityId,
         ...base,
+      };
+    }
+    case "claim.made":
+    case "claim.graded": {
+      // ClaimMadeData / ClaimGradedData: the claim whole, and the verdict.
+      const c = claimPayload(row)!;
+      return {
+        ...base,
+        claim: c.claim,
+        ...(c.verdict ? { verdict: c.verdict } : {}),
       };
     }
     default:

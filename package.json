@@ -21,6 +21,7 @@
     "generate:submission": "node scripts/generate-chatgpt-submission.mjs",
     "check:submission": "node scripts/generate-chatgpt-submission.mjs --check",
     "smoke:mcp": "node scripts/smoke-mcp.mjs",
+    "mcp:check": "MCP_CHECK_VERBOSE=1 vitest run --project backend tests/mcp-check.test.ts",
     "package:plugin": "node scripts/package-openai-plugin.mjs",
     "gallery:fresh": "(next build || true) && npm run gallery"
   },
@@ -129,6 +130,7 @@
   "devDependencies": {
     "@capacitor/cli": "^8.6.3",
     "@edge-runtime/vm": "^5.0.0",
+    "@mcpjam/sdk": "12.2.0",
     "@serwist/next": "^9.6.0",
     "@tailwindcss/postcss": "^4.0.0",
     "@testing-library/dom": "^10.4.1",
