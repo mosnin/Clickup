@@ -6,6 +6,7 @@ import {
   verifyIdToken,
 } from "@/lib/admetos/oidc";
 import { isSessionRevoked } from "@/lib/admetos/revocations";
+import { preloaderCookie } from "@/components/preloader/flag";
 import {
   AUTH_COOKIE,
   SESSION_COOKIE,
@@ -76,6 +77,9 @@ export async function GET(req: NextRequest) {
     303,
   );
   res.cookies.set(AUTH_COOKIE, "", cookieOptions(0, "/api/auth/admetos"));
+  // The one-shot "just signed in" flag: the dashboard shell plays the
+  // preloader once and clears it. No identity rides on it.
+  res.cookies.set(preloaderCookie);
   res.cookies.set(
     SESSION_COOKIE,
     await seal(session, config.sessionSecret, SESSION_MAX_AGE_S),

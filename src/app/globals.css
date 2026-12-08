@@ -4405,3 +4405,10 @@ html {
   --reveal-color-4: var(--color-azure-500);
   --reveal-color-5: var(--color-azure-200);
 }
+
+/* The post-sign-in preloader paints the app's own canvas and ink. */
+:root {
+  --pl-bg: var(--color-background);
+  --pl-fg: var(--color-foreground);
+  --pl-muted: var(--color-muted-foreground);
+}
