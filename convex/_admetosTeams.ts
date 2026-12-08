@@ -57,3 +57,34 @@ export async function requireApprovingTeam(ctx: MutationCtx, task: Doc<"tasks">,
   const name = workspaceId ? await teamName(ctx, workspaceId, task.approverTeamId!) : "the team";
   throw new ConvexError(`Only people in ${name} can approve this.`);
 }
+
+/**
+ * A person's footing changed (their teams, or they left the workspace): their
+ * approvals on tasks still waiting count as they stand now (ADR 0044). An
+ * approval from someone no longer a member, or no longer in the task's
+ * approving team, is taken back. Taking one back never opens a gate, so this
+ * only ever removes; Govern recounts its own copy of the same votes.
+ * Returns how many tasks changed.
+ */
+export async function recountApprovals(ctx: MutationCtx, workspaceId: Id<"workspaces">, subject: string): Promise<number> {
+  const membership = await ctx.db
+    .query("memberships")
+    .withIndex("by_user_and_workspace", (q) => q.eq("userClerkId", subject).eq("workspaceId", workspaceId))
+    .first();
+  const gated = await ctx.db
+    .query("tasks")
+    .withIndex("by_approval", (q) => q.eq("requiresApproval", true))
+    .collect();
+  let changed = 0;
+  for (const task of gated) {
+    if (task.approvedAt !== undefined || task.callApproval !== undefined) continue;
+    if (!task.approverIds?.includes(subject)) continue;
+    const counts = membership !== null && (!task.approverTeamId || Boolean(membership.admetosTeams?.includes(task.approverTeamId)));
+    if (counts) continue;
+    if ((await workspaceOfTask(ctx, task)) !== workspaceId) continue;
+    const rest = task.approverIds.filter((id) => id !== subject);
+    await ctx.db.patch(task._id, { approverIds: rest.length ? rest : undefined });
+    changed += 1;
+  }
+  return changed;
+}

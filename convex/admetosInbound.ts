@@ -33,6 +33,7 @@ import { createTaskFromActionItem, settleHeldCall } from "./_admetosIntake";
 import type { Actor } from "./_agentAuth";
 import { admitMembershipChange, unownedMarker } from "./_admetos";
 import { erasePerson } from "./_admetosErasure";
+import { recountApprovals } from "./_admetosTeams";
 
 // POST /admetos/events: the Admetos event bus delivering Govern's agent
 // events and Podium's action items (rules in _admetosInbound.ts). Signature first, then one mutation
@@ -415,6 +416,8 @@ async function applyAccounts(
     if (action.kind === "member_removed" || action.kind === "person_erased") {
       if (membership) await ctx.db.delete(membership._id);
       await revokePersonTokens(ctx, workspaceId, action.userId);
+      // Their approvals on tasks still waiting stop counting (ADR 0044).
+      await recountApprovals(ctx, workspaceId, action.userId);
       if (workspace.ownerClerkId === action.userId) {
         await ctx.db.patch(workspaceId, { ownerClerkId: unowned });
       }
@@ -443,6 +446,8 @@ async function applyAccounts(
     if (action.teams && !sameTeams(membership.admetosTeams, action.teams)) {
       await ctx.db.patch(membership._id, { admetosTeams: action.teams });
       await audit("member.teams_changed", { teams: action.teams.length });
+      // An approval given while in a team they have left stops counting (ADR 0044).
+      await recountApprovals(ctx, workspaceId, action.userId);
     }
     if (action.role === "owner" && workspace.ownerClerkId === unowned) {
       await ctx.db.patch(workspaceId, { ownerClerkId: action.userId });

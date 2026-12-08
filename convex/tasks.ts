@@ -17,7 +17,7 @@ import {
 import { requireDecisionImpactsResolved } from "./decisions";
 import { enqueueAgentPingDelivery } from "./agentPingDeliveries";
 import { listUserSpaces } from "./_userSpaces";
-import { requireApprovingTeam } from "./_admetosTeams";
+import { inApprovingTeam, requireApprovingTeam } from "./_admetosTeams";
 import {
   approveRefusal,
   awaitingApproval,
@@ -1264,6 +1264,8 @@ export const pendingApprovals = query({
       } catch {
         continue;
       }
+      // Held for a team (ADR 0044): it waits on that team's people, so only they are asked.
+      if (!(await inApprovingTeam(ctx, task, identity.subject))) continue;
       const checklist = task.checklist ?? [];
       out.push({
         taskId: task._id,
