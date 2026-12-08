@@ -20,6 +20,12 @@ import { mcpWwwAuthenticate, oauthResource } from "@/lib/oauth-server";
 import { applyMcpCors, applyOperateAuthorization } from "@/lib/oauth-slash";
 import { admetosTokenGate } from "@/lib/admetos/agent-token";
 import { personMcpHandler } from "@/lib/admetos/person-mcp";
+import {
+  ADMETOS_SCOPES_META,
+  admetosScopesFor,
+  isIrreversible,
+  toolDeclaration,
+} from "@/lib/admetos/tool-policy";
 // The Chat dashboard's agent surface (C6b). A separate application sharing one
 // endpoint (D11), so its catalog lives in its own module and lands here in one
 // line rather than growing this file by a twelfth of itself.
@@ -366,6 +372,21 @@ function annotationsFor(
   name: string,
   profile: AnnotationProfile,
 ): ToolAnnotations {
+  if (profile === "admetos") {
+    // An Admetos principal reads the same facts the gateway was given in the
+    // manifest (src/lib/admetos/tool-policy.ts), not a directory's reading.
+    const declared = toolDeclaration(name);
+    return toolAnnotationsForProfile(
+      {
+        title: titleFor(name),
+        readOnly: declared.effect === "read",
+        openWorld: declared.effect === "external",
+        destructive: isIrreversible(declared),
+        idempotent: IDEMPOTENT_TOOLS.has(name),
+      },
+      profile,
+    );
+  }
   const readOnly = READ_TOOLS.has(name);
   return toolAnnotationsForProfile(
     {
@@ -3030,6 +3051,13 @@ function createOperateMcpHandler(profile: AnnotationProfile) {
             // lets ChatGPT render per-tool OAuth requirements before a call.
             _meta: {
               securitySchemes: securitySchemesFor(tool.name),
+              ...(profile === "admetos"
+                ? {
+                    [ADMETOS_SCOPES_META]: admetosScopesFor(
+                      toolDeclaration(tool.name).effect,
+                    ),
+                  }
+                : {}),
             },
           },
           async (args, extra) => {
@@ -3094,79 +3122,41 @@ function createOperateMcpHandler(profile: AnnotationProfile) {
 const handler = createOperateMcpHandler("openai");
 const chatgptHandler = createOperateMcpHandler("chatgpt");
 const anthropicHandler = createOperateMcpHandler("anthropic");
+const admetosHandler = createOperateMcpHandler("admetos");
 
 // Bearer-token auth: the token IS the agent API key. Verified upstream by
 // asking Convex who it belongs to; tools then pass it through on each call
 // (Convex re-validates every function).
-const authHandler = withMcpAuth(
-  handler,
-  async (_req, bearerToken) => {
-    if (!bearerToken) return undefined;
-    try {
-      const me = await convexClient().mutation(
-        asMutation(api.agentApi.connect),
-        {
-          apiKey: bearerToken,
-          resource: oauthResource(),
-        },
-      );
-      return {
-        token: bearerToken,
-        clientId: (me as { agentId: string }).agentId,
-        scopes: [],
-      };
-    } catch {
-      return undefined;
-    }
-  },
-  { required: true },
-);
-const anthropicAuthHandler = withMcpAuth(
-  anthropicHandler,
-  async (_req, bearerToken) => {
-    if (!bearerToken) return undefined;
-    try {
-      const me = await convexClient().mutation(
-        asMutation(api.agentApi.connect),
-        {
-          apiKey: bearerToken,
-          resource: oauthResource(),
-        },
-      );
-      return {
-        token: bearerToken,
-        clientId: (me as { agentId: string }).agentId,
-        scopes: [],
-      };
-    } catch {
-      return undefined;
-    }
-  },
-  { required: true },
-);
-const chatgptAuthHandler = withMcpAuth(
-  chatgptHandler,
-  async (_req, bearerToken) => {
-    if (!bearerToken) return undefined;
-    try {
-      const me = await convexClient().mutation(
-        asMutation(api.agentApi.connect),
-        {
-          apiKey: bearerToken,
-          resource: oauthResource(),
-        },
-      );
-      return {
-        token: bearerToken,
-        clientId: (me as { agentId: string }).agentId,
-        scopes: [],
-      };
-    } catch {
-      return undefined;
-    }
-  },
-  { required: true },
-);
+function withAgentAuth(mcpHandler: (req: Request) => Promise<Response>) {
+  return withMcpAuth(
+    mcpHandler,
+    async (_req, bearerToken) => {
+      if (!bearerToken) return undefined;
+      try {
+        const me = await convexClient().mutation(
+          asMutation(api.agentApi.connect),
+          {
+            apiKey: bearerToken,
+            resource: oauthResource(),
+          },
+        );
+        return {
+          token: bearerToken,
+          clientId: (me as { agentId: string }).agentId,
+          scopes: [],
+        };
+      } catch {
+        return undefined;
+      }
+    },
+    { required: true },
+  );
+}
+const authHandler = withAgentAuth(handler);
+const anthropicAuthHandler = withAgentAuth(anthropicHandler);
+const chatgptAuthHandler = withAgentAuth(chatgptHandler);
+// An Admetos agent token, whether it came through the org's gateway or not.
+const admetosAuthHandler = withAgentAuth(admetosHandler);
 
 // This file lives at app/api/[transport]/route.ts, which is a catch-all
 // under /api — explicitly 404 anything that isn't the MCP endpoint so
@@ -3256,11 +3246,13 @@ async function guarded(req: Request): Promise<Response> {
   const selectedHandler =
     gate.kind === "person"
       ? personMcpHandler
-      : profile === "claude"
-        ? anthropicAuthHandler
-        : profile === "chatgpt"
-          ? chatgptAuthHandler
-          : authHandler;
+      : gate.kind === "agent"
+        ? admetosAuthHandler
+        : profile === "claude"
+          ? anthropicAuthHandler
+          : profile === "chatgpt"
+            ? chatgptAuthHandler
+            : authHandler;
   const response = await selectedHandler(transportRequest);
   const challenge =
     response.status === 401 ||

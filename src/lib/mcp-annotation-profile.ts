@@ -1,6 +1,8 @@
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 
-export type AnnotationProfile = "openai" | "chatgpt" | "anthropic";
+// "admetos" is what an Admetos token is answered with: the annotations follow
+// the manifest's declared effects (src/lib/admetos/tool-policy.ts).
+export type AnnotationProfile = "openai" | "chatgpt" | "anthropic" | "admetos";
 
 export const DIRECTORY_EXCLUDED_TOOLS = new Set([
   // Anthropic excludes financial-transaction software, while OpenAI's plugin
