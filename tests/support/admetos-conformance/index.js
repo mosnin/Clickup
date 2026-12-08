@@ -1,9 +1,9 @@
 // Vendored from the Admetos repository (https://github.com/mosnin/Admetos), Apache-2.0:
 // platform/packages/conformance/src, with the parts of platform/packages/contracts/src and
 // platform/packages/sdk/src it uses bundled in.
-// commit: 885d7ae189b7c062002645ada618ad4ccab72bc1
+// commit: d05cce17142472670463cf8284e83d9b33d4634d
 // built with esbuild 0.28.2 by scripts/vendor-admetos-conformance.mjs. Do not edit by hand.
-// content-sha256: 791c5d7cc0e04003853912fa67396eb3d22055573269cd0fbd735fc53a42b7e4
+// content-sha256: 90db73af1f2f078916eb84f9158cccc40920663c6b87046a373ed12d35f4beb9
 // platform/packages/contracts/src/ids.ts
 import { z } from "zod";
 var Slug = z.string().min(2).max(40).regex(/^[a-z][a-z0-9-]*[a-z0-9]$/, "lowercase letters, digits and hyphens");
@@ -2114,6 +2114,21 @@ function parseClaimEventType(type) {
   const m = /^com\.admetos\.([a-z][a-z0-9-]*)\.claim\.(made|graded)$/.exec(type);
   return m ? { app: m[1], verb: m[2] } : null;
 }
+var MEMBER_NOUN = "member";
+function personGraderProblems(app, id) {
+  if (UserId.safeParse(id).success) return [];
+  const u = parseUrn(id);
+  if (u?.kind === MEMBER_NOUN && u.app === app) return [];
+  return [`the person grader ${id} is neither an Admetos subject (usr_...) nor ${app}'s own member URN (urn:admetos:${app}:${MEMBER_NOUN}:<id>)`];
+}
+function personGradersInClaimEvent(raw) {
+  const e = raw;
+  const kind = typeof e?.type === "string" ? parseClaimEventType(e.type) : null;
+  if (kind?.verb !== "graded") return [];
+  const data = ClaimGradedData.safeParse(e.data);
+  if (!data.success || data.data.verdict.grader.kind !== "person") return [];
+  return personGraderProblems(kind.app, data.data.verdict.grader.id);
+}
 var ClaimMadeData = EventObjectData.extend({ claim: Claim });
 var ClaimGradedData = EventObjectData.extend({ claim: Claim, verdict: Verdict });
 function claimEventProblems(raw) {
@@ -2502,7 +2517,7 @@ var Correction = z26.object({
   /** When the agent did the work, and when the person corrected it (the first time: see `correctionClaimId`). */
   workAt: isoTime5,
   at: isoTime5,
-  /** The person: their Admetos subject when the app knows it, else the app's own URN for them. Never a name or an address. */
+  /** The person (`personGrader`, ADR 0061): their Admetos subject when the app holds a link to one, else the app's own member URN for them. Never a name or an address. */
   by: z26.string().min(1).max(200),
   /** The record that holds the correction, when there is one (the override, the restoring change). */
   evidence: Ref.optional()
@@ -5065,11 +5080,28 @@ var CHECKS = [
         const c = e?.data?.claim?.capability;
         return typeof c?.tool === "string" && !tools.has(c.tool) ? [`the claim's capability ${c.tool} is not a tool mcp.tools declares`] : [];
       };
-      const problems = events.flatMap((e, i) => [...objectEventProblems(m, e), ...claimEventProblems(e), ...correctionsInClaimEvent(e), ...undeclared(e)].map((p) => `events[${i}]: ${p}`));
+      const problems = events.flatMap((e, i) => [...objectEventProblems(m, e), ...claimEventProblems(e), ...correctionsInClaimEvent(e), ...personGradersInClaimEvent(e), ...undeclared(e)].map((p) => `events[${i}]: ${p}`));
       const seen = new Set(events.map((e) => e?.type));
       const unseen = publishedClaimTypes(m).filter((t) => !seen.has(t));
       if (unseen.length) problems.push(`no event of ${unseen.join(", ")}`);
       return problems.length ? problems.join("; ") : null;
+    }
+  },
+  {
+    // A person the app has linked to Admetos grades as their Admetos subject, never as a product-local id (ADR 0061).
+    id: "claims.linked-person-graded-by-subject",
+    needs: ["linkedPersonClaimEvents"],
+    notFor: (m) => publishedClaimTypes(m).some((t) => parseClaimEventType(t)?.verb === "graded") ? null : "the manifest publishes no claim.graded events",
+    async run(app) {
+      const events = await app.linkedPersonClaimEvents(LINKED_SUBJECT);
+      const graders = events.flatMap((e) => {
+        const d = e ?? {};
+        const g = d.data?.verdict?.grader;
+        return typeof d.type === "string" && parseClaimEventType(d.type)?.verb === "graded" && g?.kind === "person" ? [String(g.id)] : [];
+      });
+      if (!graders.length) return "linkedPersonClaimEvents returned no claim.graded event a person graded";
+      const wrong = graders.filter((id) => id !== LINKED_SUBJECT);
+      return wrong.length ? `a person linked to ${LINKED_SUBJECT} graded as ${[...new Set(wrong)].join(", ")}; name a linked person by their Admetos subject` : null;
     }
   },
   {
@@ -5097,6 +5129,7 @@ var CHECKS = [
     }
   }
 ];
+var LINKED_SUBJECT = "usr_conformance0061";
 var publishedProposalTypes = (m) => m.events.publishes.map((p) => p.type).filter((t) => parseProposalEventType(t)?.app === m.id);
 var publishedClaimTypes = (m) => m.events.publishes.map((p) => p.type).filter((t) => parseClaimEventType(t)?.app === m.id);
 function objectEventProblems(m, input) {
@@ -5261,6 +5294,7 @@ export {
   GOVERN_AGENT_STATUS_CHANGED,
   HELD_AGENT,
   LIFECYCLE_RULES,
+  LINKED_SUBJECT,
   MODERN_PROTOCOL_VERSION,
   MODERN_UNSUPPORTED_VERSION_CODE,
   OTHER_ORG_ID,
