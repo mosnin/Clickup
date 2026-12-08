@@ -8,7 +8,7 @@ import { Container, CtaButton, ScreenshotFrame } from "@/components/marketing/ui
 import { HeroUnicorn } from "@/components/marketing/hero-unicorn";
 import { StartCommand } from "@/components/marketing/start-command";
 import { useGsap, GsapParallax, EASE_OUT } from "@/components/marketing/gsap";
-import GradientText from "@/components/gradient-text";
+import { Reveal06 } from "@/components/reveal-06/Reveal06";
 
 // The headline lives in the copy module with everything else; it arrives as
 // one array entry per line. Two lines, never more — a third line pushed the
@@ -191,7 +191,7 @@ export function Hero() {
           {HERO.headline.map((line, i) => (
             <span data-hero-word key={line} className="block">
               {i === HERO.headline.length - 1 ? (
-                <GradientText>{line}</GradientText>
+                <Reveal06>{line}</Reveal06>
               ) : (
                 line
               )}

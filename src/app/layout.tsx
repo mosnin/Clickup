@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import "@/components/agent-orb/agent-orb.css";
 import "@/components/reveal-03/reveal-03.css";
+import "@/components/reveal-06/reveal-06.css";
 import { Providers } from "./providers";
 import { RegisterServiceWorker } from "@/components/register-service-worker";
 import { OfflineIndicator } from "@/components/offline-indicator";

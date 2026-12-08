@@ -7,6 +7,7 @@ import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { AgentMark } from "@/components/agent-orb/agent-mark";
 import { cn } from "@/lib/utils";
+import { Reveal06 } from "@/components/reveal-06/Reveal06";
 import GradientText from "@/components/gradient-text";
 import { BorderBeam } from "@/components/ui/beam";
 import {
@@ -567,7 +568,7 @@ function BuildStep({
           >
             {done ? (
               <>
-                <GradientText>{agentName}</GradientText> is online.
+                <Reveal06>{agentName} is online.</Reveal06>
               </>
             ) : (
               "Building your mission control…"

@@ -4385,3 +4385,23 @@ html {
 :root {
   --reveal-03-wave: var(--color-brand-500);
 }
+
+/* Reveal 06 (the one gradient sweep a page may spend). In the app it is the
+   four signal colours, spent together as the brand spends them; on the
+   marketing site it is the azure ramp the site is drawn in. */
+[data-reveal-06] {
+  --reveal-resting-color: var(--color-foreground);
+  --reveal-color-1: var(--color-signal-lime);
+  --reveal-color-2: var(--color-signal-yellow);
+  --reveal-color-3: var(--color-signal-pink);
+  --reveal-color-4: var(--color-signal-teal);
+  --reveal-color-5: var(--color-signal-lime);
+}
+.marketing-shell [data-reveal-06] {
+  --reveal-resting-color: var(--color-azure-300);
+  --reveal-color-1: var(--color-azure-200);
+  --reveal-color-2: var(--color-azure-300);
+  --reveal-color-3: var(--color-azure-400);
+  --reveal-color-4: var(--color-azure-500);
+  --reveal-color-5: var(--color-azure-200);
+}
