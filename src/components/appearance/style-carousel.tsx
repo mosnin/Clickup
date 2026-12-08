@@ -269,28 +269,6 @@ export function StyleCarousel({
         })}
       </div>
 
-      {hero && (
-        <div
-          aria-hidden
-          className="mt-1 flex items-center justify-center gap-2"
-        >
-          {items.map((item) => (
-            <span
-              className={cn(
-                "size-1.5 rounded-full transition-all duration-300",
-                item.id === centred
-                  ? tone === "dark"
-                    ? "w-4 bg-background"
-                    : "w-4 bg-foreground"
-                  : tone === "dark"
-                    ? "bg-background/25"
-                    : "bg-foreground/20",
-              )}
-              key={item.id}
-            />
-          ))}
-        </div>
-      )}
     </section>
   );
 }

@@ -53,7 +53,7 @@ export function PresenceRow({
           isAgent={entry?.actorType === "agent" || isAgent}
           size={24}
         />
-        <PresenceAvatarDot status={status} />
+        {entry?.actorType === "agent" || isAgent ? null : <PresenceAvatarDot status={status} />}
       </span>
       <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
         <span className="truncate text-mini">{name}</span>
@@ -77,6 +77,11 @@ export function PresenceRow({
         <span className="chat-quiet shrink-0 text-tiny">
           {entry?.lastSeenAt ? timeAgo(entry.lastSeenAt) : PRESENCE_LABEL.away}
         </span>
+      ) : null}
+      {/* The one dot this app draws is a person's presence, and offline is
+          only half an answer without when they were last here. */}
+      {status === "offline" && entry?.lastSeenAt && !(entry.actorType === "agent" || isAgent) ? (
+        <span className="chat-quiet shrink-0 text-tiny">{timeAgo(entry.lastSeenAt)}</span>
       ) : null}
     </div>
   );

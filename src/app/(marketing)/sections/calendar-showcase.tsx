@@ -202,10 +202,7 @@ export function CalendarShowcase() {
                     className="flex items-center justify-between gap-2"
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        aria-hidden
-                        className={cn("size-2 shrink-0 rounded-full", layer.dot)}
-                      />
+                      
                       <span
                         className={cn(
                           "truncate text-xs",
@@ -224,7 +221,7 @@ export function CalendarShowcase() {
                     >
                       <span
                         className={cn(
-                          "block size-2.5 rounded-full bg-white transition-transform",
+                          "block size-2.5 rounded-[inherit] bg-white transition-transform",
                           layer.on ? "translate-x-2.5" : "translate-x-0",
                         )}
                       />
@@ -336,10 +333,7 @@ export function CalendarShowcase() {
           {/* Footer bar */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/[0.07] px-4 py-3 text-tiny">
             <span className="flex items-center gap-2 text-white/60">
-              <span
-                aria-hidden
-                className="size-1.5 animate-breathe rounded-full bg-emerald-400"
-              />
+              
               Drag an event to reschedule — it writes the task&apos;s due date
             </span>
             <span className="ml-auto text-white/45">Sprint 14 · day 3 of 10</span>

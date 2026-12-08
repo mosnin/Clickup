@@ -1146,15 +1146,7 @@ function OptionsEditor({
             key={opt.id}
             className="flex items-center gap-2 rounded-full bg-background px-3 py-1 text-sm"
           >
-            <span
-              aria-hidden
-              className="inline-block size-2 flex-shrink-0 rounded-full"
-              style={{
-                backgroundColor:
-                  opt.color ??
-                  DEFAULT_OPTION_COLORS[i % DEFAULT_OPTION_COLORS.length],
-              }}
-            />
+            
             <span className="min-w-0 flex-1 truncate">{opt.label}</span>
             <button
               type="button"

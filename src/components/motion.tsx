@@ -204,26 +204,4 @@ export function AnimatedBar({
   );
 }
 
-// Live presence dot with a soft radiating ping while online.
-export function PresenceDot({
-  online,
-  className,
-}: {
-  online: boolean;
-  className?: string;
-}) {
-  return (
-    <span className={`relative inline-flex h-1.5 w-1.5 ${className ?? ""}`}>
-      {online && (
-        <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500/60" />
-      )}
-      <span
-        className={`relative inline-flex h-1.5 w-1.5 rounded-full ${
-          online ? "bg-emerald-500" : "bg-muted-foreground"
-        }`}
-      />
-    </span>
-  );
-}
-
 export { motion, AnimatePresence, MotionConfig } from "motion/react";

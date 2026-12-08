@@ -72,6 +72,15 @@ const config = {
       message: "name things with InlineCreate, confirm destructive actions with an undo toast",
     },
     {
+      id: "no-dots",
+      doc: 'CLAUDE.md, Brand system: "No dots or pulsing dots. The only acceptable dot shows whether a human is online (and when they were last online). Use a word, a count, or nothing."',
+      files: ["src/**/*.{tsx,css}"],
+      // Human presence in Chat is the one allowed dot; it never draws for an agent.
+      exclude: [...TESTS, "src/components/chat/presence/presence-dot.tsx", "src/components/chat/presence/presence-row.tsx", "src/components/ui/avatar.tsx", "src/components/ui/badge.tsx"],
+      pattern: /(?![^"`\n]*(?:transition-transform|translate-x))(?<![\w-])(?:size-(?:1|1\.5|2|2\.5|3)|h-(?:1|1\.5|2|2\.5|3) w-(?:1|1\.5|2|2\.5|3))(?![\w./-])[^"`\n]*\brounded-full\b|\brounded-full\b[^"`\n]*(?<![\w-])size-(?:1|1\.5|2|2\.5|3)(?![\w./-])|animate-ping|\b(?:StatusDot|UnreadDot|PriorityDot|LedDot|chat-dot|live-dot)\b/,
+      message: "dots are for human presence only; use a word, a count, or nothing",
+    },
+    {
       id: "no-utc-date-slice",
       doc: 'CLAUDE.md, Feedback system: "Use ... the date-input helpers from `@/lib/dates` (never `toISOString().slice(0, 10)` - it\'s off by a day across timezones)."',
       files: APP,

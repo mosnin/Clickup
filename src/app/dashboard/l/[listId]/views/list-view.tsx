@@ -437,13 +437,6 @@ function GroupHeaderRow({
         className="whitespace-normal border-b border-border bg-muted/40 px-5 py-3.5"
       >
         <span className="flex min-w-0 items-center gap-2">
-          {color && (
-            <span
-              aria-hidden
-              className="size-2 flex-shrink-0 rounded-full"
-              style={{ backgroundColor: color }}
-            />
-          )}
           <span className="truncate text-tiny font-semibold uppercase tracking-wider text-muted-foreground">
             {label}
           </span>
@@ -626,13 +619,6 @@ function BulkMenuItem({
       onClick={onClick}
       className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-muted"
     >
-      {swatch && (
-        <span
-          aria-hidden
-          className="size-2 rounded-full"
-          style={{ backgroundColor: swatch }}
-        />
-      )}
       {label}
     </button>
   );

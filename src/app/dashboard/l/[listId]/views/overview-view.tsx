@@ -236,11 +236,7 @@ function ProgressCard({
               const rowPct = stats.total > 0 ? (count / stats.total) * 100 : 0;
               return (
                 <div key={status._id} className="flex items-center gap-3">
-                  <span
-                    aria-hidden
-                    className="size-1.5 flex-shrink-0 rounded-full"
-                    style={{ backgroundColor: status.color }}
-                  />
+                  
                   <span className="w-28 flex-shrink-0 truncate text-xs text-foreground/80">
                     {status.name}
                   </span>

@@ -212,10 +212,9 @@ export function CapsuleCluster() {
       >
         <Bell aria-hidden className="size-4" />
         {unread > 0 && (
-          <span
-            aria-hidden
-            className="absolute right-1 top-1 size-2 rounded-full bg-signal-lime ring-2 ring-card"
-          />
+          <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-foreground px-1 text-center text-micro font-semibold leading-4 tabular-nums text-background">
+            {unread > 99 ? "99+" : unread}
+          </span>
         )}
       </Link>
       {/* A name can lag the row (webhook sync), and a cluster missing its
