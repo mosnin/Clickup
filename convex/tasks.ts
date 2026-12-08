@@ -20,6 +20,7 @@ import { enqueueAgentPingDelivery } from "./agentPingDeliveries";
 import { listUserSpaces } from "./_userSpaces";
 import { inApprovingTeam, requireApprovingTeam } from "./_admetosTeams";
 import { publishCorrection } from "./_corrections";
+import { revertibleChange, stillAsAgentLeft } from "./_agentChange";
 import {
   approveRefusal,
   awaitingApproval,
@@ -568,32 +569,6 @@ export async function createTaskCore(
   await ctx.scheduler.runAfter(0, internal.ai.indexTask, { taskId });
 
   return taskId;
-}
-
-/** The fields a person may put back after an agent changed them (ADR 0056). */
-export const REVERTIBLE_FIELDS = ["title", "description", "statusId", "priority", "startDate", "dueDate", "assigneeClerkIds"] as const;
-type Revertible = (typeof REVERTIBLE_FIELDS)[number];
-
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-
-/** The before and after of the revertible fields `patch` changes, or null when it changes none of them. */
-export function revertibleChange(
-  task: Pick<Doc<"tasks">, Revertible>,
-  patch: Record<string, unknown>,
-): { before: Record<string, unknown>; after: Record<string, unknown> } | null {
-  const before: Record<string, unknown> = {};
-  const after: Record<string, unknown> = {};
-  for (const f of REVERTIBLE_FIELDS) {
-    if (!(f in patch) || same(task[f], patch[f])) continue;
-    before[f] = task[f] ?? null;
-    after[f] = patch[f] ?? null;
-  }
-  return Object.keys(after).length ? { before, after } : null;
-}
-
-/** Whether the task still shows exactly what the agent left: otherwise someone moved on and putting it back would clobber them. */
-export function stillAsAgentLeft(task: Pick<Doc<"tasks">, Revertible>, after: Record<string, unknown>): boolean {
-  return Object.entries(after).every(([f, v]) => (REVERTIBLE_FIELDS as readonly string[]).includes(f) && same(task[f as Revertible], v));
 }
 
 export type UpdateTaskArgs = {
