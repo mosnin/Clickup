@@ -8,6 +8,7 @@ import {
   requireScopeAccess,
 } from "./_authz";
 import { emitEvent } from "./events";
+import { publishCorrection } from "./_corrections";
 
 // The plan: what we don't know, what could be true, what we know, what we chose.
 //
@@ -494,10 +495,29 @@ export const retract = mutation({
     await requireProjectAccess(ctx, node.projectId);
     if (node.retractedAt !== undefined) return;
     const actor = await actorFor(ctx);
+    const now = Date.now();
+    // A person retracting a decision an agent made is a correction (ADR 0056):
+    // stamped once, published as a refuted claim when the agent is Admetos's.
+    const corrects = node.kind === "decision" && node.authorType === "agent" && node.correctedAt === undefined;
     await ctx.db.patch(nodeId, {
-      retractedAt: Date.now(),
+      retractedAt: now,
       retractedByName: actor.name,
+      ...(corrects ? { correctedAt: now } : {}),
     });
+    if (corrects) {
+      await publishCorrection(ctx, {
+        kind: "reject",
+        work: { kind: "decision", id: nodeId },
+        agentId: node.authorId,
+        workAt: node.createdAt,
+        at: now,
+        by: actor.id,
+        scopeType: node.scopeType,
+        scopeId: node.scopeId,
+        entityType: "project",
+        entityId: node.projectId,
+      });
+    }
   },
 });
 
