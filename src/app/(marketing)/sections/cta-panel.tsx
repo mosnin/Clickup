@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/jiggicons";
 import gsap from "gsap";
 import { Container, CtaButton, ScreenshotFrame } from "@/components/marketing/ui";
 import { BorderBeam } from "@/components/ui/beam";
@@ -63,7 +63,7 @@ export function CtaPanel() {
         <div className="relative overflow-hidden rounded-sheet mk-band ring-1 ring-white/10">
           <svg
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.04]"
+            className="pointer-events-none absolute inset-0 size-full opacity-[0.04]"
           >
             <defs>
               <pattern

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Pause, Square, Trash2, Video } from "lucide-react";
+import { Delete, Pause, Square, Video as VideoIcon } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -116,6 +116,9 @@ function Recorder({ taskId }: { taskId: Id<"tasks"> }) {
       });
 
       recorder.start();
+      // start() is the Record button's click handler and never runs during
+      // render; the compiler cannot see that through the awaits above.
+      // eslint-disable-next-line react-hooks/purity
       startedAtRef.current = Date.now();
       setState({ kind: "recording", startedAt: startedAtRef.current });
     } catch (err) {
@@ -172,7 +175,7 @@ function Recorder({ taskId }: { taskId: Id<"tasks"> }) {
     <Card className="p-3">
       {state.kind === "idle" && (
         <Button type="button" size="sm" onClick={start}>
-          <Video className="h-3.5 w-3.5" /> Record clip
+          <VideoIcon className="size-3.5" /> Record clip
         </Button>
       )}
       {state.kind === "requesting" && (
@@ -202,8 +205,8 @@ function Recorder({ taskId }: { taskId: Id<"tasks"> }) {
 }
 
 function RecordingPanel({ onStop }: { onStop: () => void }) {
-  const [now, setNow] = useState(Date.now());
-  const startedAt = useRef(now);
+  const [startedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(startedAt);
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
@@ -211,11 +214,8 @@ function RecordingPanel({ onStop }: { onStop: () => void }) {
   return (
     <div className="flex items-center gap-3">
       <span className="inline-flex items-center gap-2 text-sm">
-        <span
-          aria-hidden
-          className="inline-block h-2 w-2 animate-pulse rounded-full bg-red-500"
-        />
-        Recording, {formatDuration(now - startedAt.current)}
+        
+        Recording, {formatDuration(now - startedAt)}
       </span>
       <Button
         type="button"
@@ -224,7 +224,7 @@ function RecordingPanel({ onStop }: { onStop: () => void }) {
         className="ml-auto"
         onClick={onStop}
       >
-        <Square className="h-3.5 w-3.5" /> Stop
+        <Square className="size-3.5" /> Stop
       </Button>
     </div>
   );
@@ -245,11 +245,11 @@ function ClipCard({ clip }: { clip: Doc<"clips"> }) {
             src={url}
             controls
             playsInline
-            className="h-full w-full"
+            className="size-full"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">
-            <Pause className="h-4 w-4" />
+          <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
+            <Pause animate="none" className="size-4" />
           </div>
         )}
       </div>
@@ -280,7 +280,7 @@ function ClipCard({ clip }: { clip: Doc<"clips"> }) {
           }}
           className="tap-target text-muted-foreground hover:text-foreground"
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          <Delete className="size-3.5" />
         </button>
       </div>
     </Card>

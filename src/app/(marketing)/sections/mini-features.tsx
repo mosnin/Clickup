@@ -150,7 +150,7 @@ function DetailsTicker() {
             className="inline-flex items-center text-lg font-bold tracking-tight text-foreground sm:text-xl"
           >
             {word}
-            <span className="mx-5 inline-block h-1 w-1 rounded-full bg-muted-foreground/50" />
+            
           </span>
         ))}
       </div>

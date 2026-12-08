@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "crypto";
+import { PLAN_LEVELS } from "@/lib/plan-level";
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import { ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
@@ -16,7 +17,33 @@ import {
 import { QUERY_VOCABULARY } from "@/lib/data-stream";
 import { ALL_SHAPES } from "@/lib/panel";
 import { STYLE_ENUMS } from "@/lib/component-style";
-import { oauthResource } from "@/lib/oauth-server";
+import { mcpWwwAuthenticate, oauthResource } from "@/lib/oauth-server";
+import { applyMcpCors, applyOperateAuthorization } from "@/lib/oauth-slash";
+import { admetosTokenGate, type AdmetosGate } from "@/lib/admetos/agent-token";
+import {
+  bodyTooLarge,
+  cappedRequest,
+  failureSource,
+  MCP_BODY_CAP,
+  rateLimited,
+} from "@/lib/rate-limit";
+import { continueTrace, logAdmetosRequest } from "@convex/_admetosBus";
+import {
+  isReceiptId,
+  RECEIPT_ID_HEADER,
+  withReceipt,
+  withTrace,
+} from "@convex/_admetosTrace";
+import { personMcpHandler } from "@/lib/admetos/person-mcp";
+import { DEPRECATED_TOOL_ALIASES } from "@/lib/mcp-tool-aliases";
+import { CRITERION_KINDS, EVIDENCE_KINDS } from "@/lib/gate";
+import {
+  ADMETOS_SCOPES_META,
+  admetosScopesFor,
+  isIrreversible,
+  targetArguments,
+  toolDeclaration,
+} from "@/lib/admetos/tool-policy";
 // The Chat dashboard's agent surface (C6b). A separate application sharing one
 // endpoint (D11), so its catalog lives in its own module and lands here in one
 // line rather than growing this file by a twelfth of itself.
@@ -25,6 +52,7 @@ import {
   CHAT_AGENT_READ_TOOLS,
   CHAT_AGENT_TOOLS,
 } from "@/lib/buzz/agent-chat-tools";
+import { GENUI_TOOL_DESCRIPTION, MAX_PROGRAM } from "@/lib/genui";
 
 // Hosted MCP server (Streamable HTTP) at POST /api/mcp.
 //
@@ -33,6 +61,9 @@ import {
 //
 //   { "url": "https://<app>/api/mcp",
 //     "headers": { "Authorization": "Bearer cua_..." } }
+//
+// An Admetos agent token (ADR 0011) works in place of the key when the
+// deployment is configured for it; see src/lib/admetos/agent-token.ts.
 //
 // Every tool is a thin adapter over the key-authenticated Convex functions
 // in convex/agentApi.ts — authorization, validation, events, and webhooks
@@ -167,8 +198,24 @@ const checklistArg = z
 // Annotation hints surfaced to MCP clients on tools/list. Reads, overwrites,
 // irreversible actions, and external side effects are classified independently;
 // safely-retryable mutations also get idempotentHint.
+// Built from the gate vocabulary, never retyped, so the tool can never offer
+// a criterion or an evidence kind the gate would refuse.
+const GATE_EVIDENCE_KINDS = EVIDENCE_KINDS.filter(
+  (k): k is Exclude<(typeof EVIDENCE_KINDS)[number], "approval"> => k !== "approval",
+) as [Exclude<(typeof EVIDENCE_KINDS)[number], "approval">, ...Exclude<(typeof EVIDENCE_KINDS)[number], "approval">[]];
+const GATE_CRITERION_SCHEMA = z.object({
+  id: z.string().describe("lowercase letters, digits, - or _"),
+  kind: z.enum(CRITERION_KINDS),
+  label: z.string().optional(),
+  must: z.boolean().optional(),
+  min: z.number().int().min(1).max(10).optional(),
+  excludeAuthor: z.boolean().optional(),
+  accepts: z.array(z.enum(GATE_EVIDENCE_KINDS)).optional(),
+});
+
 const READ_TOOLS = new Set([
   "brief",
+  "read_gate",
   "my_fleet",
   "read_plan",
   "find_decisions",
@@ -360,6 +407,21 @@ function annotationsFor(
   name: string,
   profile: AnnotationProfile,
 ): ToolAnnotations {
+  if (profile === "admetos") {
+    // An Admetos principal reads the same facts the gateway was given in the
+    // manifest (src/lib/admetos/tool-policy.ts), not a directory's reading.
+    const declared = toolDeclaration(name);
+    return toolAnnotationsForProfile(
+      {
+        title: titleFor(name),
+        readOnly: declared.effect === "read",
+        openWorld: declared.effect === "external",
+        destructive: isIrreversible(declared),
+        idempotent: IDEMPOTENT_TOOLS.has(name),
+      },
+      profile,
+    );
+  }
   const readOnly = READ_TOOLS.has(name);
   return toolAnnotationsForProfile(
     {
@@ -642,6 +704,16 @@ const TOOLS: ToolDef[] = [
       projectId: z.string(),
       body: z.string().max(600).describe("the question, in one sentence"),
       needsHuman: z.boolean().optional(),
+      level: z
+        .enum(PLAN_LEVELS)
+        .optional()
+        .describe(
+          "strategic, tactical or operational (the default). I settle operational questions; above that my decision waits for a person, and strategy for an owner or admin",
+        ),
+      servesId: z
+        .string()
+        .optional()
+        .describe("the decision one level up this question serves (find_decisions lists them with their level)"),
     },
     run: (c, k, a) =>
       c.mutation(asMutation(api.agentApi.planAsk), { apiKey: k, ...a }),
@@ -1385,6 +1457,50 @@ const TOOLS: ToolDef[] = [
       c.mutation(asMutation(api.agentApi.requestApproval), { apiKey: k, ...a }),
   },
   {
+    name: "read_gate",
+    description:
+      "What stands between a task and the columns ahead of it. Each gate lists its criteria (approvals, evidence, checklist, dependencies) with state missing, claimed, verified, failed or stale, plus who verified what and one sentence on what is still outstanding. Also reports the task's approval gate. Read this when a move is refused.",
+    shape: { taskId: z.string() },
+    run: (c, k, a) =>
+      c.query(asQuery(api.agentApi.readGate), { apiKey: k, ...a }),
+  },
+  {
+    name: "request_gate",
+    description:
+      "Ask for the gate on a column for this task: the column's own gate if it has one (omit criteria), or raise one where it has none (title plus 1 to 12 criteria). A person is told and decides it; you can never decide, waive or remove a gate. After a Rework verdict, calling this again opens a new round.",
+    shape: {
+      taskId: z.string(),
+      statusId: z.string().describe("the column the task is trying to enter"),
+      title: z.string().optional().describe("only when raising a new gate"),
+      criteria: z
+        .array(GATE_CRITERION_SCHEMA)
+        .min(1)
+        .max(12)
+        .optional()
+        .describe("only when raising a new gate"),
+      note: z.string().optional().describe("what the person should look at"),
+    },
+    run: (c, k, a) =>
+      c.mutation(asMutation(api.agentApi.requestGate), { apiKey: k, ...a }),
+  },
+  {
+    name: "attach_evidence",
+    description:
+      "Put evidence forward for one evidence criterion of a gate (a pull request, a check run, a test report, a document, a demo, a review). It counts only after somebody else verifies it: a person for demos and reviews, the source itself for check runs and deployments. You cannot verify evidence, yours or anyone's. Pass replaces to supersede your earlier evidence on the same criterion.",
+    shape: {
+      taskId: z.string(),
+      statusId: z.string(),
+      criterionId: z.string(),
+      kind: z.enum(GATE_EVIDENCE_KINDS),
+      url: z.string().optional(),
+      note: z.string().optional(),
+      result: z.enum(["pass", "fail"]).optional(),
+      replaces: z.string().optional().describe("an evidence id this one supersedes"),
+    },
+    run: (c, k, a) =>
+      c.mutation(asMutation(api.agentApi.attachEvidence), { apiKey: k, ...a }),
+  },
+  {
     name: "delete_task",
     description:
       "Delete a task (and its subtasks). Prefer completing over deleting.",
@@ -1478,6 +1594,7 @@ const TOOLS: ToolDef[] = [
       body: z.string(),
       parentMessageId: z.string().optional().describe("reply to this message"),
       mentionIds: z.array(z.string()).optional(),
+      ui: z.string().max(MAX_PROGRAM).optional().describe(GENUI_TOOL_DESCRIPTION),
     },
     run: (c, k, a) =>
       c.mutation(asMutation(api.agentApi.addComment), { apiKey: k, ...a }),
@@ -2931,20 +3048,6 @@ const TOOLS: ToolDef[] = [
   },
 ];
 
-// Renamed tools, kept reachable under their old names.
-//
-// Folders became Projects — the same layer with the meaning it always should
-// have had. An agent mid-run holds a tool list from before the rename, and
-// having its next call fail with "unknown tool" is a worse outcome than
-// answering it. These delegate to the canonical implementation and are hidden
-// from tools/list, so new agents only ever learn the current name.
-const DEPRECATED_TOOL_ALIASES: Record<string, string> = {
-  create_folder: "create_project",
-  rename_folder: "rename_project",
-  delete_folder: "delete_project",
-  reorder_folders: "reorder_projects",
-};
-
 // The Chat tools carry their own classification, for the same reason they carry
 // their own definitions: adding one must not mean editing this file.
 TOOLS.push(...CHAT_AGENT_TOOLS);
@@ -3024,6 +3127,13 @@ function createOperateMcpHandler(profile: AnnotationProfile) {
             // lets ChatGPT render per-tool OAuth requirements before a call.
             _meta: {
               securitySchemes: securitySchemesFor(tool.name),
+              ...(profile === "admetos"
+                ? {
+                    [ADMETOS_SCOPES_META]: admetosScopesFor(
+                      toolDeclaration(tool.name).effect,
+                    ),
+                  }
+                : {}),
             },
           },
           async (args, extra) => {
@@ -3088,123 +3198,146 @@ function createOperateMcpHandler(profile: AnnotationProfile) {
 const handler = createOperateMcpHandler("openai");
 const chatgptHandler = createOperateMcpHandler("chatgpt");
 const anthropicHandler = createOperateMcpHandler("anthropic");
+const admetosHandler = createOperateMcpHandler("admetos");
 
 // Bearer-token auth: the token IS the agent API key. Verified upstream by
 // asking Convex who it belongs to; tools then pass it through on each call
 // (Convex re-validates every function).
-const authHandler = withMcpAuth(
-  handler,
-  async (_req, bearerToken) => {
-    if (!bearerToken) return undefined;
-    try {
-      const me = await convexClient().mutation(
-        asMutation(api.agentApi.connect),
-        {
-          apiKey: bearerToken,
-          resource: oauthResource(),
-        },
+//
+// The credential handed to every tool carries the request's trace
+// (convex/_admetosTrace.ts), so an event a tool call causes publishes on the
+// trace the caller started; `guarded` below has already set `traceparent`.
+// It carries the gateway's policy receipt too, when `answer` kept one: only
+// an Admetos agent's call, only in the contract's shape, and only as a
+// reference a claim names, never as anything that decides access.
+function withAgentAuth(mcpHandler: (req: Request) => Promise<Response>) {
+  const authenticated = withMcpAuth(
+    mcpHandler,
+    async (req, bearerToken) => {
+      if (!bearerToken) return undefined;
+      const apiKey = withTrace(
+        withReceipt(bearerToken, req.headers.get(RECEIPT_ID_HEADER)),
+        continueTrace(req.headers.get("traceparent")).traceId,
       );
-      return {
-        token: bearerToken,
-        clientId: (me as { agentId: string }).agentId,
-        scopes: [],
-      };
-    } catch {
-      return undefined;
-    }
-  },
-  { required: true },
-);
-const anthropicAuthHandler = withMcpAuth(
-  anthropicHandler,
-  async (_req, bearerToken) => {
-    if (!bearerToken) return undefined;
-    try {
-      const me = await convexClient().mutation(
-        asMutation(api.agentApi.connect),
-        {
-          apiKey: bearerToken,
-          resource: oauthResource(),
-        },
-      );
-      return {
-        token: bearerToken,
-        clientId: (me as { agentId: string }).agentId,
-        scopes: [],
-      };
-    } catch {
-      return undefined;
-    }
-  },
-  { required: true },
-);
-const chatgptAuthHandler = withMcpAuth(
-  chatgptHandler,
-  async (_req, bearerToken) => {
-    if (!bearerToken) return undefined;
-    try {
-      const me = await convexClient().mutation(
-        asMutation(api.agentApi.connect),
-        {
-          apiKey: bearerToken,
-          resource: oauthResource(),
-        },
-      );
-      return {
-        token: bearerToken,
-        clientId: (me as { agentId: string }).agentId,
-        scopes: [],
-      };
-    } catch {
-      return undefined;
-    }
-  },
-  { required: true },
-);
+      try {
+        const me = (await convexClient().mutation(
+          asMutation(api.agentApi.connectFrom),
+          {
+            apiKey,
+            resource: oauthResource(),
+            ...failureSource(req),
+          },
+        )) as
+          | { agentId: string }
+          | { refused: true; retryAfterSeconds?: number };
+        if ("refused" in me) {
+          if (me.retryAfterSeconds) limited.set(req, me.retryAfterSeconds);
+          return undefined;
+        }
+        return {
+          token: apiKey,
+          clientId: me.agentId,
+          scopes: [],
+        };
+      } catch {
+        return undefined;
+      }
+    },
+    { required: true },
+  );
+  // An address that has spent its failing credentials (ADR 0062) is told how
+  // long to wait, instead of another 401 it would retry at once.
+  return async (req: Request) => {
+    const response = await authenticated(req);
+    const wait = limited.get(req);
+    if (!wait || response.status !== 401) return response;
+    return rateLimited(wait, { rpcId: null });
+  };
+}
+
+// Requests the credential gate turned away, with the wait to report.
+const limited = new WeakMap<Request, number>();
+const authHandler = withAgentAuth(handler);
+const anthropicAuthHandler = withAgentAuth(anthropicHandler);
+const chatgptAuthHandler = withAgentAuth(chatgptHandler);
+// An Admetos agent token, whether it came through the org's gateway or not.
+const admetosAuthHandler = withAgentAuth(admetosHandler);
 
 // This file lives at app/api/[transport]/route.ts, which is a catch-all
 // under /api — explicitly 404 anything that isn't the MCP endpoint so
 // unknown /api/* paths never reach the MCP handler. (Static routes always
 // win over this dynamic segment, so real API routes are unaffected.)
-const MCP_BROWSER_ORIGINS = new Set([
-  "https://chatgpt.com",
-  "https://claude.ai",
-  "https://claude.com",
-]);
-
 function withCors(req: Request, response: Response) {
-  const origin = req.headers.get("origin");
-  if (!origin || !MCP_BROWSER_ORIGINS.has(origin)) return response;
-  const headers = new Headers(response.headers);
-  headers.set("Access-Control-Allow-Origin", origin);
-  headers.set(
-    "Access-Control-Allow-Headers",
-    "Authorization, Content-Type, Mcp-Protocol-Version, Mcp-Session-Id",
-  );
-  headers.set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
-  headers.append("Vary", "Origin");
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
+  return applyMcpCors(req, response);
 }
 
-async function guarded(req: Request): Promise<Response> {
-  const { pathname, searchParams } = new URL(req.url);
+async function guarded(original: Request): Promise<Response> {
+  const { pathname, searchParams } = new URL(original.url);
   if (pathname !== "/api/mcp") {
     return new Response("Not found", { status: 404 });
   }
+  // One JSON-RPC message is small; a body over 1 MiB is never read (ADR 0062).
+  const req =
+    original.method === "POST"
+      ? await cappedRequest(original, MCP_BODY_CAP)
+      : original;
+  if (!req) return withCors(original, bodyTooLarge());
+  // An Admetos access token (a JWT bearer) is verified here, offline, and
+  // registered with Convex. An agent's token is then the agent's credential
+  // like a `cua_` key and every tool below takes the same path; a person's
+  // token (their AI client through the Admetos MCP gateway) gets the person
+  // tools, which act as that person. Operate keys pass through untouched.
+  // The gate reads the credential wherever this route accepts one.
+  //
+  // A request continues the caller's W3C trace when it sent a valid
+  // `traceparent`, and starts one when not. Operate's span is handed on in
+  // `traceparent` to the handlers below, and every call to Admetos the
+  // request causes (the issuer's keys here, the events its tools publish)
+  // goes out on that trace. A request from an Admetos principal logs one
+  // line, in the same format as an outbound call.
+  const trace = continueTrace(req.headers.get("traceparent"));
+  const gate = await admetosTokenGate(
+    new Request(req.url, {
+      headers: applyOperateAuthorization(new Headers(req.headers), req.url),
+    }),
+    trace.traceId,
+  );
+  const response = await answer(req, searchParams, gate, trace.traceparent);
+  if (gate.kind !== "operate") {
+    logAdmetosRequest(req.method, pathname, trace.traceId, response.status);
+  }
+  return response;
+}
+
+/**
+ * The gateway's policy receipt, kept only on an Admetos agent's call and only
+ * in the contract's shape; every other caller's header is removed, so an
+ * Operate key cannot stamp a receipt on its own work.
+ */
+function receiptHeader(headers: Headers, gate: AdmetosGate): void {
+  const receipt = headers.get(RECEIPT_ID_HEADER);
+  if (gate.kind !== "agent" || !isReceiptId(receipt)) headers.delete(RECEIPT_ID_HEADER);
+}
+
+async function answer(
+  req: Request,
+  searchParams: URLSearchParams,
+  gate: AdmetosGate,
+  traceparent: string,
+): Promise<Response> {
+  if (gate.kind === "refused") return withCors(req, gate.response);
   // Streamable HTTP formally asks clients to advertise both response types.
   // A large share of first connections are hand-written curl commands,
   // though, and older examples only sent Content-Type. Normalize that narrow
   // case at our boundary so a valid JSON-RPC request does not authenticate,
   // turn the agent green, and then confusingly fail with HTTP 406.
-  let transportRequest = req;
+  let transportRequest: Request;
   if (req.method === "POST") {
     const rawBody = await req.arrayBuffer();
     const accept = req.headers.get("accept") ?? "";
-    const headers = new Headers(req.headers);
+    const headers = applyOperateAuthorization(new Headers(req.headers), req.url);
+    headers.set("traceparent", traceparent);
+    receiptHeader(headers, gate);
     // Request will compute the correct length for the rebuilt body. Keeping
     // the inbound value would be wrong when a legacy tool name changes size.
     headers.delete("content-length");
@@ -3222,13 +3355,27 @@ async function guarded(req: Request): Promise<Response> {
       try {
         const message = JSON.parse(new TextDecoder().decode(rawBody)) as {
           method?: string;
-          params?: { name?: string };
+          params?: { name?: string; arguments?: unknown };
         };
         const legacy = message.params?.name;
         if (message.method === "tools/call" && legacy) {
+          let changed = false;
           const canonical = DEPRECATED_TOOL_ALIASES[legacy];
           if (canonical) {
             message.params!.name = canonical;
+            changed = true;
+          }
+          // A declared target may be named by its URN, which is how the
+          // Admetos gateway reads it (tool-policy.ts `targetArguments`).
+          const args = targetArguments(
+            message.params!.name!,
+            message.params!.arguments,
+          );
+          if (args) {
+            message.params!.arguments = args;
+            changed = true;
+          }
+          if (changed) {
             body = JSON.stringify(message);
             headers.set("content-type", "application/json");
           }
@@ -3245,24 +3392,34 @@ async function guarded(req: Request): Promise<Response> {
       headers,
       body,
     });
+  } else {
+    const headers = applyOperateAuthorization(new Headers(req.headers), req.url);
+    headers.set("traceparent", traceparent);
+    receiptHeader(headers, gate);
+    transportRequest = new Request(req.url, {
+      method: req.method,
+      headers,
+    });
   }
   const profile = searchParams.get("profile");
   const selectedHandler =
-    profile === "claude"
-      ? anthropicAuthHandler
-      : profile === "chatgpt"
-        ? chatgptAuthHandler
-        : authHandler;
+    gate.kind === "person"
+      ? personMcpHandler
+      : gate.kind === "agent"
+        ? admetosAuthHandler
+        : profile === "claude"
+          ? anthropicAuthHandler
+          : profile === "chatgpt"
+            ? chatgptAuthHandler
+            : authHandler;
   const response = await selectedHandler(transportRequest);
-  if (response.status !== 401) return withCors(req, response);
+  const challenge =
+    response.status === 401 ||
+    response.status === 403 ||
+    response.headers.has("WWW-Authenticate");
+  if (!challenge) return withCors(req, response);
   const headers = new Headers(response.headers);
-  const origin =
-    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ??
-    new URL(req.url).origin;
-  headers.set(
-    "WWW-Authenticate",
-    `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource", scope="operate:read"`,
-  );
+  headers.set("WWW-Authenticate", mcpWwwAuthenticate(req));
   return withCors(
     req,
     new Response(response.body, {
@@ -3279,6 +3436,7 @@ function options(req: Request) {
 
 export {
   guarded as GET,
+  guarded as HEAD,
   guarded as POST,
   guarded as DELETE,
   options as OPTIONS,

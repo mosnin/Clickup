@@ -23,10 +23,10 @@
 //     teaches the operators in words, which is also the only form of teaching
 //     that survives somebody reading it with a screen reader.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
-import { X } from "lucide-react";
+import { Dismiss } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/time";
 import type { ChatChannelSummary, ChatScope } from "@/lib/buzz/channel-types";
@@ -78,12 +78,14 @@ export function ChatSearchDialog({
   // Everything clears when the dialog closes (§6.2). A search box that still
   // holds last week's query when it reopens is a box you have to clear before
   // you can use it, every single time.
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (!open) {
       setRaw("");
       setSelectedId(null);
     }
-  }, [open]);
+  }
 
   const directory = useMemo(
     () => ({
@@ -163,7 +165,7 @@ export function ChatSearchDialog({
               aria-label="Close"
               className="tap-target inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <X aria-hidden className="size-4" />
+              <Dismiss aria-hidden className="size-4" />
             </Dialog.Close>
           </div>
 

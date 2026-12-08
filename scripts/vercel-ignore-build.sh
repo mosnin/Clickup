@@ -2,6 +2,12 @@
 
 set -euo pipefail
 
+# Agent working branches never deploy: skip before looking at the diff.
+if [[ "${VERCEL_GIT_COMMIT_REF:-}" == claude/* ]]; then
+  echo "Agent branch ${VERCEL_GIT_COMMIT_REF}; skipping this Vercel build."
+  exit 0
+fi
+
 # Vercel skips a deployment when this command exits successfully. Keep
 # documentation and automation-only commits from consuming a production build,
 # while treating every application or configuration change as build-worthy.

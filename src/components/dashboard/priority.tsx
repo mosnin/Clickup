@@ -30,25 +30,7 @@ export const PRIORITY_ORDER: TaskPriority[] = [
   "low",
 ];
 
-/** Small colored dot; use where space is tight (calendar chips, mobile). */
-export function PriorityDot({
-  priority,
-  className,
-}: {
-  priority: TaskPriority;
-  className?: string;
-}) {
-  return (
-    <span
-      aria-label={`${PRIORITY_LABEL[priority]} priority`}
-      title={`${PRIORITY_LABEL[priority]} priority`}
-      className={cn("inline-block h-2 w-2 flex-shrink-0 rounded-full", className)}
-      style={{ backgroundColor: PRIORITY_COLOR[priority] }}
-    />
-  );
-}
-
-/** Outlined chip with the state dot — the one chip language. */
+/** Outlined chip with the priority word, the one chip language. */
 export function PriorityChip({
   priority,
   className,
@@ -63,11 +45,6 @@ export function PriorityChip({
         className,
       )}
     >
-      <span
-        aria-hidden
-        className="h-1.5 w-1.5 rounded-full"
-        style={{ backgroundColor: PRIORITY_COLOR[priority] }}
-      />
       {PRIORITY_LABEL[priority]}
     </span>
   );

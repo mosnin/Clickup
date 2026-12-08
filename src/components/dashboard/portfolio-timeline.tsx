@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { AnimatedBar, AnimatedNumber, Stagger, StaggerItem } from "@/components/motion";
+import { useNow } from "@/lib/use-now";
 
 // Workspace Portfolio: every project (list) the caller can see, laid out
 // as a bar on one shared date axis. Read-only — planning happens on the
@@ -150,7 +151,7 @@ export function PortfolioTimeline({
 
           {/* Month axis header */}
           <div className="relative flex h-10 border-b border-border">
-            <div className="sticky left-0 z-30 w-[220px] flex-shrink-0 bg-card px-4 py-2.5 text-tiny font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="sticky left-0 z-30 w-55 flex-shrink-0 bg-card px-4 py-2.5 text-tiny font-semibold uppercase tracking-wider text-muted-foreground">
               Project
             </div>
             <div className="relative" style={{ width: layout.totalWidth }}>
@@ -223,6 +224,7 @@ function SummaryStrip({
 }
 
 function ProjectRow({ row, layout }: { row: PortfolioRow; layout: Layout }) {
+  const now = useNow(60_000);
   const chip = row.health ? HEALTH_CHIP[row.health] : null;
   const bar = row.health ? HEALTH_BAR[row.health] : DEFAULT_BAR;
   const pct = row.total > 0 ? Math.round((row.done / row.total) * 100) : 0;
@@ -230,14 +232,14 @@ function ProjectRow({ row, layout }: { row: PortfolioRow; layout: Layout }) {
   const width = Math.max(layout.dayOffset(row.end) - left, 10);
   const isOpen = row.done < row.total;
   const isOverdue =
-    row.targetDate !== undefined && row.targetDate < Date.now() && isOpen;
+    row.targetDate !== undefined && row.targetDate < now && isOpen;
 
   return (
     <div
       className="flex border-t border-border/60"
       style={{ minHeight: ROW_PX }}
     >
-      <div className="sticky left-0 z-10 w-[220px] flex-shrink-0 bg-card px-4 py-3">
+      <div className="sticky left-0 z-10 w-55 flex-shrink-0 bg-card px-4 py-3">
         <Link
           href={`/dashboard/l/${row.listId}`}
           className="block truncate text-sm font-medium hover:underline"
@@ -291,7 +293,7 @@ function ProjectRow({ row, layout }: { row: PortfolioRow; layout: Layout }) {
             key={m.taskId}
             title={`${m.title} — ${format(m.dueDate, "MMM d, yyyy")}`}
             className={cn(
-              "absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45",
+              "absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45",
               m.done
                 ? "bg-foreground"
                 : "border border-foreground bg-background",

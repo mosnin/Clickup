@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useMutation } from "convex/react";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/dashboard/panel";
@@ -67,7 +67,7 @@ export function useBuilderScope(): {
   scopeId: string;
 } | null {
   const space = useActiveSpace();
-  const { user } = useUser();
+  const { user } = useIdentity();
   if (space) return { scopeType: space.scopeType, scopeId: space.scopeId };
   if (user?.id) return { scopeType: "user", scopeId: user.id };
   return null;
@@ -140,7 +140,7 @@ export function LivePanelCard({
     // Sized to the studio sheet rather than to a full screen: the sheet is
     // ~58svh on a phone, and a 340px card inside it is a card whose bottom
     // half you never see.
-    <span className="pointer-events-none block h-[160px] overflow-hidden text-left sm:h-[240px] [&>*]:h-full">
+    <span className="pointer-events-none block h-40 overflow-hidden text-left sm:h-60 [&>*]:h-full">
       <Panel
         definition={def}
         key={`${def.title}:${def.shape}`}

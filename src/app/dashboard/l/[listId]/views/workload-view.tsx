@@ -4,14 +4,12 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 import { useQuery } from "convex/react";
-import { Minus } from "lucide-react";
+import { Subtract } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { taskPeekHref } from "@/components/dashboard/task-peek";
 import {
-  PriorityDot,
-  type TaskPriority,
 } from "@/components/dashboard/priority";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -20,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { cn } from "@/lib/utils";
 import { identityFill } from "@/lib/identity-color";
+import { useNow } from "@/lib/use-now";
 
 const UNASSIGNED_ID = "__unassigned__";
 const MAX_CHIPS = 5;
@@ -68,6 +67,7 @@ export function WorkloadView({
     router.replace(qs ? `?${qs}` : "?", { scroll: false });
   }
 
+  const now = useNow(60_000);
   const doneStatusIds = useMemo(
     () =>
       new Set(
@@ -103,7 +103,6 @@ export function WorkloadView({
       unestimatedCount: 0,
     };
 
-    const now = Date.now();
     for (const t of tasks) {
       const done = doneStatusIds.has(t.statusId);
       const overdue = !done && t.dueDate !== undefined && t.dueDate < now;
@@ -157,7 +156,7 @@ export function WorkloadView({
       (a, b) => b.openTasks.length - a.openTasks.length,
     );
     return { rows, unassigned };
-  }, [people, tasks, doneStatusIds]);
+  }, [people, tasks, doneStatusIds, now]);
 
   const maxPoints = useMemo(
     () =>
@@ -271,15 +270,15 @@ function PersonRow({
         {unassigned ? (
           <span
             aria-hidden
-            className="inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
+            className="inline-flex size-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
           >
-            <Minus className="h-4 w-4" />
+            <Subtract animate="none" className="size-4" />
           </span>
         ) : (
           <span
             aria-hidden
             style={identityFill(bucket.id)}
-            className="inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-sm font-medium text-white"
+            className="inline-flex size-9 flex-shrink-0 items-center justify-center rounded-full text-sm font-medium text-white"
           >
             {initial}
           </span>
@@ -325,11 +324,8 @@ function PersonRow({
               key={task._id}
               href={taskPeekHref(searchParams, task._id)}
               scroll={false}
-              className="inline-flex max-w-[13rem] items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs text-foreground/80 hover:bg-muted/70"
+              className="inline-flex max-w-52 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs text-foreground/80 hover:bg-muted/70"
             >
-              {task.priority && (
-                <PriorityDot priority={task.priority as TaskPriority} />
-              )}
               <span className="truncate">{task.title}</span>
               {mode === "points" && task.estimatePoints !== undefined && (
                 <span className="flex-shrink-0 rounded-full bg-background px-1.5 py-0.5 text-micro font-medium text-muted-foreground">

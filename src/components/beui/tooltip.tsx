@@ -192,20 +192,20 @@ export function Tooltip({
 
   const trigger = cloneElement(
     children as ReactElement<Record<string, unknown>>,
-    {
-      onMouseEnter: show,
-      onMouseLeave: hide,
-      onFocus: show,
-      onBlur: hide,
-      "aria-describedby": id,
-    },
+    { "aria-describedby": id },
   );
 
+  // The wrapper hugs the trigger, so it hears the same pointer and (bubbled)
+  // focus events the trigger does.
   return (
     <>
       <span
         ref={anchorRef}
         className={cn("relative inline-flex align-middle", wrapperClassName)}
+        onMouseEnter={show}
+        onMouseLeave={hide}
+        onFocus={show}
+        onBlur={hide}
       >
         {trigger}
       </span>

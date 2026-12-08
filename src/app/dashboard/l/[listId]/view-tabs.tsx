@@ -2,17 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import {
-  Calendar,
-  Columns3,
-  GanttChart,
-  LayoutDashboard,
-  List as ListIcon,
-  Network,
-  Rows3,
-  Table2,
-  Users,
-} from "lucide-react";
+import { Calendar, Dashboard, GanttChart, LayoutColumnThree, LayoutRowThree, List, Network, People, Table } from "@/components/jiggicons";
 import type { Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
 
@@ -43,15 +33,15 @@ export function isViewKey(value: unknown): value is ViewKey {
   return typeof value === "string" && (VIEW_KEYS as string[]).includes(value);
 }
 
-const VIEWS: { key: ViewKey; label: string; Icon: typeof ListIcon }[] = [
-  { key: "overview", label: "Overview", Icon: LayoutDashboard },
-  { key: "list", label: "List", Icon: ListIcon },
-  { key: "board", label: "Board", Icon: Columns3 },
+const VIEWS: { key: ViewKey; label: string; Icon: typeof List }[] = [
+  { key: "overview", label: "Overview", Icon: Dashboard },
+  { key: "list", label: "List", Icon: List },
+  { key: "board", label: "Board", Icon: LayoutColumnThree },
   { key: "calendar", label: "Calendar", Icon: Calendar },
   { key: "gantt", label: "Gantt", Icon: GanttChart },
-  { key: "timeline", label: "Timeline", Icon: Rows3 },
-  { key: "table", label: "Table", Icon: Table2 },
-  { key: "workload", label: "Workload", Icon: Users },
+  { key: "timeline", label: "Timeline", Icon: LayoutRowThree },
+  { key: "table", label: "Table", Icon: Table },
+  { key: "workload", label: "Workload", Icon: People },
   { key: "network", label: "Network", Icon: Network },
 ];
 
@@ -94,7 +84,7 @@ export function ViewTabs({
               active === key && "segmented-on",
             )}
           >
-            <Icon className="h-4 w-4" />
+            <Icon variant={active === key ? "solid" : "outline"} className="size-4" />
             <span>{label}</span>
           </Link>
         ))}

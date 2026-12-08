@@ -3,21 +3,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
-import {
-  Activity,
-  Bot,
-  Building2,
-  Check,
-  Pause,
-  Play,
-  Search,
-  Shield,
-  ShieldCheck,
-  Trash2,
-  Users,
-  Wallet,
-  X,
-} from "lucide-react";
+import { Bot, Building, Checkmark, Delete, Dismiss, Pause, People, Play, Pulse, Search, Shield, ShieldCheckmark, Wallet } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -68,14 +54,14 @@ type Tab =
   | "security"
   | "admins";
 
-const TABS: { key: Tab; label: string; icon: typeof Users }[] = [
-  { key: "overview", label: "Overview", icon: Activity },
-  { key: "users", label: "Users", icon: Users },
-  { key: "workspaces", label: "Workspaces", icon: Building2 },
+const TABS: { key: Tab; label: string; icon: typeof People }[] = [
+  { key: "overview", label: "Overview", icon: Pulse },
+  { key: "users", label: "Users", icon: People },
+  { key: "workspaces", label: "Workspaces", icon: Building },
   { key: "agents", label: "Agents", icon: Bot },
   { key: "billing", label: "Billing", icon: Wallet },
   { key: "audit", label: "Audit log", icon: Shield },
-  { key: "security", label: "Security", icon: ShieldCheck },
+  { key: "security", label: "Security", icon: ShieldCheckmark },
   { key: "admins", label: "Admins", icon: Shield },
 ];
 
@@ -87,12 +73,12 @@ export function AdminConsole() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={ShieldCheck}
+        icon={ShieldCheckmark}
         title="Admin"
         actions={
           me && (
             <Badge className="gap-1">
-              <ShieldCheck className="h-3 w-3" />
+              <ShieldCheckmark animate="none" className="size-3" />
               {me.role === "superadmin" ? "Superadmin" : "Support admin"}
               {me.viaEnv && " · root"}
             </Badge>
@@ -118,7 +104,7 @@ export function AdminConsole() {
                   : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
               )}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <Icon variant={tab === key ? "solid" : "outline"} className="size-3.5" />
               {label}
             </button>
           ))}
@@ -327,7 +313,7 @@ function UsersTab() {
                           toast(`Reactivated ${u.email}`);
                         }}
                       >
-                        <Play className="h-3.5 w-3.5" /> Reactivate
+                        <Play className="size-3.5" /> Reactivate
                       </Button>
                     ) : (
                       <ReasonAction
@@ -502,7 +488,7 @@ function UserAccountPanel({ clerkId }: { clerkId: string }) {
           <select
             value={target}
             onChange={(e) => setTarget(e.currentTarget.value)}
-            className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <option value="personal">Personal space</option>
             {account.workspaces.map((w) => (
@@ -702,8 +688,8 @@ function WorkspacesTab() {
                 <TableRow key={w._id}>
                   <TableCell className="whitespace-normal">
                     <div className="flex items-center gap-3">
-                      <span className="inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-muted">
-                        <Building2 className="h-4 w-4 text-muted-foreground" />
+                      <span className="inline-flex size-9 flex-shrink-0 items-center justify-center rounded-xl bg-muted">
+                        <Building animate="none" className="size-4 text-muted-foreground" />
                       </span>
                       <p className="truncate text-sm font-medium">{w.name}</p>
                     </div>
@@ -739,7 +725,7 @@ function WorkspacesTab() {
                           toast(`Reactivated ${w.name}`);
                         }}
                       >
-                        <Play className="h-3.5 w-3.5" /> Reactivate
+                        <Play className="size-3.5" /> Reactivate
                       </Button>
                     ) : (
                       <ReasonAction
@@ -795,7 +781,14 @@ function AgentsTab({ isSuper }: { isSuper: boolean }) {
             <TableRow key={a._id}>
               <TableCell className="whitespace-normal">
                 <div className="flex items-center gap-3">
-                  <ActorGlyph seed={a._id} name={a.name} size="sm" isAgent />
+                  <ActorGlyph
+                    seed={a._id}
+                    admetosAgentId={a.admetosAgentId}
+                    state={a.status === "paused" ? "paused" : a.online ? "idle" : "offline"}
+                    name={a.name}
+                    size="sm"
+                    isAgent
+                  />
                   <div className="min-w-0">
                     <p className="flex flex-wrap items-center gap-1.5 truncate text-sm font-medium">
                       {a.name}
@@ -853,11 +846,11 @@ function AgentsTab({ isSuper }: { isSuper: boolean }) {
                   >
                     {a.status === "active" ? (
                       <>
-                        <Pause className="h-3.5 w-3.5" /> Pause
+                        <Pause className="size-3.5" /> Pause
                       </>
                     ) : (
                       <>
-                        <Play className="h-3.5 w-3.5" /> Resume
+                        <Play className="size-3.5" /> Resume
                       </>
                     )}
                   </Button>
@@ -1082,9 +1075,9 @@ function BillingAdminTab({ isSuper }: { isSuper: boolean }) {
               >
                 <span
                   className={cn(
-                    "absolute top-0.5 h-5 w-5 rounded-full bg-background shadow-sm transition-transform",
+                    "absolute top-0.5 size-5 rounded-full bg-background shadow-sm transition-transform",
                     metering.enabled
-                      ? "translate-x-[1.375rem]"
+                      ? "translate-x-5.5"
                       : "translate-x-0.5",
                   )}
                 />
@@ -1184,7 +1177,7 @@ function SecurityTab({ isSuper }: { isSuper: boolean }) {
             <Card key={c.key} className="flex-row items-start gap-3 px-4 py-3">
               <span
                 className={cn(
-                  "mt-0.5 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full",
+                  "mt-0.5 inline-flex size-6 flex-shrink-0 items-center justify-center rounded-full",
                   c.status === "pass"
                     ? "bg-pastel-green text-foreground dark:text-black"
                     : c.status === "warn"
@@ -1193,9 +1186,9 @@ function SecurityTab({ isSuper }: { isSuper: boolean }) {
                 )}
               >
                 {c.status === "pass" ? (
-                  <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                  <Checkmark animate="none" className="size-3.5" />
                 ) : (
-                  <X className="h-3.5 w-3.5" strokeWidth={3} />
+                  <Dismiss animate="none" className="size-3.5" />
                 )}
               </span>
               <CardContent className="min-w-0 flex-1 p-0">
@@ -1346,7 +1339,7 @@ function AdminsTab({ isSuper }: { isSuper: boolean }) {
                 onChange={(e) =>
                   setRole(e.currentTarget.value as "superadmin" | "support")
                 }
-                className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <option value="support">Support (read + holds)</option>
                 <option value="superadmin">Superadmin (full)</option>
@@ -1381,8 +1374,8 @@ function AdminsTab({ isSuper }: { isSuper: boolean }) {
                 <TableRow key={a._id}>
                   <TableCell className="whitespace-normal">
                     <div className="flex items-center gap-3">
-                      <span className="inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-muted">
-                        <Shield className="h-4 w-4 text-muted-foreground" />
+                      <span className="inline-flex size-9 flex-shrink-0 items-center justify-center rounded-xl bg-muted">
+                        <Shield animate="none" className="size-4 text-muted-foreground" />
                       </span>
                       <p className="truncate text-sm font-medium">{a.email}</p>
                     </div>
@@ -1408,9 +1401,9 @@ function AdminsTab({ isSuper }: { isSuper: boolean }) {
                             toast(errMsg(err), { kind: "error" });
                           }
                         }}
-                        className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
+                        className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Delete className="size-4" />
                       </button>
                     </TableCell>
                   )}
@@ -1503,9 +1496,9 @@ function ReasonAction({
           setOpen(false);
           setReason("");
         }}
-        className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+        className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
       >
-        <X className="h-4 w-4" />
+        <Dismiss className="size-4" />
       </button>
     </form>
   );
@@ -1522,7 +1515,7 @@ function SearchBar({
 }) {
   return (
     <div className="relative w-full sm:max-w-xs">
-      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <Search animate="none" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         value={value}
         onChange={(e) => onChange(e.currentTarget.value)}
@@ -1540,7 +1533,7 @@ function Avatar({ name, img }: { name: string; img?: string }) {
       <img
         src={img}
         alt=""
-        className="h-9 w-9 flex-shrink-0 rounded-full object-cover"
+        className="size-9 flex-shrink-0 rounded-full object-cover"
       />
     );
   }
@@ -1563,7 +1556,7 @@ function SkeletonRows() {
       <div className="divide-y divide-border">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="flex items-center gap-3 px-4 py-3">
-            <div className="h-8 w-8 flex-shrink-0 animate-pulse rounded-full bg-muted" />
+            <div className="size-8 flex-shrink-0 animate-pulse rounded-full bg-muted" />
             <div
               className="h-3 animate-pulse rounded-full bg-muted"
               style={{ width: `${55 - i * 8}%` }}

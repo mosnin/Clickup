@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { useUser } from "@clerk/nextjs";
+import { useEffect, useInsertionEffect, useRef } from "react";
+import { useIdentity } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
 import { AnimatePresence, motion } from "motion/react";
 import { api } from "@convex/_generated/api";
@@ -42,14 +42,16 @@ export function usePresence(
 ): void {
   const heartbeat = useMutation(api.presence.heartbeat);
   const leave = useMutation(api.presence.leave);
-  const { user } = useUser();
+  const { user } = useIdentity();
   const name = user?.firstName || user?.fullName || "Someone";
   // Held in a ref so a change of `editing` doesn't restart the interval — it
   // should take effect on the next beat, not reset the clock.
   const editingRef = useRef(editing);
-  editingRef.current = editing;
   const nameRef = useRef(name);
-  nameRef.current = name;
+  useInsertionEffect(() => {
+    editingRef.current = editing;
+    nameRef.current = name;
+  });
 
   useEffect(() => {
     if (!surfaceId) return;
@@ -116,7 +118,7 @@ export function PresenceRail({
                   : `${v.name}${v.editing ? " is writing" : " is here"}`
               }
               className={cn(
-                "flex h-6 w-6 items-center justify-center rounded-full text-micro font-medium",
+                "flex size-6 items-center justify-center rounded-full text-micro font-medium",
                 v.actorType === "agent"
                   ? "bg-foreground text-background"
                   : "bg-brand-100 text-brand-700",
@@ -219,7 +221,7 @@ export function AgentEdge({
   return (
     <svg
       aria-hidden
-      className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+      className="pointer-events-none absolute inset-0 size-full overflow-visible"
     >
       <rect
         ref={pathRef}

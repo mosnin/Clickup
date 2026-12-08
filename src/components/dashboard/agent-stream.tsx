@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
@@ -51,11 +50,24 @@ export function AgentStream({
     limit: 60,
   });
 
+  // The orb is seeded by an agent's Admetos id when it has one, which the
+  // event does not carry; the visible-agents list (already subscribed on the
+  // screens this panel sits on) supplies it.
+  const visible = useQuery(api.agents.listForCurrentUser);
+  const admetosIds = new Map<string, string>();
+  for (const a of visible
+    ? [...visible.personal, ...visible.workspaces.flatMap((w) => w.agents)]
+    : []) {
+    if (a.admetosAgentId) admetosIds.set(a._id, a.admetosAgentId);
+  }
+
   const rows = (events ?? [])
     .filter((e) => e.actorType === "agent")
-    .map((e) => ({ ...e, id: e._id as string }));
-
-  const live = useJustChanged(rows[0]?.id);
+    .map((e) => ({
+      ...e,
+      id: e._id as string,
+      admetosAgentId: admetosIds.get(e.actorId),
+    }));
 
   if (events === undefined) {
     return (
@@ -70,13 +82,6 @@ export function AgentStream({
   return (
     <div className={cn("flex h-full min-h-0 flex-col", className)}>
       <div className="mb-3 flex items-center gap-2">
-        <span
-          aria-hidden
-          className={cn(
-            "h-1.5 w-1.5 rounded-full bg-muted-foreground/40 transition-all duration-300",
-            live && "scale-150 bg-[var(--color-pastel-green)]",
-          )}
-        />
         <span className="text-tiny font-medium uppercase tracking-wider text-muted-foreground">
           Agents, live
         </span>
@@ -114,6 +119,7 @@ function Row({
     scopeId: string;
     actorName: string;
     actorId: string;
+    admetosAgentId?: string;
     createdAt: number;
   };
 }) {
@@ -122,7 +128,13 @@ function Row({
 
   return (
     <div className="bento-tile flex items-center gap-2.5 rounded-xl px-2.5 py-2">
-      <ActorGlyph isAgent name={event.actorName} seed={event.actorId} size="sm" />
+      <ActorGlyph
+        isAgent
+        name={event.actorName}
+        seed={event.actorId}
+        admetosAgentId={event.admetosAgentId}
+        size="sm"
+      />
       <span className="min-w-0 flex-1 truncate text-mini">
         <span className="font-medium">{event.actorName}</span>{" "}
         <span className="text-muted-foreground">{eventLabel(event.type)}</span>{" "}
@@ -141,28 +153,3 @@ function Row({
   );
 }
 
-/**
- * True for a moment after `value` changes, false on first sight.
- *
- * First sight is excluded on purpose: a card that announces itself as live the
- * instant it mounts is announcing that it rendered, which is not news. It goes
- * off by itself so nothing has to remember to turn it off.
- */
-function useJustChanged(value: string | undefined, ms = 1400): boolean {
-  const [on, setOn] = useState(false);
-  const seen = useRef<string | undefined>(undefined);
-  const first = useRef(true);
-
-  useEffect(() => {
-    if (value === undefined || value === seen.current) return;
-    const wasFirst = first.current;
-    seen.current = value;
-    first.current = false;
-    if (wasFirst) return;
-    setOn(true);
-    const timer = setTimeout(() => setOn(false), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-
-  return on;
-}

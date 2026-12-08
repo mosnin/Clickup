@@ -13,7 +13,7 @@ import {
 } from "date-fns";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Add } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -24,8 +24,6 @@ import { taskPeekHref } from "@/components/dashboard/task-peek";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { useToast } from "@/components/toast";
 import {
-  PriorityDot,
-  type TaskPriority,
 } from "@/components/dashboard/priority";
 
 // One horizontal lane per assignee, task bars laid on a shared date axis —
@@ -476,7 +474,7 @@ function AddTaskButton({ listId }: { listId: Id<"lists"> }) {
         size="sm"
         onClick={() => setOpen(true)}
       >
-        <Plus className="h-4 w-4" /> Add task
+        <Add className="size-4" /> Add task
       </Button>
     );
   }
@@ -539,12 +537,6 @@ function UndatedChip({ task }: { task: Doc<"tasks"> }) {
       scroll={false}
       className="flex items-center gap-1 truncate rounded-full bg-muted px-2 py-1 text-xs text-foreground/80 transition-colors hover:bg-brand-100 hover:text-brand-700"
     >
-      {task.priority && (
-        <PriorityDot
-          priority={task.priority as TaskPriority}
-          className="h-1.5 w-1.5"
-        />
-      )}
       <span className="truncate">{task.title}</span>
     </Link>
   );

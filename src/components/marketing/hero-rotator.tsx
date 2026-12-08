@@ -50,7 +50,7 @@ export function HeroRotator() {
         <img
           src="/brand/operate-icon-white.svg"
           alt=""
-          className="h-[52%] w-[52%]"
+          className="size-[52%]"
         />
       </span>
       <span

@@ -15,7 +15,7 @@
 // fixed WIDTH, clamped against both ends, so the strip is the same size on
 // every page and the numbers move under a still frame instead.
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 
 /** A rendered slot: a page number, or a gap that stands for several. */

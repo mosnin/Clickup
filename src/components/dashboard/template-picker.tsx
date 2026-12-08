@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery } from "convex/react";
-import { X } from "lucide-react";
+import { Dismiss } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -55,12 +55,14 @@ export function TemplatePicker({
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
 
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (!open) {
       setSelected(null);
       setName("");
     }
-  }, [open]);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -103,9 +105,9 @@ export function TemplatePicker({
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="tap-target inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="tap-target inline-flex size-8 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <X className="h-4 w-4" />
+            <Dismiss className="size-4" />
           </button>
         </div>
 

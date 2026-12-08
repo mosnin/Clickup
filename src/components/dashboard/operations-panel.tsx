@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Plus, Trash2 } from "lucide-react";
+import { Add, Delete } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ import {
 } from "@/components/motion";
 import Counter, { placesFor } from "@/components/counter";
 import { errorMessage } from "@/lib/errors";
+import { formatDate } from "@/lib/dates";
 
 // Operations tab on the workspace page: the "is the machine running?"
 // surface for a team operating an agent labor force. Three rhythms in one
@@ -76,7 +77,7 @@ function inTime(ts: number): string {
   if (hr < 24) return `in ${hr}h`;
   const days = Math.floor(hr / 24);
   if (days < 7) return `in ${days}d`;
-  return new Date(ts).toLocaleDateString(undefined, {
+  return formatDate(ts, {
     month: "short",
     day: "numeric",
   });
@@ -244,7 +245,7 @@ function Switch({
     >
       <span
         className={cn(
-          "inline-block h-4 w-4 rounded-full bg-background shadow-xs transition-transform",
+          "inline-block size-4 rounded-full bg-background shadow-xs transition-transform",
           checked ? "translate-x-4" : "translate-x-1",
         )}
       />
@@ -532,7 +533,7 @@ function BlueprintsSection({
             />
           ) : (
             <Button size="sm" onClick={() => setCreating(true)}>
-              <Plus className="h-4 w-4" /> New blueprint
+              <Add className="size-4" /> New blueprint
             </Button>
           )}
         </div>
@@ -597,9 +598,9 @@ function BlueprintsSection({
                       title={`Delete ${bp.name}`}
                       aria-label={`Delete ${bp.name}`}
                       onClick={() => deleteBlueprint(bp)}
-                      className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
+                      className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Delete className="size-3.5" />
                     </button>
                   </div>
                 </div>

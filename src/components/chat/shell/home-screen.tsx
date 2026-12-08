@@ -13,8 +13,8 @@
 // count.
 
 import Link from "next/link";
-import { useUser } from "@clerk/nextjs";
-import { FileText, Hash, Lock } from "lucide-react";
+import { useIdentity } from "@/lib/identity";
+import { DocumentText, Lock, NumberSymbol } from "@/components/jiggicons";
 import { timeAgo } from "@/lib/time";
 import { Stagger, StaggerItem } from "@/components/motion";
 import type { ChatChannelSummary } from "@/lib/buzz/channel-types";
@@ -28,7 +28,7 @@ import { title, unreadMark } from "./sections";
 export function ChatHomeScreen() {
   const { channels, error } = useChannels();
   const { scope, scopeName } = useChatShell();
-  const { user } = useUser();
+  const { user } = useIdentity();
 
   const waiting = (channels ?? [])
     .filter((c) => c.joined && c.archivedAt === undefined)
@@ -118,9 +118,6 @@ function WaitingRow({ channel }: { channel: ChatChannelSummary }) {
       {mark.kind === "count" ? (
         <span className="chat-badge shrink-0">{mark.label}</span>
       ) : null}
-      {mark.kind === "dot" ? (
-        <span className="chat-dot shrink-0" aria-hidden />
-      ) : null}
     </Link>
   );
 }
@@ -152,9 +149,9 @@ function WaitingGlyph({
   }
   const Glyph =
     channel.kind === "forum"
-      ? FileText
+      ? DocumentText
       : channel.visibility === "private"
         ? Lock
-        : Hash;
-  return <Glyph aria-hidden className="chat-quiet size-4 shrink-0" />;
+        : NumberSymbol;
+  return <Glyph animate="none" aria-hidden className="chat-quiet size-4 shrink-0" />;
 }

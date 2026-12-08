@@ -5,8 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
-import { Orb } from "@/components/dashboard/orb";
+import { AgentMark } from "@/components/agent-orb/agent-mark";
 import { cn } from "@/lib/utils";
+import { Reveal06 } from "@/components/reveal-06/Reveal06";
 import GradientText from "@/components/gradient-text";
 import { BorderBeam } from "@/components/ui/beam";
 import {
@@ -14,7 +15,6 @@ import {
   EASE,
   motion,
   MotionConfig,
-  PresenceDot,
   SPRING,
 } from "@/components/motion";
 
@@ -54,7 +54,7 @@ export function OnboardingFlow({ firstName }: { firstName: string }) {
             <div className="flex items-center gap-2.5">
               <span
                 aria-hidden
-                className="inline-block h-3.5 w-3.5 rounded bg-foreground"
+                className="inline-block size-3.5 rounded bg-foreground"
               />
               <span className="text-mini font-extrabold uppercase tracking-[0.22em]">
                 operate.to
@@ -145,7 +145,7 @@ function Aurora() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0">
       <motion.span
-        className="absolute -left-32 -top-24 h-[32rem] w-[32rem] rounded-full opacity-50 blur-3xl dark:opacity-[0.16]"
+        className="absolute -left-32 -top-24 h-128 w-128 rounded-full opacity-50 blur-3xl dark:opacity-[0.16]"
         style={{
           background:
             "radial-gradient(closest-side, var(--color-pastel-blue), transparent 70%)",
@@ -154,7 +154,7 @@ function Aurora() {
         transition={{ duration: 22, repeat: Infinity, ease: "easeInOut" }}
       />
       <motion.span
-        className="absolute -right-24 top-1/3 h-[28rem] w-[28rem] rounded-full opacity-45 blur-3xl dark:opacity-[0.14]"
+        className="absolute -right-24 top-1/3 h-112 w-112 rounded-full opacity-45 blur-3xl dark:opacity-[0.14]"
         style={{
           background:
             "radial-gradient(closest-side, var(--color-pastel-purple), transparent 70%)",
@@ -163,7 +163,7 @@ function Aurora() {
         transition={{ duration: 28, repeat: Infinity, ease: "easeInOut" }}
       />
       <motion.span
-        className="absolute -bottom-32 left-1/3 h-[26rem] w-[26rem] rounded-full opacity-40 blur-3xl dark:opacity-[0.12]"
+        className="absolute -bottom-32 left-1/3 h-104 w-104 rounded-full opacity-40 blur-3xl dark:opacity-[0.12]"
         style={{
           background:
             "radial-gradient(closest-side, var(--color-pastel-pink), transparent 70%)",
@@ -409,7 +409,7 @@ function LivePreview({
         <motion.span
           layout
           className={cn(
-            "inline-block h-3 w-3 rounded transition-colors duration-300",
+            "inline-block size-3 rounded transition-colors duration-300",
             workspaceName.trim() ? "bg-[#6366f1]" : "bg-foreground/15",
           )}
         />
@@ -434,7 +434,7 @@ function LivePreview({
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.15 + i * 0.08, duration: 0.4, ease: EASE }}
             >
-              <span className="inline-block h-3 w-3 rounded-full border-2 border-border" />
+              
               <span className="truncate text-mini text-foreground/70">{t}</span>
             </motion.div>
           ))}
@@ -451,10 +451,9 @@ function LivePreview({
           >
             <BeamWhen active={stage === "live"}>
             <div className="flex items-center gap-2.5 rounded-xl bg-background px-3 py-2.5">
-              <Orb
-                seed={agentName.trim() || "Your agent"}
-                label={agentName.trim() || "Your agent"}
-                size="sm"
+              <AgentMark
+                id={agentName.trim() || "Your agent"}
+                px={32}
               />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">
@@ -464,7 +463,6 @@ function LivePreview({
                   {stage === "live" ? "Online" : "Ready to connect"}
                 </p>
               </div>
-              <PresenceDot online={stage === "live"} />
             </div>
             </BeamWhen>
           </motion.div>
@@ -570,7 +568,7 @@ function BuildStep({
           >
             {done ? (
               <>
-                <GradientText>{agentName}</GradientText> is online.
+                <Reveal06>{agentName} is online.</Reveal06>
               </>
             ) : (
               "Building your mission control…"
@@ -590,15 +588,6 @@ function BuildStep({
                 transition={{ duration: 0.4, ease: EASE, delay: i * 0.06 }}
                 className="flex items-center gap-3 text-sm"
               >
-                <motion.span
-                  initial={false}
-                  animate={{
-                    opacity: reached ? 1 : 0.3,
-                    scale: reached ? 1 : 0.7,
-                  }}
-                  transition={SPRING}
-                  className="inline-block h-2.5 w-2.5 rounded-full bg-foreground"
-                />
                 <span className={reached ? "" : "text-muted-foreground"}>
                   {label}
                 </span>

@@ -1,7 +1,7 @@
 "use client";
 
 import gsap from "gsap";
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search } from "@/components/jiggicons";
 import { Container, Eyebrow } from "@/components/marketing/ui";
 import { DUR, EASE_OUT, useGsap } from "@/components/marketing/gsap";
 import GradientText from "@/components/gradient-text";
@@ -137,16 +137,16 @@ export function CalendarShowcase() {
           <div className="flex items-center gap-3 border-b border-white/[0.07] px-4 py-3">
             <div className="flex items-center gap-1" aria-hidden>
               <span className="grid size-6 place-items-center rounded-md bg-white/[0.06] text-white/45">
-                <ChevronLeft className="size-3.5" />
+                <ChevronLeft animate="none" className="size-3.5" />
               </span>
               <span className="grid size-6 place-items-center rounded-md bg-white/[0.06] text-white/45">
-                <ChevronRight className="size-3.5" />
+                <ChevronRight animate="none" className="size-3.5" />
               </span>
             </div>
             <p className="text-sm font-medium text-white">July 14 – 18</p>
             <div className="ml-auto flex items-center gap-2">
               <span className="hidden items-center gap-2 rounded-full bg-white/[0.06] px-3 py-1.5 text-tiny text-white/45 sm:flex">
-                <Search className="size-3" aria-hidden />
+                <Search animate="none" className="size-3" aria-hidden />
                 Search tasks
               </span>
               <span className="rounded-full bg-white/[0.06] px-2.5 py-1.5 text-tiny text-white/70">
@@ -202,10 +202,7 @@ export function CalendarShowcase() {
                     className="flex items-center justify-between gap-2"
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        aria-hidden
-                        className={cn("size-2 shrink-0 rounded-full", layer.dot)}
-                      />
+                      
                       <span
                         className={cn(
                           "truncate text-xs",
@@ -224,7 +221,7 @@ export function CalendarShowcase() {
                     >
                       <span
                         className={cn(
-                          "block size-2.5 rounded-full bg-white transition-transform",
+                          "block size-2.5 rounded-[inherit] bg-white transition-transform",
                           layer.on ? "translate-x-2.5" : "translate-x-0",
                         )}
                       />
@@ -256,7 +253,7 @@ export function CalendarShowcase() {
             {/* Week grid — keeps real column widths and pans inside its own
                 rail on narrow screens. */}
             <div className="overflow-x-auto overscroll-x-contain">
-              <div className="min-w-[560px]">
+              <div className="min-w-140">
                 <div className="grid grid-cols-[44px_repeat(5,minmax(0,1fr))] border-b border-white/[0.07]">
                   <div />
                   {DAYS.map((day) => (
@@ -287,7 +284,7 @@ export function CalendarShowcase() {
                     {HOURS.map((hour) => (
                       <div
                         key={hour}
-                        className="h-[72px] pr-2 pt-1 text-right text-micro text-white/30"
+                        className="h-18 pr-2 pt-1 text-right text-micro text-white/30"
                       >
                         {hour}
                       </div>
@@ -302,7 +299,7 @@ export function CalendarShowcase() {
                       {HOURS.map((hour) => (
                         <div
                           key={hour}
-                          className="h-[72px] border-b border-white/[0.05]"
+                          className="h-18 border-b border-white/[0.05]"
                         />
                       ))}
                       {EVENTS.filter((e) => e.day === dayIndex).map((event) => (
@@ -336,10 +333,7 @@ export function CalendarShowcase() {
           {/* Footer bar */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/[0.07] px-4 py-3 text-tiny">
             <span className="flex items-center gap-2 text-white/60">
-              <span
-                aria-hidden
-                className="size-1.5 animate-breathe rounded-full bg-emerald-400"
-              />
+              
               Drag an event to reschedule — it writes the task&apos;s due date
             </span>
             <span className="ml-auto text-white/45">Sprint 14 · day 3 of 10</span>

@@ -12,6 +12,7 @@
 // under the cursor of the person about to click it.
 
 import type { ChatReaction } from "@/lib/buzz/message-types";
+import { LiveNumber } from "@/components/dashboard/live-number";
 import { cn } from "@/lib/utils";
 import { reactionLabel } from "./reaction-algebra";
 
@@ -58,7 +59,8 @@ export function MessageReactions({
             ) : (
               <span aria-hidden>{reaction.emoji}</span>
             )}
-            <span>{reaction.count}</span>
+            {/* The count rolls when somebody joins or leaves (NumberFlow). */}
+            <LiveNumber value={reaction.count} />
           </button>
         </li>
       ))}

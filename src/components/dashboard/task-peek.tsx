@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { JiggiconHandle } from "jiggicons-react";
+import { playIcon } from "@/lib/icon-play";
+import { CompletionTick } from "@/components/dashboard/completion-tick";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowUpRight, X } from "lucide-react";
+import { ArrowUpRight, Dismiss } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -118,6 +121,8 @@ function TaskPeekBody({
     [assignable],
   );
 
+  const tick = useRef<JiggiconHandle>(null);
+
   if (task === undefined || statuses === undefined) {
     return (
       <div className="space-y-4 p-6">
@@ -154,7 +159,9 @@ function TaskPeekBody({
 
   async function onToggle() {
     try {
+      const completing = !isDone;
       await toggleComplete({ taskId });
+      if (completing) playIcon(tick.current);
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
       toast(
@@ -172,41 +179,30 @@ function TaskPeekBody({
           type="button"
           onClick={onToggle}
           aria-label={isDone ? "Mark task open" : "Mark task complete"}
-          className="tap-target inline-flex h-5 w-5 items-center justify-center rounded-full border-2 transition-colors"
+          className="tap-target inline-flex size-5 items-center justify-center rounded-full border-2 transition-colors"
           style={{
             borderColor: status?.color ?? "var(--color-border)",
             backgroundColor: isDone ? status?.color : "transparent",
           }}
         >
-          {isDone && (
-            <svg viewBox="0 0 16 16" className="h-3 w-3 text-white" aria-hidden>
-              <path
-                d="M3 8.5l3 3 7-7"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                fill="none"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          )}
+          <CompletionTick ref={tick} done={isDone} />
         </button>
         <div className="ml-auto flex items-center gap-1">
           <Link
             href={`/dashboard/l/${listId}/t/${taskId}`}
-            className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
             aria-label="Open full task page"
             title="Open full task page"
           >
-            <ArrowUpRight className="h-4 w-4" />
+            <ArrowUpRight className="size-4" />
           </Link>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <X className="h-4 w-4" />
+            <Dismiss className="size-4" />
           </button>
         </div>
       </div>

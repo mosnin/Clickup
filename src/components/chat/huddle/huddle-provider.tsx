@@ -24,6 +24,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useInsertionEffect,
   useMemo,
   useReducer,
   useRef,
@@ -180,8 +181,12 @@ export function HuddleProvider({
   // The session as of this render, for callbacks that must not re-create
   // themselves on every phase change — the same trick `use-typing.ts` uses so
   // an Ably stream is not torn down whenever a parent re-renders.
+  // Written in an insertion effect, not during render, so a render React
+  // discards cannot leak a session no commit ever showed.
   const current = useRef(session);
-  current.current = session;
+  useInsertionEffect(() => {
+    current.current = session;
+  });
 
   /**
    * Change the session, and make the change visible to callbacks **now**.
@@ -288,7 +293,9 @@ export function HuddleProvider({
     [scope, channelId, selfPubkey, selfName, sendCaptionAction],
   );
   const sendCaptionRef = useRef(sendCaption);
-  sendCaptionRef.current = sendCaption;
+  useInsertionEffect(() => {
+    sendCaptionRef.current = sendCaption;
+  });
 
 
   const disconnectMedia = useCallback(() => {
@@ -641,6 +648,10 @@ export function HuddleProvider({
     // between their own join landing and the subscription delivering it, which
     // is a window every join passes through.
     if (!snapshot || snapshot.live) return;
+    // The ending arrives as query data, not as an event, and leaving the
+    // LiveKit room is a side effect render cannot perform; the state it
+    // clears belongs to that room, so it is cleared with it.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     disconnectMedia();
     apply({ type: "teardown" });
     setCaptions([]);

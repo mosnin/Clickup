@@ -116,7 +116,7 @@ export function GalleryTile({
     >
       <span
         className={cn(
-          "flex min-h-[104px] flex-1 items-center justify-center p-3 transition-colors",
+          "flex min-h-26 flex-1 items-center justify-center p-3 transition-colors",
           selected ? "bg-muted/40" : "bg-transparent",
         )}
       >

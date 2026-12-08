@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useInsertionEffect, useMemo, useRef } from "react";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { buildExtensions, type MentionSuggestion } from "./extensions";
 import { SelectionToolbar } from "./selection-toolbar";
@@ -34,6 +34,7 @@ export function PageBodyEditor({
   onReady,
   onOpenPageLink,
   uploadImage,
+  resolveImage,
 }: {
   markdown: string;
   editable?: boolean;
@@ -47,21 +48,32 @@ export function PageBodyEditor({
   onOpenPageLink?: (title: string, pageId: string | null) => void;
   /** Store an image and return its URL, or null if the upload failed. */
   uploadImage?: (file: File) => Promise<string | null>;
+  /** A short-lived URL for an image stored as an Admetos Drive URN. */
+  resolveImage?: (urn: string) => Promise<string | null>;
 }) {
+  // Opted out of the compiler: Tiptap's extensions are built once and read
+  // the latest props through refs when they run, which it cannot prove.
+  "use no memo";
   // The suggestion menus read these on every keystroke. Refs, not closure
   // captures, because the extensions are built once and would otherwise
   // pin the first render's lists forever.
   const mentionsRef = useRef(mentionables);
-  mentionsRef.current = mentionables;
   const titlesRef = useRef(pageTitles);
-  titlesRef.current = pageTitles;
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
   const openLinkRef = useRef(onOpenPageLink);
-  openLinkRef.current = onOpenPageLink;
   const uploadRef = useRef(uploadImage);
-  uploadRef.current = uploadImage;
+  const resolveRef = useRef(resolveImage);
+  useInsertionEffect(() => {
+    mentionsRef.current = mentionables;
+    titlesRef.current = pageTitles;
+    onChangeRef.current = onChange;
+    openLinkRef.current = onOpenPageLink;
+    uploadRef.current = uploadImage;
+    resolveRef.current = resolveImage;
+  });
 
+  // The refs below are read inside Tiptap callbacks, never during render.
+  /* eslint-disable react-hooks/refs */
   const extensions = useMemo(() => {
     const mentionSuggestion = {
       char: "@",
@@ -199,10 +211,13 @@ export function PageBodyEditor({
         },
         uploadImage: (file) =>
           uploadRef.current?.(file) ?? Promise.resolve(null),
+        resolveImage: (urn) =>
+          resolveRef.current?.(urn) ?? Promise.resolve(null),
       }),
       PageLinkSuggestion.configure({ suggestion: pageLinkSuggestion }),
     ];
   }, []);
+  /* eslint-enable react-hooks/refs */
 
   const editor = useEditor({
     extensions,
@@ -240,12 +255,14 @@ export function PageBodyEditor({
   }, [editor, editable]);
 
   const onReadyRef = useRef(onReady);
-  onReadyRef.current = onReady;
+  useInsertionEffect(() => {
+    onReadyRef.current = onReady;
+  });
   useEffect(() => {
     if (editor) onReadyRef.current?.(editor);
   }, [editor]);
 
-  if (!editor) return <div className="page-prose min-h-[24rem]" />;
+  if (!editor) return <div className="page-prose min-h-96" />;
 
   return (
     <>

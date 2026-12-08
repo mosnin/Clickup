@@ -4,35 +4,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatedBadge } from "@/components/beui/animated-badge";
 import { useEffect, useMemo, useState } from "react";
-import { UserButton } from "@clerk/nextjs";
+import { AccountButton, useIdentity } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
-import {
-  Bot,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Columns3,
-  FileText,
-  Folder,
-  FolderInput,
-  Inbox,
-  LayoutGrid,
-  List as ListIcon,
-  Lock,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  Star,
-  Trash2,
-  X,
-  Boxes,
-} from "lucide-react";
+import { Add, Bot, BoxMultiple, Checkmark, ChevronDown, ChevronRight, Delete, Dismiss, DocumentText, Edit, Folder, FolderArrowRight, Grid, LayoutColumnThree, List, Lock, MailInbox, More, PaintBrush, ReOrderDotsHorizontal, Search, ShieldCheckmark, Star } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
+import { SpecialistDock } from "@/components/dashboard/specialist-dock";
 import { useCustomize } from "@/components/appearance/customize-provider";
 import {
   Branch,
@@ -82,6 +60,9 @@ import { errorMessage } from "@/lib/errors";
 import { useProjectExpanded } from "@/lib/project-collapse";
 import { useNav } from "@/lib/use-nav";
 import { userSpacesFromTree } from "@/lib/user-spaces";
+import { useClientValue } from "@/lib/use-client-value";
+import { useMediaQuery } from "usehooks-ts";
+import { useAppearance } from "@/components/appearance/appearance-provider";
 
 type SidebarTree = NonNullable<ReturnType<typeof useTreeQuery>>;
 type SpaceNode = SidebarTree["workspaces"][number]["spaces"][number];
@@ -111,7 +92,20 @@ function useTreeQuery() {
 
 export function DashboardSidebar() {
   const pathname = usePathname();
-  const { setOpenMobile } = useSidebar();
+  const { setOpenMobile, setRailLock } = useSidebar();
+  const { appearance } = useAppearance();
+
+  // The narrow-desktop floor: between the phone drawer and 980px the nav is an
+  // icon rail, so the content card keeps the width it needs. Only for a nav
+  // in the flow (left or right); a floating panel or the dock has its own
+  // answer to a small window, and locking either closed would hide it.
+  const narrow = useMediaQuery("(min-width: 768px) and (max-width: 979px)");
+  const inFlow =
+    appearance.sidebarPosition === "left" ||
+    appearance.sidebarPosition === "right";
+  useEffect(() => {
+    setRailLock(narrow && inFlow);
+  }, [narrow, inFlow, setRailLock]);
 
   // Close the mobile drawer on every navigation — covers every link in the
   // tree (nav items, favorites, spaces/projects/lists, docs, whiteboards,
@@ -213,11 +207,7 @@ function SidebarHeaderSwitcher() {
         aria-hidden
         className="mx-auto mb-1 hidden h-3 w-8 cursor-grab touch-none items-center justify-center rounded-full text-muted-foreground/40 transition-colors hover:bg-sidebar-accent hover:text-foreground active:cursor-grabbing md:flex"
       >
-        <svg viewBox="0 0 16 4" className="h-1 w-4" aria-hidden>
-          {[2, 8, 14].map((x) => (
-            <circle key={x} cx={x} cy="2" r="1" fill="currentColor" />
-          ))}
-        </svg>
+        <ReOrderDotsHorizontal animate="none" aria-hidden className="size-4" />
       </span>
       <DropdownMenu>
         <DropdownMenuTrigger className="flex w-full min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-2 text-left outline-none hover:bg-sidebar-accent group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:pr-1">
@@ -239,10 +229,10 @@ function SidebarHeaderSwitcher() {
                   label="My workspace"
                   shape="squircle"
                   size="xs"
-                  className="mr-1 h-5 w-5 text-micro"
+                  className="mr-1 size-5 text-micro"
                 />
                 <span className="truncate">My workspace</span>
-                {ctx.kind === "personal" && <Check className="ml-auto size-4" />}
+                {ctx.kind === "personal" && <Checkmark animate="none" className="ml-auto size-4" />}
               </Link>
             </DropdownMenuItem>
           )}
@@ -254,21 +244,21 @@ function SidebarHeaderSwitcher() {
                   label={ws.name}
                   shape="squircle"
                   size="xs"
-                  className="mr-1 h-5 w-5 text-micro"
+                  className="mr-1 size-5 text-micro"
                 />
                 <span className="min-w-0 flex-1 truncate">{ws.name}</span>
                 <span className="flex-shrink-0 text-micro uppercase tracking-wider text-muted-foreground">
                   {ws.role}
                 </span>
                 {ctx.kind === "workspace" && ctx.workspace._id === ws._id && (
-                  <Check className="ml-1 size-4 flex-shrink-0" />
+                  <Checkmark animate="none" className="ml-1 size-4 flex-shrink-0" />
                 )}
               </Link>
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setWsDialogOpen(true)}>
-            <Plus className="size-4" />
+            <Add className="size-4" />
             New workspace
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -285,16 +275,26 @@ function SidebarContentBody() {
   const ctx = useCurrentContext(tree);
   // Whose default applies. A personal space answers for itself; inside a
   // workspace, the workspace's curated nav is the layer under yours.
+  const currentClerkId = tree?.currentClerkId;
   const navScope = useMemo(
     () =>
       ctx.kind === "workspace"
         ? { parentType: "workspace" as const, parentId: ctx.workspace._id as string }
-        : tree?.currentClerkId
-          ? { parentType: "user" as const, parentId: tree.currentClerkId }
+        : currentClerkId
+          ? { parentType: "user" as const, parentId: currentClerkId }
           : undefined,
-    [ctx, tree?.currentClerkId],
+    [ctx, currentClerkId],
   );
   const { items: navItems } = useNav(navScope);
+  // The Admetos orgs the person's workspaces mirror: the dock serves the one
+  // they signed in to, and only if it is one of these.
+  const dockOrgs = useMemo(
+    () =>
+      (tree?.workspaces ?? []).flatMap((w) =>
+        typeof w.admetosOrgId === "string" ? [w.admetosOrgId] : [],
+      ),
+    [tree],
+  );
 
   return (
     <SidebarContent>
@@ -331,6 +331,8 @@ function SidebarContentBody() {
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
+
+      <SpecialistDock orgIds={dockOrgs} />
 
       {/* The tree folds away, and the rail opens SPARSE.
 
@@ -399,7 +401,7 @@ function NavMenuItem({
           destination by hue that cannot identify it without one. */}
       <SidebarMenuButton asChild isActive={active} tooltip={label}>
         <Link href={href} aria-current={active ? "page" : undefined}>
-          <Icon />
+          <Icon variant={active ? "solid" : "outline"} />
           <span>{label}</span>
         </Link>
       </SidebarMenuButton>
@@ -426,7 +428,7 @@ function InboxMenuItem() {
         <Link href="/dashboard/inbox" aria-current={active ? "page" : undefined}>
           {/* No per-destination hue — the chip rules colour every glyph the
               same way, and cyan here was the one leftover breaking that. */}
-          <Inbox />
+          <MailInbox variant={active ? "solid" : "outline"} />
           <span>Inbox</span>
         </Link>
       </SidebarMenuButton>
@@ -466,23 +468,26 @@ function InboxMenuItem() {
  */
 const SPACES_OPEN_KEY = "sidebar_spaces_open";
 
+function readSpacesOpen(): boolean {
+  try {
+    return localStorage.getItem(SPACES_OPEN_KEY) === "true";
+  } catch {
+    // Storage denied = the default, which is fine.
+    return false;
+  }
+}
+
 function SpacesDisclosure({ children }: { children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    try {
-      setOpen(localStorage.getItem(SPACES_OPEN_KEY) === "true");
-    } catch {
-      // Storage denied = the default, which is fine.
-    }
-  }, []);
+  // Read on the client only; a toggle since wins over what was stored.
+  const stored = useClientValue(readSpacesOpen, false);
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? stored;
   const toggle = () => {
-    setOpen((cur) => {
-      const next = !cur;
-      try {
-        localStorage.setItem(SPACES_OPEN_KEY, String(next));
-      } catch {}
-      return next;
-    });
+    const next = !open;
+    setChosen(next);
+    try {
+      localStorage.setItem(SPACES_OPEN_KEY, String(next));
+    } catch {}
   };
   return (
     <>
@@ -496,7 +501,7 @@ function SpacesDisclosure({ children }: { children: React.ReactNode }) {
                 aria-expanded={open}
                 tooltip="Your spaces"
               >
-                <Boxes />
+                <BoxMultiple />
                 <span className="flex-1">Your spaces</span>
                 <ChevronRight
                   aria-hidden
@@ -542,14 +547,10 @@ function FavoritesGroup() {
                         label={f.name}
                         shape="squircle"
                         size="xs"
-                        className="h-4 w-4 text-micro"
+                        className="size-4 text-micro"
                       />
                     ) : f.color ? (
-                      <span
-                        aria-hidden
-                        className="inline-block size-2 flex-shrink-0 rounded-full"
-                        style={{ backgroundColor: f.color }}
-                      />
+                      null
                     ) : (
                       <Star className="size-3.5" aria-hidden />
                     )}
@@ -572,7 +573,7 @@ function FavoritesGroup() {
                     }
                   }}
                 >
-                  <Star className="fill-current" aria-hidden />
+                  <Star variant="solid" aria-hidden />
                 </SidebarMenuAction>
               </SidebarMenuItem>
             );
@@ -667,7 +668,7 @@ function WorkspaceTreeGroup({
     <SidebarGroup>
       <SidebarGroupLabel>Spaces</SidebarGroupLabel>
       <SidebarGroupAction aria-label="New space" onClick={() => setAddingSpace(true)}>
-        <Plus />
+        <Add />
       </SidebarGroupAction>
       <SidebarGroupContent>
         <SidebarMenu>
@@ -698,7 +699,7 @@ function WorkspaceTreeGroup({
           {workspace.spaces.length === 0 && !addingSpace && (
             <SidebarMenuItem>
               <SidebarMenuButton type="button" onClick={() => setAddingSpace(true)}>
-                <Plus />
+                <Add />
                 <span className="text-muted-foreground">New space</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -743,12 +744,12 @@ const ADD_LABEL: Record<string, string> = {
 };
 
 const SPACE_CREATE_ITEMS = [
-  { k: "list" as const, icon: ListIcon, label: "List" },
-  { k: "page" as const, icon: FileText, label: "Page" },
-  { k: "board" as const, icon: LayoutGrid, label: "Whiteboard" },
+  { k: "list" as const, icon: List, label: "List" },
+  { k: "page" as const, icon: DocumentText, label: "Page" },
+  { k: "board" as const, icon: Grid, label: "Whiteboard" },
   {
     k: "template" as const,
-    icon: Columns3,
+    icon: LayoutColumnThree,
     label: "New list from template",
   },
   { k: "project" as const, icon: Folder, label: "Project" },
@@ -773,7 +774,7 @@ function SpaceCreateMenu({
           // list" for a space, so it must never be hover-gated on mobile.
           className="tap-target flex size-5 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 group-data-[collapsible=icon]:hidden sm:opacity-0 sm:group-hover/space:opacity-100"
         >
-          <Plus className="size-3.5" />
+          <Add className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-48">
@@ -886,10 +887,10 @@ function SpaceTree({
               color={space.color}
               shape="squircle"
               size="xs"
-              className="h-4 w-4 text-micro"
+              className="size-4 text-micro"
             />
             <span className="truncate">{visibleName}</span>
-            {space.private && <Lock className="ml-auto size-3 flex-shrink-0" aria-hidden />}
+            {space.private && <Lock animate="none" className="ml-auto size-3 flex-shrink-0" aria-hidden />}
           </Link>
         </SidebarMenuButton>
         <SpaceCreateMenu
@@ -921,7 +922,7 @@ function SpaceTree({
               <p className="px-1 pb-1 text-xs text-muted-foreground">Nothing here yet.</p>
               <SidebarMenuSubButton asChild size="sm">
                 <button type="button" onClick={() => setAdding("list")}>
-                  <Plus />
+                  <Add />
                   <span>Add a list</span>
                 </button>
               </SidebarMenuSubButton>
@@ -982,12 +983,12 @@ function TreeRow({
   className?: string;
   children: React.ReactNode;
 }) {
-  const hover = useTreeHover();
+  const { ref, onMouseEnter } = useTreeHover();
   return (
     <div
       className={cn("relative z-10 flex min-w-0 items-center gap-0.5", className)}
-      onMouseEnter={hover.onMouseEnter}
-      ref={hover.ref}
+      onMouseEnter={onMouseEnter}
+      ref={ref}
     >
       {children}
     </div>
@@ -1016,7 +1017,7 @@ function RowMenu({
           // actions unreachable on mobile entirely.
           className="tap-target flex size-5 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100"
         >
-          <MoreHorizontal className="size-3.5" />
+          <More className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-44">
@@ -1102,7 +1103,7 @@ function ProjectTree({
             href={`/dashboard/p/${project._id}`}
             className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-sm text-sidebar-foreground/80 hover:text-sidebar-foreground"
           >
-            <Folder className="size-3.5 flex-shrink-0" aria-hidden />
+            <Folder animate="none" className="size-3.5 flex-shrink-0" aria-hidden />
             <span className="truncate">{project.name}</span>
           </Link>
         )}
@@ -1114,11 +1115,11 @@ function ProjectTree({
                 setAddingList(true);
               }}
             >
-              <Plus className="text-muted-foreground" />
+              <Add className="text-muted-foreground" />
               New list
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setRenaming(true)}>
-              <Pencil className="text-muted-foreground" />
+              <Edit className="text-muted-foreground" />
               Rename
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -1136,7 +1137,7 @@ function ProjectTree({
                 );
               }}
             >
-              <Trash2 className="text-muted-foreground" />
+              <Delete className="text-muted-foreground" />
               Delete project
             </DropdownMenuItem>
           </RowMenu>
@@ -1184,7 +1185,7 @@ function ProjectTree({
               </p>
               <SidebarMenuSubButton asChild size="sm">
                 <button type="button" onClick={() => setAddingList(true)}>
-                  <Plus />
+                  <Add />
                   <span>Add a list</span>
                 </button>
               </SidebarMenuSubButton>
@@ -1273,7 +1274,7 @@ function ListSubItem({
             onClick={() => setMoving(false)}
             className="tap-target flex size-5 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-sidebar-accent-foreground"
           >
-            <X className="size-3.5" />
+            <Dismiss className="size-3.5" />
           </button>
         </div>
       </SidebarMenuSubItem>
@@ -1285,7 +1286,7 @@ function ListSubItem({
       <TreeRow className="group/row">
         <SidebarMenuSubButton asChild isActive={active} className="min-w-0 flex-1">
           <Link href={`/dashboard/l/${listId}`} aria-current={active ? "page" : undefined}>
-            <ListIcon aria-hidden />
+            <List animate="none" variant={active ? "solid" : "outline"} aria-hidden />
             <span className="truncate">{name}</span>
           </Link>
         </SidebarMenuSubButton>
@@ -1294,11 +1295,11 @@ function ListSubItem({
             disabled={destinations.length === 0}
             onSelect={() => setMoving(true)}
           >
-            <FolderInput className="text-muted-foreground" />
+            <FolderArrowRight className="text-muted-foreground" />
             Move…
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setRenaming(true)}>
-            <Pencil className="text-muted-foreground" />
+            <Edit className="text-muted-foreground" />
             Rename
           </DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -1311,7 +1312,7 @@ function ListSubItem({
               });
             }}
           >
-            <Trash2 className="text-muted-foreground" />
+            <Delete className="text-muted-foreground" />
             Delete list
           </DropdownMenuItem>
         </RowMenu>
@@ -1341,7 +1342,7 @@ function PageSubItem({
           // handed it with the work.
           title={pinned ? `${title} — agents get this with the work` : title}
         >
-          <FileText aria-hidden />
+          <DocumentText animate="none" variant={active ? "solid" : "outline"} aria-hidden />
           <span className="truncate">{title}</span>
           {pinned && (
             <span className="ml-auto flex-shrink-0 text-micro uppercase tracking-wider text-muted-foreground">
@@ -1367,7 +1368,7 @@ function WhiteboardSubItem({
     <SidebarMenuSubItem>
       <SidebarMenuSubButton asChild isActive={active}>
         <Link href={`/dashboard/wb/${whiteboardId}`} aria-current={active ? "page" : undefined}>
-          <LayoutGrid aria-hidden />
+          <Grid animate="none" variant={active ? "solid" : "outline"} aria-hidden />
           <span className="truncate">{title}</span>
         </Link>
       </SidebarMenuSubButton>
@@ -1381,14 +1382,15 @@ function SidebarFooterBody() {
   // Collapsed icon rail: fall back to ThemeToggle's own compact single-
   // button variant instead of hiding the control outright (mobile always
   // renders the full sheet, so it never reports "collapsed").
-  const { state, isMobile } = useSidebar();
+  const { state, isMobile, railLock } = useSidebar();
   const collapsed = !isMobile && state === "collapsed";
+  const { user } = useIdentity();
+  const accountName = user?.fullName || user?.firstName || "Account";
 
   return (
-    // The hairline closes the rail the way the capsule opens the page: the
-    // utility cluster is chrome about the app, not part of the tree, and a
-    // rule above it is what keeps it from reading as four more nav rows.
-    <SidebarFooter className="border-t border-sidebar-border pt-2">
+    // No rule above it: the rail sits on the window, not on a card, and the
+    // account row at the very bottom is what closes it.
+    <SidebarFooter className="pt-2">
       <div className="group-data-[collapsible=icon]:hidden">
         <RunningTimerChip />
       </div>
@@ -1397,17 +1399,21 @@ function SidebarFooterBody() {
       <div className="px-1">
         <ThemeToggle collapsed={collapsed} />
       </div>
-      <div className="flex items-center gap-2 rounded-full px-1 py-0.5 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-1 group-data-[collapsible=icon]:px-0">
-        <UserButton afterSignOutUrl="/" />
-        <span className="flex-1 truncate text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
-          Account
+      {/* The account row: who you are, at the foot of the nav, one 44px row. */}
+      <div className="ui-account-row group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-1 group-data-[collapsible=icon]:px-0">
+        <AccountButton />
+        <span className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground group-data-[collapsible=icon]:hidden">
+          {accountName}
         </span>
         {/* Desktop collapse/expand affordance — stays visible on the icon
             rail too, otherwise a collapsed sidebar has no obvious way back.
             Mobile gets its own trigger inside PageHeader. */}
         <SidebarTrigger
           aria-label="Toggle sidebar"
-          className="hidden shrink-0 text-muted-foreground md:inline-flex"
+          className={cn(
+            "hidden shrink-0 text-muted-foreground md:inline-flex",
+            railLock && "md:hidden",
+          )}
         />
       </div>
     </SidebarFooter>
@@ -1434,7 +1440,7 @@ function AppearanceMenuItem() {
       <SidebarMenuItem>
         <SidebarMenuButton
           isActive={active}
-          tooltip="Customise this screen"
+          tooltip="Customize this screen"
           onClick={() => {
             const next = !active;
             setActive(next);
@@ -1450,9 +1456,9 @@ function AppearanceMenuItem() {
             if (next && isMobile) setOpenMobile(false);
           }}
         >
-          <Sparkles className="text-muted-foreground" />
+          <PaintBrush className="text-muted-foreground" />
           <span className="flex-1 truncate">
-            {active ? "Done customising" : "Customise"}
+            {active ? "Done customizing" : "Customize"}
           </span>
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -1471,7 +1477,7 @@ function AdminMenuItem() {
       <SidebarMenuItem>
         <SidebarMenuButton asChild isActive={active} tooltip="Admin console">
           <Link href="/dashboard/admin" aria-current={active ? "page" : undefined}>
-            <ShieldCheck className="text-muted-foreground" />
+            <ShieldCheckmark className="text-muted-foreground" />
             <span className="flex-1 truncate">Admin console</span>
             <span className="rounded-full bg-sidebar-primary px-1.5 py-0.5 text-micro font-medium uppercase tracking-wider text-sidebar-primary-foreground group-data-[collapsible=icon]:hidden">
               {me.role === "superadmin" ? "Super" : "Admin"}

@@ -8,7 +8,7 @@ import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
 
 // Capability-link invite acceptance. /invite/[token] is protected by
-// middleware, so the visitor is already signed in. Any signed-in user holding
+// proxy (src/proxy.ts), so the visitor is already signed in. Any signed-in user holding
 // the link may accept (Notion-style) — share deliberately.
 
 export default function InvitePage({

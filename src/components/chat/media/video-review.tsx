@@ -20,7 +20,7 @@
 //     frame moves means writing about the wrong frame by the time you press
 //     enter.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/time";
 import {
@@ -87,11 +87,9 @@ export function VideoReviewPanel({
   // A reply target that has gone away — deleted, or the panel reloaded — must
   // not leave the composer permanently in "replying to" mode with nothing to
   // reply to.
-  useEffect(() => {
-    if (replyTo && !context.comments.some((comment) => comment.id === replyTo.id)) {
-      setReplyTo(null);
-    }
-  }, [context.comments, replyTo]);
+  if (replyTo && !context.comments.some((comment) => comment.id === replyTo.id)) {
+    setReplyTo(null);
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">

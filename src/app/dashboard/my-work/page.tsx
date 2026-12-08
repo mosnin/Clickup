@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { ListChecks, ShieldAlert } from "lucide-react";
+import { ShieldError, TaskList } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -13,11 +13,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
   PriorityChip,
-  PriorityDot,
   type TaskPriority,
 } from "@/components/dashboard/priority";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { useToast } from "@/components/toast";
+import { formatDate } from "@/lib/dates";
+import { useNow } from "@/lib/use-now";
+import { awaitingApproval, type CallApprovalStatus } from "@/lib/call-approval";
 
 // "My Work": every open task assigned to me across my personal space and
 // every workspace I belong to, grouped by urgency — Overdue, Today, This week,
@@ -35,6 +37,7 @@ type Row = {
   statusColor: string;
   requiresApproval?: boolean;
   approvedAt?: number;
+  callApproval?: CallApprovalStatus;
 };
 
 function startOfDay(ts: number): number {
@@ -55,6 +58,7 @@ const BUCKET_META: { key: Bucket; label: string; hint: string }[] = [
 
 export default function MyWorkPage() {
   const rows = useQuery(api.myWork.listForCurrent, {});
+  const now = useNow(60_000);
 
   const grouped = useMemo(() => {
     const out: Record<Bucket, Row[]> = {
@@ -65,7 +69,6 @@ export default function MyWorkPage() {
       none: [],
     };
     if (!rows) return out;
-    const now = Date.now();
     const todayStart = startOfDay(now);
     const tomorrowStart = todayStart + 24 * 60 * 60 * 1000;
     const weekEnd = todayStart + 7 * 24 * 60 * 60 * 1000;
@@ -77,7 +80,7 @@ export default function MyWorkPage() {
       else out.later.push(r);
     }
     return out;
-  }, [rows]);
+  }, [rows, now]);
 
   const total = rows?.length ?? 0;
 
@@ -86,7 +89,7 @@ export default function MyWorkPage() {
       <PageHeader
         eyebrow="Everything on you"
         description="Every task assigned to you across every space, with the ones that need moving first."
-        icon={ListChecks}
+        icon={TaskList}
         title="My work"
         context={
           rows === undefined
@@ -159,7 +162,7 @@ export default function MyWorkPage() {
 }
 
 function formatDue(ts: number): string {
-  return new Date(ts).toLocaleDateString(undefined, {
+  return formatDate(ts, {
     month: "short",
     day: "numeric",
   });
@@ -207,8 +210,7 @@ function TaskRow({
   }
 
   const href = `/dashboard/l/${row.listId as Id<"lists">}/t/${row._id}`;
-  const needsApproval =
-    row.requiresApproval && row.approvedAt === undefined;
+  const needsApproval = awaitingApproval(row);
   return (
     <div
       className={cn(
@@ -217,6 +219,7 @@ function TaskRow({
       )}
     >
       <Checkbox
+        sound
         aria-label={`Mark "${row.title}" complete`}
         onCheckedChange={() => complete()}
       />
@@ -236,12 +239,7 @@ function TaskRow({
       >
         {/* The glyph: the list's own status colour, already rendered here
             before the restyle — kept as the row's small circular monogram. */}
-        <span
-          aria-hidden
-          className="h-2.5 w-2.5 flex-shrink-0 rounded-full"
-          style={{ backgroundColor: row.statusColor }}
-          title={row.statusName}
-        />
+        
         <span className="min-w-0 flex-1 basis-48 truncate text-sm font-semibold">
           {row.title}
         </span>
@@ -252,7 +250,7 @@ function TaskRow({
         <span className="flex flex-shrink-0 flex-wrap items-center gap-1.5">
           {needsApproval && (
             <span className="ui-chip inline-flex flex-shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-tiny font-medium">
-              <ShieldAlert className="h-3 w-3" aria-hidden /> Approval
+              <ShieldError className="size-3" aria-hidden /> Approval
             </span>
           )}
 
@@ -262,7 +260,6 @@ function TaskRow({
                 priority={row.priority}
                 className="hidden @sm:inline-flex"
               />
-              <PriorityDot priority={row.priority} className="@sm:hidden" />
             </>
           )}
 

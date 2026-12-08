@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import type { JiggiconHandle } from "jiggicons-react";
+import { playIcon } from "@/lib/icon-play";
+import { CompletionTick } from "@/components/dashboard/completion-tick";
 import { useMutation, useQuery } from "convex/react";
-import { X } from "lucide-react";
+import { Dismiss } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { InlineCreate } from "@/components/dashboard/inline-create";
@@ -176,6 +179,7 @@ function SubtaskRow({
   const { toast } = useToast();
 
   const status = statuses.find((s) => s._id === task.statusId);
+  const tick = useRef<JiggiconHandle>(null);
   const isDone =
     status?.category === "complete" || status?.category === "closed";
 
@@ -193,7 +197,9 @@ function SubtaskRow({
         aria-label={isDone ? "Mark subtask open" : "Mark subtask complete"}
         onClick={async () => {
           try {
+            const completing = !isDone;
             await toggleComplete({ taskId: task._id });
+            if (completing) playIcon(tick.current);
           } catch (err) {
             const raw = err instanceof Error ? err.message : String(err);
             const msg = raw
@@ -205,29 +211,13 @@ function SubtaskRow({
           }
         }}
         whileTap={{ scale: 0.8 }}
-        className="tap-target inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors"
+        className="tap-target inline-flex size-5 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors"
         style={{
           borderColor: status?.color ?? "var(--color-border)",
           backgroundColor: isDone ? status?.color : "transparent",
         }}
       >
-        <motion.svg
-          viewBox="0 0 16 16"
-          className="h-3 w-3 text-white"
-          aria-hidden
-          initial={false}
-          animate={{ scale: isDone ? 1 : 0, opacity: isDone ? 1 : 0 }}
-          transition={{ type: "spring", stiffness: 500, damping: 22 }}
-        >
-          <path
-            d="M3 8.5l3 3 7-7"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </motion.svg>
+        <CompletionTick ref={tick} done={isDone} />
       </motion.button>
       <Link
         href={`/dashboard/l/${listId}/t/${task._id}`}
@@ -255,9 +245,9 @@ function SubtaskRow({
             },
           });
         }}
-        className="tap-target inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="tap-target inline-flex size-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
       >
-        <X className="h-3.5 w-3.5" />
+        <Dismiss className="size-3.5" />
       </button>
     </motion.li>
   );

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Mail } from "lucide-react";
+import { Mail } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -105,7 +105,7 @@ function InviteCard({
     // inside the card even then.
     <div className="flex flex-wrap items-center gap-4 rounded-2xl panel p-5">
       <span className="icon-tile flex-shrink-0">
-        <Mail className="h-4 w-4" />
+        <Mail animate="none" className="size-4" />
       </span>
       <div className="min-w-0 flex-1 basis-56">
         <p className="font-semibold">

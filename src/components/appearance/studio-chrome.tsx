@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 
 // The studio's own shell.
@@ -60,7 +60,7 @@ export function StudioChrome({
           href="/dashboard"
           className="tap-target mb-5 inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="size-4" />
           Back to the app
         </Link>
 

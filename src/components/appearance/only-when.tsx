@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useInsertionEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -178,7 +178,7 @@ export function QuestionCard({
     // Sized like the other chapters' specimens rather than to its content: a
     // shelf whose cards are half the height of every other shelf's reads as an
     // unfinished chapter, and the sheet has the room.
-    <span className="bento flex h-[13rem] flex-col rounded-3xl bg-card p-5 text-left sm:h-[15rem] sm:p-6">
+    <span className="bento flex h-52 flex-col rounded-3xl bg-card p-5 text-left sm:h-60 sm:p-6">
       <span className="block text-tiny font-medium uppercase tracking-wider text-muted-foreground">
         Right now
       </span>
@@ -253,7 +253,7 @@ function ComparisonGauge({
       />
       {at !== null && (
         <span
-          className="absolute top-1.5 block h-3 w-3 -translate-x-1/2 rounded-full bg-card ring-2 ring-foreground"
+          className="absolute top-1.5 block size-3 -translate-x-1/2 rounded-[inherit] bg-card ring-2 ring-foreground"
           style={{ left: `${at * 100}%` }}
         />
       )}
@@ -290,7 +290,9 @@ export function WhenStep({
 }) {
   const value = useMeasured(scope, query);
   const report = useRef(onMeasured);
-  report.current = onMeasured;
+  useInsertionEffect(() => {
+    report.current = onMeasured;
+  });
   useEffect(() => {
     report.current?.(value);
   }, [value]);
@@ -382,7 +384,7 @@ function StepButton({
   return (
     <button
       aria-label={label}
-      className="flex h-11 w-11 items-center justify-center rounded-full bg-card text-lg ring-1 ring-border transition-colors hover:bg-accent"
+      className="flex size-11 items-center justify-center rounded-full bg-card text-lg ring-1 ring-border transition-colors hover:bg-accent"
       onClick={onClick}
       type="button"
     >

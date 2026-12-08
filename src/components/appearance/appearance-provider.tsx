@@ -9,13 +9,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useToast } from "@/components/toast";
 import { errorMessage } from "@/lib/errors";
 import { api } from "@convex/_generated/api";
 import {
   DEFAULT_APPEARANCE,
+  NOT_A_LOOK,
   PLACE_KEYS,
   clearKeys,
   normalizePatch,
@@ -30,6 +31,7 @@ import {
 import { applyTokens, morphTokens } from "@/lib/anime";
 import { useActiveSpace, type ActiveSpace } from "@/lib/use-active-space";
 import { useAblyStream } from "@/lib/use-ably-channel";
+import { applySounds, soundsEnabled, takeLegacySoundsOff } from "@/lib/sound";
 
 // The bridge between stored preferences and the running app.
 //
@@ -122,7 +124,7 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
   //
   // The committed theme needs nothing here: it is a Convex row and already
   // arrives live. This is the in-flight value, which no query can carry.
-  const { user } = useUser();
+  const { user } = useIdentity();
   // Spectators are told who is dragging, so a room changing under them reads as
   // a person doing something rather than as a glitch.
   const viewerName = user?.firstName || user?.fullName || "Someone";
@@ -169,10 +171,17 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
   );
 
   // Leaving the space drops whatever was being watched there.
-  useEffect(() => {
+  const [liveSpaceId, setLiveSpaceId] = useState(spaceId);
+  if (spaceId !== liveSpaceId) {
+    setLiveSpaceId(spaceId);
     setLive(null);
-    if (liveTimer.current) clearTimeout(liveTimer.current);
-  }, [spaceId]);
+  }
+  useEffect(
+    () => () => {
+      if (liveTimer.current) clearTimeout(liveTimer.current);
+    },
+    [spaceId],
+  );
 
   useEffect(
     () => () => {
@@ -390,6 +399,13 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
       setPreviewPatch(null);
       const spaceId = space?.spaceId;
       if (scope === "personal") {
+        // A reset is a reset of the look. Whether the app makes sound is not
+        // part of one, so a setting there survives it.
+        const kept = normalizePatch(personalPatch, NOT_A_LOOK);
+        if (Object.keys(kept).length > 0) {
+          void save({ patch: kept }).catch(() => {});
+          return;
+        }
         void resetRemote({}).catch(() => {});
         return;
       }
@@ -405,8 +421,29 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
         spaceId: spaceId as Parameters<typeof resetRemote>[0]["spaceId"],
       }).catch(() => {});
     },
-    [resetRemote, setSpaceTheme, space?.spaceId],
+    [personalPatch, resetRemote, save, setSpaceTheme, space?.spaceId],
   );
+
+  // ── Sound ──
+  // The Sounds setting reaches the icon sounds through applySounds. Until the
+  // account has loaded, this machine's copy of it stands in. A machine that
+  // had sounds off before the setting moved to the account hands that over
+  // once, as the person's own choice, written straight to their row.
+  const loaded = remote !== undefined;
+  useEffect(() => {
+    if (!loaded) {
+      applySounds(soundsEnabled());
+      return;
+    }
+    if (personalPatch.sounds === undefined && takeLegacySoundsOff()) {
+      applySounds(false);
+      save({ patch: { ...personalPatch, sounds: "off" } }).catch(() => {
+        // The machine's copy already says off; the next load tries again.
+      });
+      return;
+    }
+    applySounds(effective.sounds === "on");
+  }, [effective.sounds, loaded, personalPatch, save]);
 
   const revert = useCallback(() => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -417,14 +454,16 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
   // subscription is the source of truth again, which is what lets a change made
   // elsewhere take over cleanly.
   const storedJson = JSON.stringify(resolved.appearance);
-  useEffect(() => {
-    if (!previewPatch || remote === undefined) return;
-    const merged = JSON.stringify({
+  if (
+    previewPatch &&
+    remote !== undefined &&
+    JSON.stringify({
       ...resolved.appearance,
       ...normalizePatch(previewPatch),
-    });
-    if (merged === storedJson) setPreviewPatch(null);
-  }, [previewPatch, remote, resolved.appearance, storedJson]);
+    }) === storedJson
+  ) {
+    setPreviewPatch(null);
+  }
 
   const availableScopes = useMemo<AppearanceScope[]>(() => {
     if (!space) return ["personal"];

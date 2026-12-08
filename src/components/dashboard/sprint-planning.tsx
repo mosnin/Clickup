@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -10,7 +10,6 @@ import { useToast } from "@/components/toast";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/dashboard/empty-state";
-import { PriorityDot } from "@/components/dashboard/priority";
 import type { TaskPriority } from "@/components/dashboard/priority";
 import {
   AnimatedBar,
@@ -253,15 +252,14 @@ function Row({
             : `Move ${task.title} back to backlog`
         }
         title={direction === "commit" ? "Commit to sprint" : "Move to backlog"}
-        className="tap-target inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="tap-target inline-flex size-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
       >
         {direction === "commit" ? (
-          <ArrowRight className="h-3.5 w-3.5" />
+          <ArrowRight className="size-3.5" />
         ) : (
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="size-3.5" />
         )}
       </button>
-      {task.priority && <PriorityDot priority={task.priority} />}
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm">{task.title}</p>
         <p className="truncate text-tiny text-muted-foreground">
@@ -300,9 +298,12 @@ function EstimateChip({
     return () => window.removeEventListener("pointerdown", onPointerDown);
   }, [open]);
 
-  useEffect(() => {
+  // Starts from the stored estimate on every open, and follows it while open.
+  const [seen, setSeen] = useState({ open: false, points });
+  if (open !== seen.open || points !== seen.points) {
+    setSeen({ open, points });
     if (open) setCustom(points != null ? String(points) : "");
-  }, [open, points]);
+  }
 
   function choose(value: number | null) {
     onSet(taskId, value);
@@ -341,7 +342,7 @@ function EstimateChip({
                   type="button"
                   onClick={() => choose(p)}
                   className={cn(
-                    "inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium transition-colors",
+                    "inline-flex size-7 items-center justify-center rounded-full text-xs font-medium transition-colors",
                     points === p
                       ? "bg-foreground text-background"
                       : "bg-muted hover:bg-border",

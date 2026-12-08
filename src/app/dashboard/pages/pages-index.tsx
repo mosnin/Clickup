@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { FileText, Plus, Search } from "lucide-react";
+import { Add, DocumentText, Search } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -100,7 +100,7 @@ export function PagesIndex() {
       <PageHeader
         eyebrow="Everything written down"
         description="Investigations, decisions and runbooks — the things that outlive a comment, written by people and agents alike."
-        icon={FileText}
+        icon={DocumentText}
         title="Pages"
         context={
           pages === undefined
@@ -109,7 +109,7 @@ export function PagesIndex() {
         }
         actions={
           <Button size="sm" onClick={() => void newPage()} disabled={!active}>
-            <Plus className="h-3.5 w-3.5" />
+            <Add className="size-3.5" />
             New page
           </Button>
         }
@@ -142,7 +142,7 @@ export function PagesIndex() {
           </div>
         )}
         <label className="soft-field flex min-w-0 flex-1 items-center gap-2 px-3 py-2 sm:max-w-sm">
-          <Search className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+          <Search className="size-3.5 flex-shrink-0 text-muted-foreground" />
           <input
             value={search}
             onChange={(e) => setSearch(e.currentTarget.value)}

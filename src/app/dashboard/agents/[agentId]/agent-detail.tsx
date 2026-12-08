@@ -3,14 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import {
-  ArrowLeft,
-  CheckCircle2,
-  CircleDashed,
-  XCircle,
-  AlertTriangle,
-  X,
-} from "lucide-react";
+import { ArrowLeft, CheckmarkCircle, CircleDashes, Dismiss, DismissCircle, Warning } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -37,11 +30,11 @@ import {
 import {
   AnimatedBar,
   AnimatedNumber,
-  PresenceDot,
   Stagger,
   StaggerItem,
 } from "@/components/motion";
 import { ActorGlyph } from "@/components/appearance/actor-glyph";
+import { agentOrbState } from "@/components/agent-orb/agent-mark";
 import { AgentRooms } from "@/components/chat/bridge";
 
 // Per-agent drill-down: live status, governance controls (role, budget,
@@ -67,7 +60,7 @@ export function AgentDetail({ agentId }: { agentId: string }) {
       <div className="space-y-6">
         <div className="h-4 w-20 animate-pulse rounded-full bg-muted" />
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 animate-pulse rounded-full bg-muted" />
+          <div className="size-10 animate-pulse rounded-full bg-muted" />
           <div className="h-7 w-48 animate-pulse rounded-full bg-muted" />
         </div>
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
@@ -124,7 +117,7 @@ export function AgentDetail({ agentId }: { agentId: string }) {
         href="/dashboard/agents"
         className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
-        <ArrowLeft className="h-4 w-4" /> Agents
+        <ArrowLeft className="size-4" /> Agents
       </Link>
 
       <PageHeader
@@ -142,7 +135,6 @@ export function AgentDetail({ agentId }: { agentId: string }) {
               )}
               title={presence.detail}
             >
-              <PresenceDot online={presence.online} />
               {statusLabel}
             </Badge>
             <Badge variant="outline" className="uppercase tracking-wider">
@@ -153,7 +145,14 @@ export function AgentDetail({ agentId }: { agentId: string }) {
       />
 
       <header className="flex items-start gap-3">
-        <ActorGlyph seed={agent._id} name={agent.name} size="lg" isAgent />
+        <ActorGlyph
+          seed={agent._id}
+          admetosAgentId={agent.admetosAgentId}
+          state={agentOrbState(agent)}
+          name={agent.name}
+          size="lg"
+          isAgent
+        />
         <div className="min-w-0 flex-1">
           {agent.description && (
             <p className="text-sm text-muted-foreground">
@@ -371,13 +370,13 @@ function WakeDeliveryDiagnostics({
               title={delivery.lastError}
             >
               {delivery.acknowledgedAt !== undefined ? (
-                <CheckCircle2 className="h-4 w-4 flex-none text-emerald-600" />
+                <CheckmarkCircle animate="none" className="size-4 flex-none text-emerald-600" />
               ) : delivery.status === "delivered" ? (
-                <CheckCircle2 className="h-4 w-4 flex-none text-sky-600" />
+                <CheckmarkCircle animate="none" className="size-4 flex-none text-sky-600" />
               ) : delivery.status === "failed" ? (
-                <XCircle className="h-4 w-4 flex-none text-destructive" />
+                <DismissCircle animate="none" className="size-4 flex-none text-destructive" />
               ) : (
-                <CircleDashed className="h-4 w-4 flex-none text-amber-600" />
+                <CircleDashes animate="none" className="size-4 flex-none text-amber-600" />
               )}
               <span className="min-w-0 flex-1 truncate">
                 {delivery.sourceKind
@@ -967,7 +966,7 @@ function GovernancePanel({
                   }}
                   className="tap-target text-muted-foreground hover:text-foreground"
                 >
-                  <X className="h-3 w-3" />
+                  <Dismiss className="size-3" />
                 </button>
               </Badge>
             ))}
@@ -1000,10 +999,10 @@ function GovernancePanel({
 }
 
 const RUN_ICON = {
-  running: CircleDashed,
-  succeeded: CheckCircle2,
-  failed: XCircle,
-  abandoned: AlertTriangle,
+  running: CircleDashes,
+  succeeded: CheckmarkCircle,
+  failed: DismissCircle,
+  abandoned: Warning,
 } as const;
 
 const RUN_COLOR = {
@@ -1028,7 +1027,7 @@ function RunRow({ run }: { run: Doc<"agentRuns"> }) {
             RUN_COLOR[run.status],
           )}
         >
-          <Icon className="h-3.5 w-3.5 flex-shrink-0" aria-hidden />
+          <Icon animate="none" className="size-3.5 flex-shrink-0" aria-hidden />
           {run.status}
         </span>
       </TableCell>

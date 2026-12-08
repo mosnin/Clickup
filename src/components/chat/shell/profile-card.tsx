@@ -8,14 +8,17 @@
 // is simply the community, which is the half of the pair that actually tells
 // you something a room can be wrong about.
 //
-// The avatar is Clerk's own `UserButton`, not a picture of one. It is the
-// account menu — manage account, sign out — and reproducing that surface here
-// would mean a second, worse copy of something that already works.
+// The avatar is the login provider's own account menu (AccountButton), not a
+// picture of one. It is the account menu — manage account, sign out — and
+// reproducing that surface here would mean a second, worse copy of something
+// that already works.
 
-import { UserButton } from "@clerk/nextjs";
+import { AccountButton } from "@/lib/identity";
 import { useCustomize } from "@/components/appearance/customize-provider";
-import { MorphGlyph } from "@/components/morph-glyph";
-import { GLYPH } from "@/lib/glyphs";
+import { useEffect, useRef } from "react";
+import type { JiggiconHandle } from "jiggicons-react";
+import { playIcon } from "@/lib/icon-play";
+import { Checkmark, PaintBrush } from "@/components/jiggicons";
 import { useChatShell } from "./chat-shell";
 
 /**
@@ -32,6 +35,16 @@ import { useChatShell } from "./chat-shell";
 export function ChatCustomiseRow() {
   const { active, setActive } = useCustomize();
   const { closeNav } = useChatShell();
+  // The glyph is the state: a brush means "you could shape this", a tick
+  // means "you are done shaping it". It plays once when the state changes,
+  // never on mount.
+  const glyph = useRef<JiggiconHandle>(null);
+  const was = useRef(active);
+  useEffect(() => {
+    if (was.current !== active) playIcon(glyph.current);
+    was.current = active;
+  }, [active]);
+  const Glyph = active ? Checkmark : PaintBrush;
   return (
     <button
       type="button"
@@ -47,16 +60,9 @@ export function ChatCustomiseRow() {
       }}
       className="chat-row justify-start px-2 hover:bg-[var(--chat-hover)] aria-pressed:bg-[var(--chat-active)]"
     >
-      {/* The glyph is the state. Sparkles means "you could shape this",
-          a tick means "you are done shaping it" — the same object having
-          changed, which is the only thing worth morphing. */}
-      <MorphGlyph
-        icon={active ? GLYPH.check : GLYPH.sparkles}
-        size={14}
-        className="chat-quiet shrink-0"
-      />
+      <Glyph ref={glyph} size={14} className="chat-quiet shrink-0" />
       <span className="flex-1 truncate text-left">
-        {active ? "Done customising" : "Customise"}
+        {active ? "Done customizing" : "Customize"}
       </span>
     </button>
   );
@@ -73,7 +79,7 @@ export function ChatProfileCard() {
     // community twice on one screen is what makes a layout feel unconsidered,
     // and the second copy was the one carrying no new information.
     <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-1 py-1">
-      <UserButton afterSignOutUrl="/" />
+      <AccountButton />
       <span className="chat-quiet min-w-0 flex-1 truncate text-xs">Account</span>
     </div>
   );

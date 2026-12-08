@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useInsertionEffect, useRef } from "react";
 import {
   animate,
   createAnimatable,
@@ -10,7 +10,6 @@ import {
   createScope,
   createSpring,
   stagger,
-  text,
   utils,
   type AnimatableObject,
   type AutoLayout,
@@ -90,7 +89,9 @@ export function useAnimeScope(
 ) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const setupRef = useRef(setup);
-  setupRef.current = setup;
+  useInsertionEffect(() => {
+    setupRef.current = setup;
+  });
 
   useEffect(() => {
     if (!rootRef.current) return;
@@ -643,27 +644,6 @@ export function tearOut(el: Element, done: () => void): void {
     ],
     opacity: { to: 0, duration: scaled(240), ease: "inQuad" },
     onComplete: done,
-  });
-}
-
-/**
- * A value resolving into place, character by character.
- *
- * For numbers and labels that change because something *happened* — an agent
- * completed work, a rollup moved. A number that silently becomes a different
- * number is a number nobody notices changed; scrambling it for a fifth of a
- * second is the smallest possible way to say "this is new", and it reads as the
- * value settling rather than as an effect being applied to it.
- */
-export function scrambleTo(el: Element, value: string): void {
-  if (scaled(1) === 0) {
-    el.textContent = value;
-    return;
-  }
-  animate(el, {
-    duration: scaled(560),
-    ease: "outQuad",
-    text: text.scrambleText({ text: value, chars: "0-9" }),
   });
 }
 

@@ -15,8 +15,18 @@ import {
   normalizeCapabilities,
 } from "./capabilities";
 import { requireDecisionImpactsResolved } from "./decisions";
+import { enforceGate, statusGate, supersedeOnLeave } from "./_gates";
 import { enqueueAgentPingDelivery } from "./agentPingDeliveries";
 import { listUserSpaces } from "./_userSpaces";
+import { inApprovingTeam, requireApprovingTeam } from "./_admetosTeams";
+import { publishCorrection } from "./_corrections";
+import { revertibleChange, stillAsAgentLeft } from "./_agentChange";
+import {
+  approveRefusal,
+  awaitingApproval,
+  callApprovalEnded,
+  completeRefusal,
+} from "../src/lib/call-approval";
 
 // Task CRUD. Since Phase 12 the write paths are factored into *Core
 // functions that take an explicit Actor, so the Clerk-authenticated
@@ -391,6 +401,11 @@ export type CreateTaskArgs = {
   requiresApproval?: boolean;
   estimatePoints?: number;
   milestone?: boolean;
+  /** The record in another Admetos app this task was made from. */
+  source?: {
+    urn: string;
+    links: { rel: string; urn: string; is?: string; title?: string }[];
+  };
 };
 
 export async function createTaskCore(
@@ -419,6 +434,14 @@ export async function createTaskCore(
     const status = await ctx.db.get(statusId);
     if (!status || status.listId !== args.listId) {
       throw new ConvexError("statusId must belong to the same list");
+    }
+    // A gated column is entered through its gate, and a task that does not
+    // exist yet has nothing to show it. The system's own writes (intake,
+    // schedules) choose their columns and are exempt.
+    if (actor.type !== "system" && statusGate(status)) {
+      throw new ConvexError(
+        `Tasks enter ${status.name} through its gate. Create it in an earlier column and move it.`,
+      );
     }
     bornCategory = status.category;
   }
@@ -504,6 +527,8 @@ export async function createTaskCore(
     requiresApproval: args.requiresApproval || undefined,
     estimatePoints: args.estimatePoints,
     milestone: args.milestone || undefined,
+    sourceUrn: args.source?.urn,
+    sourceLinks: args.source?.links,
     createdByClerkId: actor.id,
     position: siblings.length,
     createdAt: Date.now(),
@@ -665,6 +690,7 @@ export async function updateTaskCore(
     oldStatus?.category === "complete" || oldStatus?.category === "closed";
 
   let willBeComplete = wasComplete;
+  let willBeDone = false;
   let newStatusName: string | undefined;
   if (args.statusId !== undefined && args.statusId !== task.statusId) {
     const newStatus = await ctx.db.get(args.statusId);
@@ -674,6 +700,7 @@ export async function updateTaskCore(
     newStatusName = newStatus.name;
     willBeComplete =
       newStatus.category === "complete" || newStatus.category === "closed";
+    willBeDone = newStatus.category === "complete";
     if (!wasComplete && willBeComplete) {
       await requireDecisionImpactsResolved(ctx, task._id);
       const blockers = await openBlockers(ctx, task);
@@ -684,9 +711,16 @@ export async function updateTaskCore(
             .join(", ")}`,
         );
       }
+      // A held call Govern denied or let lapse can never run, so nobody may
+      // finish it as though it had; closing it is what is left.
+      const ended = callApprovalEnded(task.callApproval);
+      if (ended && willBeDone) {
+        throw new ConvexError(completeRefusal(task.callApproval as "denied" | "expired"));
+      }
       // Human-in-the-loop gate: agents can't complete a gated task until
       // a human approves. A human completing it directly IS the approval.
-      if (task.requiresApproval && task.approvedAt === undefined) {
+      // A call that ended waits on nobody, so the gate no longer stands.
+      if (task.requiresApproval && task.approvedAt === undefined && !ended) {
         if (actor.type !== "user") {
           throw new ConvexError(
             actor.type === "agent"
@@ -694,8 +728,23 @@ export async function updateTaskCore(
               : "This task requires human approval before it can be completed.",
           );
         }
+        // One person finishing it cannot stand in for the several it needs.
+        // Closing it is still allowed: that is a refusal, not an approval.
+        const needed = task.approvalsRequired ?? 1;
+        if (willBeDone && needed > 1) {
+          throw new ConvexError(
+            `This task needs ${needed} people to approve it before it can be completed.`,
+          );
+        }
+        // Finishing a task held for a team is that team's approval to give.
+        if (willBeDone) await requireApprovingTeam(ctx, task, actor.id);
       }
     }
+    // A column's gate (src/lib/gate.ts): what must be true before a task
+    // enters it. Refuses with what is missing and writes nothing; a ready
+    // gate is decided Go by the person moving the task, or by the system
+    // when the gate is automatic.
+    await enforceGate(ctx, task, args.statusId, actor);
   }
 
   const patch: Record<string, unknown> = {};
@@ -722,10 +771,17 @@ export async function updateTaskCore(
       patch.thrashFailures = undefined;
     }
     // Reopening a gated task revokes the previous approval — otherwise an
-    // agent could re-complete it later on the stale sign-off.
-    if (wasComplete && !willBeComplete && task.requiresApproval) {
+    // agent could re-complete it later on the stale sign-off. Govern's
+    // decision on a held call is not this task's to revoke, so it stays.
+    if (
+      wasComplete &&
+      !willBeComplete &&
+      task.requiresApproval &&
+      task.callApproval === undefined
+    ) {
       patch.approvedAt = undefined;
       patch.approvedByClerkId = undefined;
+      patch.approverIds = undefined;
     }
   }
   if (args.priority !== undefined) {
@@ -827,13 +883,15 @@ export async function updateTaskCore(
     if (args.requiresApproval === false) {
       patch.approvedByClerkId = undefined;
       patch.approvedAt = undefined;
+      patch.approverIds = undefined;
     }
     changedFields.push("requiresApproval");
   }
-  // A human completing a gated task counts as approving it.
+  // A human completing a gated task counts as approving it. Closing it does
+  // not: a task closed without being done was turned down.
   if (
     !wasComplete &&
-    willBeComplete &&
+    willBeDone &&
     task.requiresApproval &&
     task.approvedAt === undefined &&
     actor.type === "user"
@@ -842,7 +900,16 @@ export async function updateTaskCore(
     patch.approvedAt = Date.now();
   }
 
+  // An agent's change to the fields a person can put back is remembered,
+  // with what they were, so a person can revert it (ADR 0056).
+  if (actor.type === "agent") {
+    const change = revertibleChange(task, patch);
+    if (change) patch.agentChange = { agentId: actor.id, at: Date.now(), ...change };
+  }
   await ctx.db.patch(args.taskId, patch);
+  if (args.statusId !== undefined && args.statusId !== task.statusId) {
+    await supersedeOnLeave(ctx, task._id, task.statusId);
+  }
   const updated = await ctx.db.get(args.taskId);
   if (!updated) return;
 
@@ -1178,6 +1245,30 @@ export const get = query({
   },
 });
 
+// A task as a generated card shows it (src/components/genui): by an id an
+// agent wrote, so the id is normalized rather than validated (a bad one is
+// null, not a thrown argument error), and the read is the same access check
+// as `get`. The card links to the task's page; it changes nothing itself.
+export const card = query({
+  args: { id: v.string() },
+  handler: async (ctx, { id }) => {
+    const taskId = ctx.db.normalizeId("tasks", id);
+    if (!taskId) return null;
+    try {
+      const { task } = await requireTaskAccess(ctx, taskId);
+      const status = await ctx.db.get(task.statusId);
+      return {
+        title: task.title,
+        status: status ? { name: status.name, category: status.category } : null,
+        dueDate: task.dueDate ?? null,
+        href: `/dashboard/l/${task.listId}/t/${task._id}`,
+      };
+    } catch {
+      return null;
+    }
+  },
+});
+
 // Titles of the given tasks (for rendering dependency chips). Tasks the
 // caller can't access are silently omitted.
 export const titles = query({
@@ -1212,7 +1303,7 @@ export const pendingApprovals = query({
       .collect();
     const out = [];
     for (const task of gated) {
-      if (task.approvedAt !== undefined) continue;
+      if (!awaitingApproval(task)) continue;
       const status = await ctx.db.get(task.statusId);
       if (status?.category === "complete" || status?.category === "closed") {
         continue;
@@ -1222,6 +1313,8 @@ export const pendingApprovals = query({
       } catch {
         continue;
       }
+      // Held for a team (ADR 0044): it waits on that team's people, so only they are asked.
+      if (!(await inApprovingTeam(ctx, task, identity.subject))) continue;
       const checklist = task.checklist ?? [];
       out.push({
         taskId: task._id,
@@ -1372,6 +1465,63 @@ export const create = mutation({
   },
 });
 
+/**
+ * Put a task back to what it was before an agent's last change (ADR 0056).
+ *
+ * Only a person, only while the task still shows exactly what the agent
+ * left (anything since is someone's later work, and putting it back would
+ * clobber them), and through the ordinary update path as that person, so
+ * automations, events and access apply as for any edit. The first revert of
+ * an Admetos agent's change on this task is published as a refuted claim.
+ */
+export const revertAgentChange = mutation({
+  args: { taskId: v.id("tasks") },
+  handler: async (ctx, { taskId }) => {
+    const { identity, task } = await requireTaskAccess(ctx, taskId);
+    const change = task.agentChange as { agentId: string; at: number; before: Record<string, unknown>; after: Record<string, unknown> } | undefined;
+    if (!change) throw new ConvexError("No agent change to revert");
+    if (!stillAsAgentLeft(task, change.after)) {
+      throw new ConvexError("The task changed since the agent's edit, so it can't be put back");
+    }
+    const actor = await userActor(ctx, identity.subject);
+    const b = change.before;
+    await updateTaskCore(
+      ctx,
+      {
+        taskId,
+        ...("title" in b ? { title: (b.title as string) ?? "" } : {}),
+        ...("description" in b ? { description: (b.description as string | null) ?? "" } : {}),
+        ...("statusId" in b ? { statusId: b.statusId as Id<"listStatuses"> } : {}),
+        ...("priority" in b ? { priority: (b.priority as UpdateTaskArgs["priority"]) ?? null } : {}),
+        ...("startDate" in b ? { startDate: (b.startDate as number | null) ?? null } : {}),
+        ...("dueDate" in b ? { dueDate: (b.dueDate as number | null) ?? null } : {}),
+        ...("assigneeClerkIds" in b ? { assigneeIds: (b.assigneeClerkIds as string[] | null) ?? [] } : {}),
+      },
+      actor,
+    );
+    const now = Date.now();
+    const first = task.revertCorrectedAt === undefined;
+    await ctx.db.patch(taskId, { agentChange: undefined, ...(first ? { revertCorrectedAt: now } : {}) });
+    if (!first) return;
+    const list = await ctx.db.get(task.listId);
+    const scope = list ? await scopeForList(ctx, list) : null;
+    if (!scope) return;
+    await publishCorrection(ctx, {
+      kind: "revert",
+      work: { kind: "task", id: taskId },
+      agentId: change.agentId,
+      workAt: change.at,
+      at: now,
+      by: identity.subject,
+      scopeType: scope.scopeType,
+      scopeId: scope.scopeId,
+      entityType: "task",
+      entityId: taskId,
+      listId: task.listId,
+    });
+  },
+});
+
 export const update = mutation({
   args: {
     taskId: v.id("tasks"),
@@ -1457,7 +1607,31 @@ export const approve = mutation({
   handler: async (ctx, { taskId }) => {
     const { task, identity } = await requireTaskAccess(ctx, taskId);
     if (!task.requiresApproval) throw new ConvexError("Task has no approval gate");
+    // Govern already decided the held call: another vote would count for
+    // nothing, and for a denied or lapsed one would ask to run what cannot.
+    if (task.callApproval !== undefined) {
+      throw new ConvexError(approveRefusal(task.callApproval));
+    }
+    // Held for a team (Admetos ADR 0044): only its people may approve.
+    await requireApprovingTeam(ctx, task, identity.subject);
     const actor = await userActor(ctx, identity.subject);
+    const needed = task.approvalsRequired ?? 1;
+    if (needed > 1) {
+      // Several people must agree: each approval is recorded and published
+      // once, and the gate opens only when enough different people have.
+      const approvers = task.approverIds ?? [];
+      if (approvers.includes(identity.subject)) return;
+      const next = [...approvers, identity.subject];
+      await ctx.db.patch(taskId, {
+        approverIds: next,
+        ...(next.length >= needed
+          ? { approvedByClerkId: identity.subject, approvedAt: Date.now() }
+          : {}),
+      });
+      const updated = (await ctx.db.get(taskId))!;
+      await emitTaskEvent(ctx, updated, "task.approved", actor);
+      return;
+    }
     await ctx.db.patch(taskId, {
       approvedByClerkId: identity.subject,
       approvedAt: Date.now(),

@@ -1,5 +1,6 @@
 "use client";
 
+import { defaultHorizon, describeCascade, horizonsFor, type PlanLevel } from "@/lib/plan-level";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
@@ -22,6 +23,7 @@ import { PANEL_PRESETS } from "@/lib/panel-intent";
 import { normalizePanel } from "@/lib/panel";
 import type { PlanNode } from "@/lib/plan";
 import { cn } from "@/lib/utils";
+import { useNow } from "@/lib/use-now";
 
 // What did you expect to happen?
 //
@@ -52,30 +54,48 @@ const DIRECTION_WORDS: Record<Direction, string> = {
 
 export function ExpectationControl({
   decision,
+  level = null,
 }: {
   // No project needed: the server derives it from the decision and forces the
   // measurement to it, so there is nothing for a caller to get wrong.
   decision: PlanNode & { expectation?: unknown; outcome?: unknown };
+  /**
+   * The question's chosen level. Strategy is graded over quarters, operations
+   * over weeks, so only the horizons that fit are offered (the server refuses
+   * the others).
+   */
+  level?: PlanLevel | null;
 }) {
   const attach = useMutation(api.calibration.attach);
+  const now = useNow(60_000);
   const detach = useMutation(api.calibration.detach);
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [presetId, setPresetId] = useState(PANEL_PRESETS[0]?.id ?? "");
   const [direction, setDirection] = useState<Direction>("down");
   const [target, setTarget] = useState(0);
-  const [days, setDays] = useState(HORIZONS[2]?.days ?? 30);
+  const horizons = level ? horizonsFor(level) : HORIZONS;
+  const [days, setDays] = useState(level ? defaultHorizon(level) : (HORIZONS[2]?.days ?? 30));
 
   const stored = normalizeExpectation(decision.expectation);
   const outcome = decision.outcome as
     | { verdict: "met" | "missed" | "unevaluable"; value: number; checkedAt: number }
     | undefined;
+  // A missed strategy or tactic is read with the claims that served it: the
+  // bet or the work. Only asked for when there is a miss to explain.
+  const explainMiss =
+    outcome?.verdict === "missed" && level !== null && level !== "operational";
+  const cascade = useQuery(
+    api.calibration.cascade,
+    explainMiss ? { decisionId: decision.id as Id<"planNodes"> } : "skip",
+  );
+  const cascadeLine = cascade ? describeCascade(cascade) : null;
 
   // ── Already claimed ──
   if (stored) {
     const verdict = outcome
       ? { ...outcome, verdict: outcome.verdict }
-      : evaluate(stored, null, Date.now());
+      : evaluate(stored, null, now);
     return (
       <div className="mt-3 rounded-lg bg-page p-2.5 ring-1 ring-border">
         <span className="text-micro font-medium uppercase tracking-wider text-muted-foreground">
@@ -100,6 +120,11 @@ export function ExpectationControl({
           {describeOutcome(stored, verdict)}
           {outcome ? ` Checked ${timeAgo(outcome.checkedAt)}.` : ""}
         </p>
+        {cascadeLine && (
+          <p className="mt-1 text-tiny leading-relaxed text-muted-foreground">
+            {cascadeLine}
+          </p>
+        )}
 
         {/* Only before it has been graded. Deleting a checked claim is how a
             team quietly stops being wrong. */}
@@ -205,7 +230,7 @@ export function ExpectationControl({
 
       <Row label="By">
         <div className="segmented w-full" role="group" aria-label="By">
-          {HORIZONS.map((h) => (
+          {horizons.map((h) => (
             <button
               key={h.days}
               type="button"

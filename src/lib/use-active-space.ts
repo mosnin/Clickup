@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { spaceTargetForPath } from "@/lib/space-route";
@@ -48,20 +48,11 @@ export function useActiveSpace(): ActiveSpace | null {
   );
 
   const [held, setHeld] = useState<ActiveSpace | null>(null);
-  // Tracked so a resolved-to-nothing answer (an id we can't see) clears the
-  // hold instead of leaving the previous space's colours up forever.
-  const answered = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (!target) {
-      answered.current = null;
-      setHeld(null);
-      return;
-    }
-    if (remote === undefined) return;
-    answered.current = target.id;
-    setHeld(remote ?? null);
-  }, [remote, target?.id, target?.kind, target]);
+  // Adjusted during render. A resolved-to-nothing answer (an id we can't see)
+  // clears the hold instead of leaving the previous space's colours up
+  // forever; an answer still in flight keeps it.
+  const next = !target ? null : remote === undefined ? held : (remote ?? null);
+  if (next !== held) setHeld(next);
 
   if (!target) return null;
   return held;

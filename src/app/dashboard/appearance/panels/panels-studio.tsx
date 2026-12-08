@@ -25,88 +25,103 @@ import { cn } from "@/lib/utils";
 // the half of a look that a bare chart cannot show, so this page is miniatures
 // of whole cards rather than swatches of colour.
 
+type ComponentStyleApi = ReturnType<typeof useComponentStyle>;
+
+/** What a row of options needs from the studio around it. */
+type StudioRowContext = Pick<
+  ComponentStyleApi,
+  "style" | "sources" | "clear"
+> & {
+  set: (patch: Parameters<ComponentStyleApi["commit"]>[0]) => void;
+};
+
+function Row<T extends string>({
+  studio,
+  label,
+  hint,
+  keyName,
+  options,
+  columns = 4,
+}: {
+  studio: StudioRowContext;
+  label: string;
+  hint?: string;
+  keyName: StyleKey;
+  options: readonly T[];
+  columns?: number;
+}) {
+  const { style, sources, clear, set } = studio;
+  const owned = sources[keyName] !== "default";
+  return (
+    <section>
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-medium">{label}</h2>
+          {hint && (
+            <p className="mt-0.5 max-w-prose text-xs text-muted-foreground">
+              {hint}
+            </p>
+          )}
+        </div>
+        {owned && (
+          <button
+            type="button"
+            onClick={() => clear([keyName], "personal")}
+            className="flex-shrink-0 text-tiny text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground"
+          >
+            Reset
+          </button>
+        )}
+      </div>
+      <div
+        className={cn(
+          "mt-3 grid gap-3",
+          columns === 6
+            ? "grid-cols-1 sm:grid-cols-3 lg:grid-cols-6"
+            : columns === 5
+              ? "grid-cols-1 sm:grid-cols-3 lg:grid-cols-5"
+              : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4",
+        )}
+      >
+        {options.map((value) => {
+          const selected = (style[keyName] as unknown as T) === value;
+          return (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => set({ [keyName]: value })}
+              className={cn(
+                "flex flex-col overflow-hidden rounded-xl text-left transition-all duration-150",
+                selected
+                  ? "ring-2 ring-foreground"
+                  : "ring-1 ring-border hover:ring-muted-foreground/40",
+              )}
+            >
+              <span className="block bg-page p-3">
+                <PanelPreview
+                  style={styleFrom({ [keyName]: value }, style)}
+                  compact
+                />
+              </span>
+              <span className="block border-t border-border bg-card px-3 py-2 text-xs font-medium">
+                {titleCase(value)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export function PanelsStudio() {
   const { style, sources, commit, clear, reset, dirty, revert } =
     useComponentStyle();
-  const set = (patch: Parameters<typeof commit>[0]) => commit(patch, "personal");
+  const set = (patch: Parameters<typeof commit>[0]) =>
+    commit(patch, "personal");
+  const studio = { style, sources, clear, set };
   const activePreset = matchingStylePresetId(style);
-
-  function Row<T extends string>({
-    label,
-    hint,
-    keyName,
-    options,
-    columns = 4,
-  }: {
-    label: string;
-    hint?: string;
-    keyName: StyleKey;
-    options: readonly T[];
-    columns?: number;
-  }) {
-    const owned = sources[keyName] !== "default";
-    return (
-      <section>
-        <div className="flex items-baseline justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-sm font-medium">{label}</h2>
-            {hint && (
-              <p className="mt-0.5 max-w-prose text-xs text-muted-foreground">
-                {hint}
-              </p>
-            )}
-          </div>
-          {owned && (
-            <button
-              type="button"
-              onClick={() => clear([keyName], "personal")}
-              className="flex-shrink-0 text-tiny text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground"
-            >
-              Reset
-            </button>
-          )}
-        </div>
-        <div
-          className={cn(
-            "mt-3 grid gap-3",
-            columns === 6
-              ? "grid-cols-1 sm:grid-cols-3 lg:grid-cols-6"
-              : columns === 5
-                ? "grid-cols-1 sm:grid-cols-3 lg:grid-cols-5"
-                : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4",
-          )}
-        >
-          {options.map((value) => {
-            const selected = (style[keyName] as unknown as T) === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => set({ [keyName]: value })}
-                className={cn(
-                  "flex flex-col overflow-hidden rounded-xl text-left transition-all duration-150",
-                  selected
-                    ? "ring-2 ring-foreground"
-                    : "ring-1 ring-border hover:ring-muted-foreground/40",
-                )}
-              >
-                <span className="block bg-page p-3">
-                  <PanelPreview
-                    style={styleFrom({ [keyName]: value }, style)}
-                    compact
-                  />
-                </span>
-                <span className="block border-t border-border bg-card px-3 py-2 text-xs font-medium">
-                  {titleCase(value)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-    );
-  }
 
   return (
     <StudioChrome
@@ -140,7 +155,10 @@ export function PanelsStudio() {
                 key={preset.id}
                 name={preset.name}
                 description={preset.description}
-                style={{ ...DEFAULT_STYLE, ...normalizeStylePatch(preset.patch) }}
+                style={{
+                  ...DEFAULT_STYLE,
+                  ...normalizeStylePatch(preset.patch),
+                }}
                 selected={activePreset === preset.id}
                 onPick={() => {
                   // A preset is a statement about the whole look, so it
@@ -154,17 +172,36 @@ export function PanelsStudio() {
           </div>
         </section>
 
-        <Row label="Frame" keyName="frame" options={STYLE_ENUMS.frame} columns={6} />
         <Row
+          studio={studio}
+          label="Frame"
+          keyName="frame"
+          options={STYLE_ENUMS.frame}
+          columns={6}
+        />
+        <Row
+          studio={studio}
           label="Fill"
           hint="What the card is made of. Inverted flips the text with it."
           keyName="fill"
           options={STYLE_ENUMS.fill}
           columns={5}
         />
-        <Row label="Corners" keyName="corner" options={STYLE_ENUMS.corner} />
-        <Row label="Padding" keyName="padding" options={STYLE_ENUMS.padding} columns={4} />
         <Row
+          studio={studio}
+          label="Corners"
+          keyName="corner"
+          options={STYLE_ENUMS.corner}
+        />
+        <Row
+          studio={studio}
+          label="Padding"
+          keyName="padding"
+          options={STYLE_ENUMS.padding}
+          columns={4}
+        />
+        <Row
+          studio={studio}
           label="Title"
           hint="Hidden is a real answer: a panel whose chart says what it is does not need a label above it."
           keyName="titleStyle"

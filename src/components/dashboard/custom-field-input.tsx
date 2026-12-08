@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Check, Search, X } from "lucide-react";
+import { Checkmark, Dismiss, Search, Star } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -16,6 +16,7 @@ import {
   formatFileSize,
   formatMoney,
 } from "@/lib/custom-fields";
+import { useDraft } from "@/lib/use-draft";
 
 // Type-aware editor for one custom field value on one task.
 //
@@ -123,8 +124,7 @@ function DebouncedText({
   placeholder?: string;
   type?: string;
 }) {
-  const [draft, setDraft] = useState(initial);
-  useEffect(() => setDraft(initial), [initial]);
+  const [draft, setDraft] = useDraft(initial);
 
   return (
     <input
@@ -190,8 +190,7 @@ function Textish({ field, value, onCommit, size }: Props) {
 
 function LongText({ value, onCommit, size }: Props) {
   const initial = value?.textValue ?? "";
-  const [draft, setDraft] = useState(initial);
-  useEffect(() => setDraft(initial), [initial]);
+  const [draft, setDraft] = useDraft(initial);
   return (
     <textarea
       value={draft}
@@ -312,21 +311,18 @@ function RatingInput({ field, value, onCommit }: Props) {
               // to "unrated" without a separate control.
               onCommit(current === star ? null : { numberValue: star })
             }
-            className="tap-target -m-0.5 p-0.5 transition-transform hover:scale-110 active:scale-95"
+            className="tap-target -m-0.5 p-0.5 transition-transform active:scale-95"
           >
-            <svg
-              viewBox="0 0 20 20"
+            <Star
               aria-hidden
+              variant={star <= shown ? "solid" : "outline"}
               className={cn(
-                "h-4 w-4",
+                "size-4",
                 star <= shown
                   ? "text-foreground"
-                  : "text-muted-foreground/30",
+                  : "text-muted-foreground/50",
               )}
-              fill="currentColor"
-            >
-              <path d="M10 1.6l2.47 5.29 5.53.74-4.06 3.9 1.02 5.67L10 14.5l-4.96 2.7 1.02-5.67L2 7.63l5.53-.74z" />
-            </svg>
+            />
           </button>
         );
       })}
@@ -341,7 +337,11 @@ function ProgressInput({ field, value, onCommit, size }: Props) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const dragging = useRef(false);
 
-  useEffect(() => setDraft(null), [stored]);
+  const [draftFor, setDraftFor] = useState(stored);
+  if (stored !== draftFor) {
+    setDraftFor(stored);
+    setDraft(null);
+  }
 
   function pctFromEvent(clientX: number): number {
     const rect = trackRef.current?.getBoundingClientRect();
@@ -423,7 +423,7 @@ function CheckboxInput({ value, onCommit }: Props) {
           e.currentTarget.checked ? { booleanValue: true } : { booleanValue: false },
         )
       }
-      className="h-4 w-4 rounded border-border accent-[var(--color-foreground)]"
+      className="size-4 rounded border-border accent-[var(--color-foreground)]"
     />
   );
 }
@@ -524,7 +524,7 @@ function LabelsInput({ field, value, onCommit }: Props) {
       {open && (
         <div className="absolute left-0 z-50 mt-1 w-56 max-w-[80vw] overflow-hidden rounded-2xl border border-border bg-popover shadow-lg">
           <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-            <Search aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+            <Search animate="none" aria-hidden className="size-3.5 text-muted-foreground" />
             <input
               autoFocus
               value={query}
@@ -541,7 +541,6 @@ function LabelsInput({ field, value, onCommit }: Props) {
               </li>
             )}
             {filtered.map((opt) => {
-              const idx = options.findIndex((o) => o.id === opt.id);
               const on = selected.includes(opt.id);
               return (
                 <li key={opt.id}>
@@ -550,13 +549,8 @@ function LabelsInput({ field, value, onCommit }: Props) {
                     onClick={() => toggle(opt.id)}
                     className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-accent"
                   >
-                    <span
-                      aria-hidden
-                      className="h-2.5 w-2.5 flex-shrink-0 rounded-full"
-                      style={{ backgroundColor: optionColor(idx, opt.color) }}
-                    />
                     <span className="min-w-0 flex-1 truncate">{opt.label}</span>
-                    {on && <Check className="h-3.5 w-3.5 flex-shrink-0" />}
+                    {on && <Checkmark animate="none" className="size-3.5 flex-shrink-0" />}
                   </button>
                 </li>
               );
@@ -660,7 +654,7 @@ function PeopleInput({ field, value, onCommit }: Props) {
             }}
             className="text-muted-foreground hover:text-foreground"
           >
-            <X className="h-3 w-3" />
+            <Dismiss className="size-3" />
           </button>
         </span>
       ))}
@@ -716,7 +710,7 @@ function RelationshipInput({ field, value, onCommit, taskId }: Props) {
             }}
             className="text-muted-foreground hover:text-foreground"
           >
-            <X className="h-3 w-3" />
+            <Dismiss className="size-3" />
           </button>
         </span>
       ))}
@@ -831,7 +825,7 @@ function FilesInput({ field, value, onCommit, taskId }: Props) {
                   }}
                   className="text-muted-foreground hover:text-foreground"
                 >
-                  <X className="h-3 w-3" />
+                  <Dismiss className="size-3" />
                 </button>
               </li>
             );

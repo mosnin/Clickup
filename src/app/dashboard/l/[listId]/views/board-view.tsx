@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { TaskBadges } from "@/components/dashboard/task-badges";
 import { ChecklistChip } from "@/components/dashboard/checklist";
@@ -29,7 +29,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { CalendarDays, Ellipsis, GripVertical } from "lucide-react";
+import { Calendar, Circle, More, ReOrderDotsVertical, ShieldCheckmark } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -49,13 +49,20 @@ import {
   PRIORITY_LABEL,
   PRIORITY_ORDER,
   PriorityChip,
-  PriorityDot,
   type TaskPriority,
 } from "@/components/dashboard/priority";
 import {
   DEFAULT_VIEW_SETTINGS,
   type ViewSettings,
 } from "@/lib/view-settings";
+import { formatDate } from "@/lib/dates";
+import { useDraft } from "@/lib/use-draft";
+import { errorMessage } from "@/lib/errors";
+import {
+  normalizeGateTemplate,
+  type Decider,
+  type GateDef,
+} from "@/lib/gate";
 
 // Swimlanes: group the same status columns into horizontal bands. "none" is
 // the original single-row board — its layout and DnD wiring stay byte-for-
@@ -114,10 +121,9 @@ export function BoardView({
 }) {
   // Optimistic local copy so drag-drop feels instant. Server is the source
   // of truth and reconciles back via the live query whenever it returns.
-  const [orderedTasks, setOrderedTasks] = useState<Doc<"tasks">[]>(tasks);
+  const [orderedTasks, setOrderedTasks] = useDraft<Doc<"tasks">[]>(tasks);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<Id<"tasks"> | null>(null);
-  useEffect(() => setOrderedTasks(tasks), [tasks]);
 
   const reorder = useMutation(api.tasks.reorder);
 
@@ -613,6 +619,7 @@ function Column({
   locationLabel?: string;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: domId });
+  const gate = normalizeGateTemplate(status.gate);
 
   const wipLimit = status.wipLimit;
   const wipCount = totalInStatus ?? tasks.length;
@@ -633,11 +640,6 @@ function Column({
     >
       <header className="flex items-center justify-between gap-2 px-3 py-2">
         <span className="inline-flex min-w-0 items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          <span
-            aria-hidden
-            className="inline-block h-2 w-2 flex-shrink-0 rounded-full"
-            style={{ backgroundColor: status.color }}
-          />
           <span className="truncate">{status.name}</span>
         </span>
         <span className="flex flex-shrink-0 items-center gap-1.5">
@@ -671,7 +673,8 @@ function Column({
               ? `${wipCount}/${wipLimit}`
               : tasks.length}
           </span>
-          <ColumnMenu status={status} />
+          {gate && <ColumnGate status={status} gate={gate} />}
+          <ColumnMenu status={status} gated={gate !== null} />
         </span>
       </header>
       <SortableContext
@@ -700,24 +703,28 @@ function Column({
           ))}
         </ul>
       </SortableContext>
-      <ColumnAdd listId={listId} statusId={status._id} />
+      {/* A gated column is entered through its gate, never by creating into it. */}
+      {!gate && <ColumnAdd listId={listId} statusId={status._id} />}
     </section>
   );
 }
 
 // Per-column WIP limit menu. Advisory only — never blocks drops, just flags
 // the column header when a limit is set and exceeded.
-function ColumnMenu({ status }: { status: Doc<"listStatuses"> }) {
+function ColumnMenu({
+  status,
+  gated,
+}: {
+  status: Doc<"listStatuses">;
+  gated: boolean;
+}) {
   const update = useMutation(api.listStatuses.update);
+  const setGate = useMutation(api.gates.setStatusGate);
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
-  const [value, setValue] = useState(
-    status.wipLimit ? String(status.wipLimit) : "",
-  );
-
-  useEffect(() => {
-    if (open) setValue(status.wipLimit ? String(status.wipLimit) : "");
-  }, [open, status.wipLimit]);
+  const limit = status.wipLimit ? String(status.wipLimit) : "";
+  // Follows the stored limit, and starts from it again on every open.
+  const [value, setValue] = useDraft(limit);
 
   async function save(next: number | null) {
     try {
@@ -734,14 +741,20 @@ function ColumnMenu({ status }: { status: Doc<"listStatuses"> }) {
   }
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setValue(limit);
+        setOpen(next);
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <button
           type="button"
           aria-label={`${status.name} column options`}
-          className="tap-target inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+          className="tap-target inline-flex size-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
         >
-          <Ellipsis className="h-3.5 w-3.5" />
+          <More className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52 p-3 normal-case">
@@ -784,6 +797,129 @@ function ColumnMenu({ status }: { status: Doc<"listStatuses"> }) {
             Clear limit
           </Button>
         )}
+        {!gated && (
+          <>
+            <p className="mt-4 text-micro font-semibold uppercase tracking-wider text-muted-foreground">
+              Gate
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {GATE_PRESETS.map((preset) => (
+                <Button
+                  key={preset.title}
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      await setGate({ statusId: status._id, gate: preset });
+                      toast(`${preset.title} gate on ${status.name}`);
+                      setOpen(false);
+                    } catch (err) {
+                      toast(errorMessage(err, "Couldn't set the gate"), {
+                        kind: "error",
+                      });
+                    }
+                  }}
+                >
+                  {preset.title}
+                </Button>
+              ))}
+            </div>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+// Three gates cover most columns, and each is a starting point rather than a
+// form: pick one, see it on the column, change it later.
+const GATE_PRESETS = [
+  {
+    title: "Review",
+    decider: "people",
+    criteria: [
+      { id: "review", kind: "approvals", min: 1, excludeAuthor: true, label: "Someone else approves" },
+    ],
+  },
+  {
+    title: "Definition of Done",
+    decider: "people",
+    criteria: [
+      { id: "review", kind: "approvals", min: 1, excludeAuthor: true, label: "Someone else approves" },
+      { id: "checklist", kind: "checklist" },
+      { id: "blockers", kind: "dependencies" },
+    ],
+  },
+  {
+    title: "Checklist",
+    decider: "auto",
+    criteria: [{ id: "checklist", kind: "checklist" }],
+  },
+] as const;
+
+const DECIDER_LINE: Record<Decider, string> = {
+  people: "A person decides",
+  auto: "Opens itself when ready",
+  external: "Decided in another app",
+};
+
+// The column's gate, as a node on its header. Opens to what it asks for.
+function ColumnGate({
+  status,
+  gate,
+}: {
+  status: Doc<"listStatuses">;
+  gate: GateDef;
+}) {
+  const setGate = useMutation(api.gates.setStatusGate);
+  const { toast } = useToast();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="outline"
+          aria-label={`${status.name} gate: ${gate.title}`}
+          data-gate-node
+        >
+          <ShieldCheckmark animate="none" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        <div className="p-2 normal-case">
+          <p className="text-sm font-semibold">{gate.title}</p>
+          <p className="text-xs text-muted-foreground">
+            Into {status.name} · {DECIDER_LINE[gate.decider]}
+          </p>
+          <ul className="mt-2 space-y-1">
+            {gate.criteria.map((c) => (
+              <li key={c.id} className="flex items-center gap-2 text-sm">
+                <Circle animate="none" aria-hidden className="size-3 flex-shrink-0 text-muted-foreground" />
+                <span className={cn("truncate", !c.must && "text-muted-foreground")}>
+                  {c.label}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={async () => {
+              try {
+                await setGate({ statusId: status._id, gate: null });
+                toast(`Gate removed from ${status.name}`);
+              } catch (err) {
+                toast(errorMessage(err, "Couldn't remove the gate"), { kind: "error" });
+              }
+            }}
+            className="mt-2 -ml-3.5"
+          >
+            Remove gate
+          </Button>
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -901,7 +1037,7 @@ function TaskCard({
             {...attributes}
             {...listeners}
           >
-            <GripVertical className="h-4 w-4" />
+            <ReOrderDotsVertical className="size-4" />
           </button>
           <Link
             href={taskPeekHref(searchParams, task._id)}
@@ -912,7 +1048,7 @@ function TaskCard({
               <span
                 aria-hidden
                 title="Milestone"
-                className="mt-1 h-2 w-2 flex-shrink-0 rotate-45 border border-foreground/60"
+                className="mt-1 size-2 flex-shrink-0 rotate-45 border border-foreground/60"
               />
             )}
             <span
@@ -949,7 +1085,7 @@ function CardChrome({
           <span
             aria-hidden
             title="Milestone"
-            className="mt-1 h-2 w-2 flex-shrink-0 rotate-45 border border-foreground/60"
+            className="mt-1 size-2 flex-shrink-0 rotate-45 border border-foreground/60"
           />
         )}
         <span className="min-w-0">
@@ -990,14 +1126,13 @@ function CardMeta({ task }: { task: Doc<"tasks"> }) {
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       {task.priority && (
         <span className="inline-flex items-center gap-1">
-          <PriorityDot priority={task.priority as TaskPriority} className="h-1.5 w-1.5" />
           {PRIORITY_LABEL[task.priority as TaskPriority]}
         </span>
       )}
       {task.dueDate && (
         <span className="inline-flex items-center gap-1">
-          <CalendarDays className="h-3 w-3" aria-hidden />
-          {new Date(task.dueDate).toLocaleDateString(undefined, {
+          <Calendar animate="none" className="size-3" aria-hidden />
+          {formatDate(task.dueDate, {
             month: "short",
             day: "numeric",
           })}

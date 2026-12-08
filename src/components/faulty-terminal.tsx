@@ -9,6 +9,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import { useMediaQuery } from "@/lib/use-client-value";
 
 // FaultyTerminal (React Bits), ported to TypeScript and hardened for this
 // app: SSR-safe (no window access at render time), honors reduced motion
@@ -293,19 +294,15 @@ export default function FaultyTerminal({
   const frozenTimeRef = useRef(0);
   const rafRef = useRef(0);
   const loadAnimationStartRef = useRef(0);
-  const timeOffsetRef = useRef(Math.random() * 100);
+  const [timeOffset] = useState(() => Math.random() * 100);
+  const timeOffsetRef = useRef(timeOffset);
   const visibleRef = useRef(true);
   const pauseRef = useRef(pause);
-  pauseRef.current = pause;
-
-  const [reducedMotion, setReducedMotion] = useState(false);
   useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mq.matches);
-    const onChange = () => setReducedMotion(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
+    pauseRef.current = pause;
+  }, [pause]);
+
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
   const tintVec = useMemo(() => hexToRgb(tint), [tint]);
   const ditherValue = useMemo(

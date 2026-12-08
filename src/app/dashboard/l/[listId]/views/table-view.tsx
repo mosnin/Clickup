@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { JiggiconHandle } from "jiggicons-react";
+import { playIcon } from "@/lib/icon-play";
+import { CompletionTick } from "@/components/dashboard/completion-tick";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowDown, ArrowUp, Plus } from "lucide-react";
+import { Add, ArrowDown, ArrowUp } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { CustomFieldInput } from "@/components/dashboard/custom-field-input";
@@ -40,6 +43,7 @@ import {
   isBuiltinFieldKey,
   type ViewSettings,
 } from "@/lib/view-settings";
+import { useDraft } from "@/lib/use-draft";
 
 // Dense spreadsheet-style TABLE view — the power-user surface. Every cell is
 // directly editable in place; the header row sorts client-side. This mirrors
@@ -183,7 +187,7 @@ export function TableView({
                   active={sortKey}
                   dir={sortDir}
                   onClick={toggleSort}
-                  className="min-w-[220px]"
+                  className="min-w-55"
                 />
                 {columns.map((c) =>
                   SORTABLE[c.key] ? (
@@ -282,7 +286,7 @@ function AddTaskRow({ listId }: { listId: Id<"lists"> }) {
   return (
     <form onSubmit={submit} className="border-t border-border px-4 py-3">
       <div className="flex items-center gap-2">
-        <Plus className="h-4 w-4 text-muted-foreground" aria-hidden />
+        <Add animate="none" className="size-4 text-muted-foreground" aria-hidden />
         <input
           type="text"
           value={title}
@@ -338,9 +342,9 @@ function SortHeader({
         {label}
         {isActive &&
           (dir === "asc" ? (
-            <ArrowUp className="h-3 w-3" aria-hidden />
+            <ArrowUp className="size-3" aria-hidden />
           ) : (
-            <ArrowDown className="h-3 w-3" aria-hidden />
+            <ArrowDown className="size-3" aria-hidden />
           ))}
       </Button>
     </TableHead>
@@ -417,6 +421,7 @@ function TableRowContent({
   }, [computed]);
 
   const status = statuses.find((s) => s._id === task.statusId);
+  const tick = useRef<JiggiconHandle>(null);
   const isDone =
     status?.category === "complete" || status?.category === "closed";
 
@@ -563,7 +568,9 @@ function TableRowContent({
           aria-label={isDone ? "Mark task open" : "Mark task complete"}
           onClick={async () => {
             try {
+              const completing = !isDone;
               await toggleComplete({ taskId: task._id });
+              if (completing) playIcon(tick.current);
             } catch (err) {
               const raw = err instanceof Error ? err.message : String(err);
               const msg = raw
@@ -575,29 +582,13 @@ function TableRowContent({
             }
           }}
           whileTap={{ scale: 0.8 }}
-          className="tap-target inline-flex h-5 w-5 items-center justify-center rounded-full border-2 transition-colors"
+          className="tap-target inline-flex size-5 items-center justify-center rounded-full border-2 transition-colors"
           style={{
             borderColor: status?.color ?? "var(--color-border)",
             backgroundColor: isDone ? status?.color : "transparent",
           }}
         >
-          <motion.svg
-            viewBox="0 0 16 16"
-            className="h-3 w-3 text-white"
-            aria-hidden
-            initial={false}
-            animate={{ scale: isDone ? 1 : 0, opacity: isDone ? 1 : 0 }}
-            transition={{ type: "spring", stiffness: 500, damping: 22 }}
-          >
-            <path
-              d="M3 8.5l3 3 7-7"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </motion.svg>
+          <CompletionTick ref={tick} done={isDone} />
         </motion.button>
       </TableCell>
       <TableCell className={cn("min-w-0", wrap && "whitespace-normal")}>
@@ -636,10 +627,9 @@ function TitleCell({
   const searchParams = useSearchParams();
   const update = useMutation(api.tasks.update);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(task.title);
+  const [draft, setDraft] = useDraft(task.title);
   const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => setDraft(task.title), [task.title]);
   useEffect(
     () => () => {
       if (clickTimer.current) clearTimeout(clickTimer.current);
@@ -688,7 +678,7 @@ function TitleCell({
         <span
           aria-hidden
           title="Milestone"
-          className="mr-1.5 inline-block h-2 w-2 flex-shrink-0 rotate-45 border border-foreground/60"
+          className="mr-1.5 inline-block size-2 flex-shrink-0 rotate-45 border border-foreground/60"
         />
       )}
       <a
@@ -729,16 +719,8 @@ function TitleCell({
 function PointsCell({ task }: { task: Doc<"tasks"> }) {
   const update = useMutation(api.tasks.update);
   const { toast } = useToast();
-  const [draft, setDraft] = useState(
+  const [draft, setDraft] = useDraft(
     task.estimatePoints !== undefined ? String(task.estimatePoints) : "",
-  );
-
-  useEffect(
-    () =>
-      setDraft(
-        task.estimatePoints !== undefined ? String(task.estimatePoints) : "",
-      ),
-    [task.estimatePoints],
   );
 
   async function commit() {
@@ -809,7 +791,7 @@ function AssigneeStack({
             title={person ? `${name}${person.kind === "agent" ? " (agent)" : ""}` : name}
             style={identityFill(id)}
             className={cn(
-              "inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-micro font-medium text-white ring-2 ring-background",
+              "inline-flex size-6 flex-shrink-0 items-center justify-center rounded-full text-micro font-medium text-white ring-2 ring-background",
               i > 0 && "-ml-2",
             )}
           >
@@ -818,7 +800,7 @@ function AssigneeStack({
         );
       })}
       {extra > 0 && (
-        <span className="-ml-2 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-muted text-micro font-medium text-muted-foreground ring-2 ring-background">
+        <span className="-ml-2 inline-flex size-6 flex-shrink-0 items-center justify-center rounded-full bg-muted text-micro font-medium text-muted-foreground ring-2 ring-background">
           +{extra}
         </span>
       )}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useQuery } from "convex/react";
-import { User } from "lucide-react";
+import { Person } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -27,7 +27,7 @@ export default function PersonalPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={User}
+        icon={Person}
         title="Personal"
         eyebrow="Yours alone"
         description="Just for you. Nothing in here is shared."
@@ -92,11 +92,7 @@ function ListCard({
         className="lift block rounded-2xl panel p-5 hover:border-foreground/25"
       >
         <div className="flex items-center gap-2">
-          <span
-            aria-hidden
-            className="inline-block h-2 w-2 rounded-full"
-            style={{ backgroundColor: list.color ?? "#a9c6f2" }}
-          />
+          
           <span className="font-medium">{list.name}</span>
         </div>
       </Link>

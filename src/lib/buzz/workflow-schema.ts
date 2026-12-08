@@ -1070,7 +1070,8 @@ export const WEBHOOK_SECRET_KEY = "_webhook_secret";
 
 /** §1.7: `strip_secret`, applied on the way out of every read surface. */
 export function stripSecret(definition: Record<string, unknown>): Record<string, unknown> {
-  const { [WEBHOOK_SECRET_KEY]: _secret, ...rest } = definition;
+  const rest = { ...definition };
+  delete rest[WEBHOOK_SECRET_KEY];
   return rest;
 }
 

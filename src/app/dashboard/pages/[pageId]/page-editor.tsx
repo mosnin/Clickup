@@ -2,9 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
-import { ChevronRight, FileText, Pin, Plus, Trash2, X } from "lucide-react";
+import {
+  useEffect,
+  useInsertionEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useAction, useMutation, useQuery } from "convex/react";
+import { Add, ChevronRight, Delete, Dismiss, DocumentText, Pin } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Card } from "@/components/ui/card";
@@ -13,6 +19,7 @@ import { PageHeader } from "@/components/dashboard/page-header";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { useToast } from "@/components/toast";
 import { errorMessage } from "@/lib/errors";
+import { sendParts } from "@/lib/drive-upload";
 import { timeAgo } from "@/lib/time";
 import { PageBodyEditor } from "@/components/dashboard/page-editor";
 import { Comments } from "@/components/dashboard/comments";
@@ -50,6 +57,10 @@ export function PageEditor({ pageId }: { pageId: string }) {
   const createPage = useMutation(api.pages.create);
   const getUploadUrl = useMutation(api.pages.generateUploadUrl);
   const urlForUpload = useMutation(api.pages.urlForUpload);
+  const onDrive = useQuery(api.drive.enabledForPage, { pageId: id });
+  const startDriveUpload = useAction(api.drive.startImageUpload);
+  const finishDriveUpload = useAction(api.drive.finishImageUpload);
+  const driveImageUrl = useAction(api.drive.imageUrl);
   const router = useRouter();
   const { toast } = useToast();
 
@@ -63,7 +74,12 @@ export function PageEditor({ pageId }: { pageId: string }) {
   // the server refuses if the page has moved on since — the alternative is
   // silently overwriting someone else's paragraph.
   const [conflict, setConflict] = useState<string | null>(null);
-  const baseUpdatedAt = useRef<number | null>(null);
+  const [baseUpdatedAt, setBaseUpdatedAt] = useState<number | null>(null);
+  // The debounced save reads the version when it fires, not when it queued.
+  const baseRef = useRef(baseUpdatedAt);
+  useInsertionEffect(() => {
+    baseRef.current = baseUpdatedAt;
+  });
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const titles = useQuery(
@@ -77,6 +93,26 @@ export function PageEditor({ pageId }: { pageId: string }) {
   // Convex subscription, so it is pushed rather than polled and a closed tab
   // empties its seat on the way out.
   usePresence("page", id, dirty);
+
+  // Adopt the server's version number for a page we haven't edited yet, and
+  // notice when it moves under us. Adjusted during render so a taken-over
+  // draft is never painted over the version that replaced it.
+  if (data) {
+    const serverAt = data.page.updatedAt;
+    if (baseUpdatedAt === null) {
+      setBaseUpdatedAt(serverAt);
+    } else if (serverAt !== baseUpdatedAt) {
+      if (!dirty) {
+        // Nothing local to lose, so take theirs.
+        setBaseUpdatedAt(serverAt);
+        setDraft(null);
+        setConflict(null);
+      } else {
+        const message = `${data.page.updatedByName ?? "Someone else"} edited this page while you were writing`;
+        if (conflict !== message) setConflict(message);
+      }
+    }
+  }
 
   const markdown = draft ?? data?.page.markdown ?? "";
   const mentionables = useQuery(
@@ -103,10 +139,10 @@ export function PageEditor({ pageId }: { pageId: string }) {
         ...next,
         // undefined on the very first save of a freshly loaded page, which
         // the server reads as "don't check" — by then we always have one.
-        expectedUpdatedAt: baseUpdatedAt.current ?? undefined,
+        expectedUpdatedAt: baseRef.current ?? undefined,
       })
         .then((res) => {
-          if (res?.updatedAt) baseUpdatedAt.current = res.updatedAt;
+          if (res?.updatedAt) setBaseUpdatedAt(res.updatedAt);
           setDirty(false);
           setConflict(null);
         })
@@ -120,32 +156,11 @@ export function PageEditor({ pageId }: { pageId: string }) {
     }, SAVE_DEBOUNCE_MS);
   }
 
-  // Adopt the server's version number for a page we haven't edited yet, and
-  // notice when it moves under us.
-  useEffect(() => {
-    if (!data) return;
-    if (baseUpdatedAt.current === null) {
-      baseUpdatedAt.current = data.page.updatedAt;
-      return;
-    }
-    if (data.page.updatedAt === baseUpdatedAt.current) return;
-    if (!dirty) {
-      // Nothing local to lose — take theirs.
-      baseUpdatedAt.current = data.page.updatedAt;
-      setDraft(null);
-      setConflict(null);
-    } else {
-      setConflict(
-        `${data.page.updatedByName ?? "Someone else"} edited this page while you were writing`,
-      );
-    }
-  }, [data, dirty]);
-
   /** Discard the local draft and take the stored version. */
   function takeTheirs() {
     if (!data) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    baseUpdatedAt.current = data.page.updatedAt;
+    setBaseUpdatedAt(data.page.updatedAt);
     setDraft(null);
     setTitle(null);
     setDirty(false);
@@ -155,13 +170,21 @@ export function PageEditor({ pageId }: { pageId: string }) {
   /** Force the local draft over the stored version. */
   function keepMine() {
     if (!data) return;
-    baseUpdatedAt.current = data.page.updatedAt;
+    setBaseUpdatedAt(data.page.updatedAt);
     setConflict(null);
     queueSave({ markdown, title: title ?? data.page.title });
   }
 
   async function uploadImage(file: File): Promise<string | null> {
     try {
+      // The workspace keeps its files in Admetos Drive: the markdown gets the file's URN.
+      const ticket = onDrive
+        ? await startDriveUpload({ pageId: id, name: file.name, bytes: file.size, mediaType: file.type })
+        : null;
+      if (ticket) {
+        await sendParts(file, ticket);
+        return await finishDriveUpload({ pageId: id, uploadId: ticket.uploadId, token: ticket.token });
+      }
       const uploadUrl = await getUploadUrl({});
       const res = await fetch(uploadUrl, {
         method: "POST",
@@ -212,7 +235,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
       <PageHeader
         // A page's own title is the first thing IN the document.
         headline={false}
-        icon={FileText}
+        icon={DocumentText}
         title={title ?? page.title}
         context={
           <span className="flex items-center gap-2">
@@ -262,7 +285,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
                   );
               }}
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Delete className="size-3.5" />
             </Button>
           </div>
         }
@@ -282,11 +305,11 @@ export function PageEditor({ pageId }: { pageId: string }) {
                 <span key={a.pageId} className="flex items-center gap-1">
                   <Link
                     href={`/dashboard/pages/${a.pageId}`}
-                    className="max-w-[12rem] truncate hover:text-foreground hover:underline"
+                    className="max-w-48 truncate hover:text-foreground hover:underline"
                   >
                     {a.title}
                   </Link>
-                  <ChevronRight className="h-3 w-3 flex-shrink-0" />
+                  <ChevronRight animate="none" className="size-3 flex-shrink-0" />
                 </span>
               ))}
             </nav>
@@ -330,7 +353,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
                 queueSave({ markdown: e.currentTarget.value });
               }}
               placeholder={"# A heading\n- a point\n[[Link to another page]]"}
-              className="soft-field min-h-[28rem] w-full resize-y px-4 py-3 font-mono text-mini leading-relaxed"
+              className="soft-field min-h-112 w-full resize-y px-4 py-3 font-mono text-mini leading-relaxed"
             />
           ) : (
             <PageBodyEditor
@@ -339,6 +362,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
               pageTitles={titles ?? []}
               onOpenPageLink={openPageLink}
               uploadImage={uploadImage}
+              resolveImage={(urn) => driveImageUrl({ urn }).catch(() => null)}
               onChange={(next) => {
                 setDraft(next);
                 queueSave({ markdown: next });
@@ -370,9 +394,9 @@ export function PageEditor({ pageId }: { pageId: string }) {
                       }),
                     );
                 }}
-                className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Add className="size-3.5" />
               </button>
             </div>
             {children.length === 0 ? (
@@ -469,7 +493,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
                           : "text-muted-foreground opacity-0 group-hover:opacity-100",
                       )}
                     >
-                      <Pin className="h-3 w-3" />
+                      <Pin className="size-3" />
                     </button>
                     <span className="flex-shrink-0 text-micro uppercase tracking-wider text-muted-foreground">
                       {a.pinned ? "context" : a.targetType}
@@ -489,7 +513,7 @@ export function PageEditor({ pageId }: { pageId: string }) {
                       }}
                       className="tap-target flex-shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
                     >
-                      <X className="h-3 w-3" />
+                      <Dismiss className="size-3" />
                     </button>
                   </li>
                 ))}
@@ -594,9 +618,9 @@ function AttachPageButton({
         type="button"
         aria-label="Pin this page somewhere"
         onClick={() => setOpen(true)}
-        className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+        className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
       >
-        <Plus className="h-3.5 w-3.5" />
+        <Add className="size-3.5" />
       </button>
     );
   }
@@ -625,7 +649,7 @@ function AttachPageButton({
             }),
           );
       }}
-      className="soft-field max-w-[10rem] px-2 py-1 text-xs"
+      className="soft-field max-w-40 px-2 py-1 text-xs"
     >
       <option value="" disabled>
         Pin to…

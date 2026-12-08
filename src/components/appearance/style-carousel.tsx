@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useInsertionEffect, useRef, useState } from "react";
 import { createAnimatable, type AnimatableObject } from "animejs";
 import { scaled } from "@/lib/anime";
 import { cn } from "@/lib/utils";
@@ -81,9 +81,11 @@ export function StyleCarousel({
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const onCentredRef = useRef(onCentred);
-  onCentredRef.current = onCentred;
   const heroRef = useRef(hero);
-  heroRef.current = hero;
+  useInsertionEffect(() => {
+    onCentredRef.current = onCentred;
+    heroRef.current = hero;
+  });
   const animatables = useRef<Map<string, AnimatableObject>>(new Map());
   const [centred, setCentred] = useState<string | null>(
     selectedId ?? items[0]?.id ?? null,
@@ -267,28 +269,6 @@ export function StyleCarousel({
         })}
       </div>
 
-      {hero && (
-        <div
-          aria-hidden
-          className="mt-1 flex items-center justify-center gap-2"
-        >
-          {items.map((item) => (
-            <span
-              className={cn(
-                "h-1.5 w-1.5 rounded-full transition-all duration-300",
-                item.id === centred
-                  ? tone === "dark"
-                    ? "w-4 bg-background"
-                    : "w-4 bg-foreground"
-                  : tone === "dark"
-                    ? "bg-background/25"
-                    : "bg-foreground/20",
-              )}
-              key={item.id}
-            />
-          ))}
-        </div>
-      )}
     </section>
   );
 }

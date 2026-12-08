@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Download, FileText, Image as ImageIcon, Paperclip, Trash2, Upload } from "lucide-react";
+import { Attach, Delete, DocumentText, Download, Image as ImageIcon, Upload } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -93,11 +93,11 @@ export function Attachments({ taskId }: { taskId: Id<"tasks"> }) {
       >
         {uploading ? (
           <>
-            <Upload className="h-3.5 w-3.5 animate-pulse" /> Uploading…
+            <Upload className="size-3.5 animate-pulse" /> Uploading…
           </>
         ) : (
           <>
-            <Paperclip className="h-3.5 w-3.5" /> Attach files
+            <Attach className="size-3.5" /> Attach files
           </>
         )}
       </Button>
@@ -142,14 +142,14 @@ function AttachmentCard({ row }: { row: AttachmentRow }) {
         <img
           src={row.url}
           alt={row.name}
-          className="h-10 w-10 flex-shrink-0 rounded-lg object-cover"
+          className="size-10 flex-shrink-0 rounded-lg object-cover"
         />
       ) : (
-        <span className="icon-tile h-10 w-10">
+        <span className="icon-tile size-10">
           {isImage ? (
-            <ImageIcon className="h-4 w-4" />
+            <ImageIcon animate="none" className="size-4" />
           ) : (
-            <FileText className="h-4 w-4" />
+            <DocumentText animate="none" className="size-4" />
           )}
         </span>
       )}
@@ -171,9 +171,9 @@ function AttachmentCard({ row }: { row: AttachmentRow }) {
           target="_blank"
           rel="noreferrer"
           aria-label={`Download ${row.name}`}
-          className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <Download className="h-4 w-4" />
+          <Download className="size-4" />
         </a>
       )}
       <button
@@ -196,9 +196,9 @@ function AttachmentCard({ row }: { row: AttachmentRow }) {
             },
           });
         }}
-        className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="tap-target inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
       >
-        <Trash2 className="h-4 w-4" />
+        <Delete className="size-4" />
       </button>
     </div>
   );

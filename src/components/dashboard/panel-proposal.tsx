@@ -122,7 +122,7 @@ export function PanelProposal({
               definition={proposal.definition}
               scopeType={scopeType}
               scopeId={scopeId}
-              className="min-h-[11rem]"
+              className="min-h-44"
             />
           </div>
         </div>

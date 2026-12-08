@@ -1,16 +1,7 @@
 "use client";
 
 import * as React from "react";
-import {
-  Folder,
-  FolderOpen,
-  File,
-  FileText,
-  FileCode,
-  FileJson,
-  FileImage,
-  FileCog,
-} from "lucide-react";
+import { Document as DocumentIcon, DocumentCode, DocumentImage, DocumentJson, DocumentSettings, DocumentText, Folder, FolderOpen } from "@/components/jiggicons";
 import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/lib/utils";
 
@@ -94,23 +85,23 @@ function useFolder() {
 // ─── Icon resolution ───────────────────────────────────────────────────────────
 
 const EXT_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  tsx: FileCode,
-  ts: FileCode,
-  jsx: FileCode,
-  js: FileCode,
-  json: FileJson,
-  md: FileText,
-  mdx: FileText,
-  png: FileImage,
-  jpg: FileImage,
-  jpeg: FileImage,
-  svg: FileImage,
-  webp: FileImage,
-  config: FileCog,
-  toml: FileCog,
-  yaml: FileCog,
-  yml: FileCog,
-  env: FileCog,
+  tsx: DocumentCode,
+  ts: DocumentCode,
+  jsx: DocumentCode,
+  js: DocumentCode,
+  json: DocumentJson,
+  md: DocumentText,
+  mdx: DocumentText,
+  png: DocumentImage,
+  jpg: DocumentImage,
+  jpeg: DocumentImage,
+  svg: DocumentImage,
+  webp: DocumentImage,
+  config: DocumentSettings,
+  toml: DocumentSettings,
+  yaml: DocumentSettings,
+  yml: DocumentSettings,
+  env: DocumentSettings,
 };
 
 function resolveFileIcon(
@@ -119,7 +110,7 @@ function resolveFileIcon(
 ): React.ComponentType<{ className?: string }> {
   if (custom) return custom;
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  return EXT_ICONS[ext] ?? File;
+  return EXT_ICONS[ext] ?? DocumentIcon;
 }
 
 // ─── Shared highlight/collapse pieces ──────────────────────────────────────────
@@ -182,7 +173,7 @@ function FolderIcon({
   const { isOpen } = useFolder();
 
   return (
-    <span className="relative inline-flex size-[1.125rem] shrink-0">
+    <span className="relative inline-flex size-4.5 shrink-0">
       <AnimatePresence initial={false} mode="popLayout">
         <motion.span
           key={isOpen ? "open" : "close"}
@@ -228,14 +219,18 @@ function FolderContent({ children }: { children: React.ReactNode }) {
 
 function FileTreeFile({ node }: { node: FileTreeElement }) {
   const { highlightColor, showIcons } = useFileTree();
-  const Icon = resolveFileIcon(node.name, node.icon);
-  const highlightTarget = useHighlightTarget();
+  // A lookup, not a component made here: every answer is a module-level icon
+  // or the caller's own, so its identity holds across renders.
+  const icon = React.createElement(resolveFileIcon(node.name, node.icon), {
+    className: "size-4",
+  });
+  const { ref: targetRef, onMouseEnter: highlightRow } = useHighlightTarget();
 
   return (
     <div
-      ref={highlightTarget.ref}
+      ref={targetRef}
       className="relative z-10"
-      onMouseEnter={highlightTarget.onMouseEnter}
+      onMouseEnter={highlightRow}
     >
       {/* Not a target itself, but it sits between rows that are: a tree whose
           folders grew on touch and whose files did not would read as two
@@ -246,7 +241,7 @@ function FileTreeFile({ node }: { node: FileTreeElement }) {
       >
         {showIcons && (
           <span className="inline-flex shrink-0">
-            <Icon className="size-4" />
+            {icon}
           </span>
         )}
         <span className="text-sm">{node.name}</span>
@@ -258,7 +253,7 @@ function FileTreeFile({ node }: { node: FileTreeElement }) {
 function FileTreeFolder({ node }: { node: FileTreeElement }) {
   const { defaultOpenIds, highlightColor, indentSize, showIcons } =
     useFileTree();
-  const highlightTarget = useHighlightTarget();
+  const { ref: targetRef, onMouseEnter: highlightRow } = useHighlightTarget();
   const [isOpen, setIsOpen] = React.useState(
     node.defaultOpen ?? defaultOpenIds.has(node.id),
   );
@@ -269,8 +264,8 @@ function FileTreeFolder({ node }: { node: FileTreeElement }) {
       <div data-value={node.id} className="relative z-10">
         <button type="button" className="w-full text-start" onClick={toggle}>
           <div
-            ref={highlightTarget.ref}
-            onMouseEnter={highlightTarget.onMouseEnter}
+            ref={targetRef}
+            onMouseEnter={highlightRow}
           >
             {/* `.tap-row` rather than `.tap-target`: a halo on this row would
                 reach into the rows above and below it, and a press between two

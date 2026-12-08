@@ -14,7 +14,7 @@
 // `dim` alone is enough to prevent it. A transcript that reflows while images
 // load throws the reader's position away every time somebody posts a screenshot.
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { MediaDescriptor } from "@/lib/buzz/media";
 
@@ -41,10 +41,12 @@ export function ProgressiveImage({
   const [broken, setBroken] = useState(false);
   const frameRef = useRef<HTMLButtonElement | null>(null);
 
-  useEffect(() => {
+  const [shownUrl, setShownUrl] = useState(media.url);
+  if (media.url !== shownUrl) {
+    setShownUrl(media.url);
     setReady(false);
     setBroken(false);
-  }, [media.url]);
+  }
 
   const box = frameBox(media, maxWidth, maxHeight);
   const label = media.filename ? `Image: ${media.filename}` : "Image";

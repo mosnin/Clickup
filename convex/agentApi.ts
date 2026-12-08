@@ -5,6 +5,12 @@ import {
   query,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
+import {
+  CREDENTIAL_FAILURE_RULE,
+  proxiedSubject,
+  noteTripped,
+  takeRateLimit,
+} from "./_rateLimit";
 import { notify } from "./notificationCenter";
 import {
   neighbourhood,
@@ -48,8 +54,17 @@ import {
   isComplimentaryScope,
 } from "./_adminEntitlements";
 import { stopNotice } from "./_agentStop";
+import { claimEvidenceCore, requestGateCore } from "./gates";
+import { gatesForTask, publicGate, resolveGate } from "./_gates";
+import {
+  describeOutstanding,
+  gateView,
+  legacyTaskGate,
+} from "../src/lib/gate";
 import { getSpaceForList } from "./_authz";
 import { addNodeCore, decideCore } from "./plans";
+import { checkClaimHorizon } from "./_planLevels";
+import { levelOf, type PlanLevel } from "../src/lib/plan-level";
 import { resolveEnvelope } from "./dataStream";
 import {
   SURFACE_TYPE as PRESENCE_SURFACE,
@@ -140,6 +155,8 @@ import {
 } from "./templateCatalog";
 import { seedDefaultStatuses } from "./listStatuses";
 import { emitEvent, scopeForList } from "./events";
+import { expectationClaim } from "./_admetosClaims";
+import { receiptFor, traceFor } from "./_admetosTrace";
 import { getRollup } from "./rollups";
 import { executionPlanSummary, executionPlanView } from "./executionPlans";
 import {
@@ -202,6 +219,7 @@ import {
   createPageCore,
   updatePageCore,
 } from "./pages";
+import { awaitingApproval as waitsOnApproval } from "../src/lib/call-approval";
 
 // The agent-facing API: every function here authenticates with an agent
 // API key instead of Clerk, resolves the agent's scope (personal space or
@@ -670,36 +688,83 @@ export const whoami = query({
 // explicit heartbeats, so Mission Control should reflect it immediately.
 export const connect = mutation({
   args: { apiKey: v.string(), resource: v.optional(v.string()) },
-  handler: async (ctx, { apiKey, resource }) => {
-    const { agent } = await requireAgentByKey(ctx, apiKey, "read", resource);
-    const firstConnection = agent.lastSeenAt === undefined;
-    const now = Date.now();
-    // Authentication runs for every MCP request. Keep presence responsive
-    // without turning a busy tool session into a write per tool call.
-    if (
-      firstConnection ||
-      agent.lastConnectedAt === undefined ||
-      now - agent.lastConnectedAt >= 30_000
-    ) {
-      await ctx.db.patch(agent._id, {
-        lastSeenAt: now,
-        lastConnectedAt: now,
-      });
+  handler: async (ctx, { apiKey, resource }) =>
+    connectAgent(ctx, apiKey, resource),
+});
+
+// /api/mcp's way in (ADR 0062): connect, and count a credential that fails
+// against the address the route read. A failure is answered, not thrown, so
+// its count commits; nothing before the key lookup writes, so catching
+// "Invalid API key" leaves no half-done work behind. Only failures are ever
+// refused, so a valid key connects from any address, and nobody can lock a
+// stranger out by naming their address (proxiedSubject).
+export const connectFrom = mutation({
+  args: {
+    apiKey: v.string(),
+    resource: v.optional(v.string()),
+    clientIp: v.optional(v.string()),
+    proxySecret: v.optional(v.string()),
+  },
+  handler: async (
+    ctx,
+    { apiKey, resource, clientIp, proxySecret },
+  ): Promise<
+    | { agentId: Id<"agents">; name: string }
+    | { refused: true; retryAfterSeconds?: number }
+  > => {
+    // Every key is looked up and a valid one always connects, whatever its
+    // address has spent: an address is often shared (an office, a carrier
+    // NAT, a proxy), and one client looping on a revoked key must not lock
+    // out every agent behind it (ADR 0062). Only failures are counted.
+    const { subject } = proxiedSubject(clientIp, proxySecret);
+    try {
+      return await connectAgent(ctx, apiKey, resource);
+    } catch (error) {
+      if (!(error instanceof ConvexError) || error.data !== "Invalid API key") {
+        throw error;
+      }
+      const taken = await takeRateLimit(ctx, CREDENTIAL_FAILURE_RULE, subject);
+      noteTripped(taken, CREDENTIAL_FAILURE_RULE, "mcp");
+      return taken.ok
+        ? { refused: true }
+        : { refused: true, retryAfterSeconds: taken.retryAfterSeconds };
     }
-    if (firstConnection) {
-      await emitEvent(ctx, {
-        scopeType: agent.parentType,
-        scopeId: agent.parentId,
-        type: "agent.connected",
-        actor: agentActor(agent),
-        entityType: "agent",
-        entityId: agent._id,
-        entityTitle: agent.name,
-      });
-    }
-    return { agentId: agent._id, name: agent.name };
   },
 });
+
+async function connectAgent(
+  ctx: MutationCtx,
+  apiKey: string,
+  resource: string | undefined,
+): Promise<{ agentId: Id<"agents">; name: string }> {
+  const { agent } = await requireAgentByKey(ctx, apiKey, "read", resource);
+  const firstConnection = agent.lastSeenAt === undefined;
+  const now = Date.now();
+  // Authentication runs for every MCP request. Keep presence responsive
+  // without turning a busy tool session into a write per tool call.
+  if (
+    firstConnection ||
+    agent.lastConnectedAt === undefined ||
+    now - agent.lastConnectedAt >= 30_000
+  ) {
+    await ctx.db.patch(agent._id, {
+      lastSeenAt: now,
+      lastConnectedAt: now,
+    });
+  }
+  if (firstConnection) {
+    await emitEvent(ctx, {
+      scopeType: agent.parentType,
+      scopeId: agent.parentId,
+      type: "agent.connected",
+      actor: agentActor(agent),
+      entityType: "agent",
+      entityId: agent._id,
+      entityTitle: agent.name,
+    });
+  }
+  return { agentId: agent._id, name: agent.name };
+}
 
 // Presence ping. Call every few minutes while working: bumps lastSeenAt,
 // optionally sets the "now working on" line shown in Mission Control.
@@ -999,6 +1064,12 @@ export const planAsk = mutation({
     body: v.string(),
     /** Ask for a person to be the one who settles it. */
     needsHuman: v.optional(v.boolean()),
+    /** strategic, tactical or operational. Above operational, a person settles it. */
+    level: v.optional(
+      v.union(v.literal("strategic"), v.literal("tactical"), v.literal("operational")),
+    ),
+    /** The decision one level up this question serves. */
+    servesId: v.optional(v.id("planNodes")),
   },
   handler: async (ctx, args) => {
     const { agent } = await requireAgentByKey(ctx, args.apiKey, "write");
@@ -1008,6 +1079,8 @@ export const planAsk = mutation({
       kind: "question",
       body: args.body,
       needsHuman: args.needsHuman,
+      level: args.level,
+      servesId: args.servesId,
       actor: agentActor(agent),
     });
     return { nodeId };
@@ -1141,6 +1214,7 @@ export const planExpect = mutation({
     if (args.dueAt <= Date.now()) {
       throw new ConvexError("A claim has to reach into the future");
     }
+    await checkClaimHorizon(ctx, decision, args.dueAt);
 
     const project = await ctx.db.get(decision.projectId);
     if (!project) throw new ConvexError("Project not found");
@@ -1171,6 +1245,22 @@ export const planExpect = mutation({
       "",
     );
 
+    // An agent's expectation is a claim (ADR 0030): built once, here, and
+    // kept on the expectation so the verdict goes out against exactly the
+    // claim that did. Null when Admetos does not know the agent; then it is
+    // graded in Operate and never leaves (convex/_admetosClaims.ts).
+    const madeAt = Date.now();
+    const claim = expectationClaim({
+      decisionId: decision._id,
+      admetosAgentId: agent.admetosAgentId,
+      direction: args.direction,
+      target: args.target,
+      baseline: envelope.scalar,
+      madeAt,
+      dueAt: args.dueAt,
+      traceId: traceFor(ctx.db),
+      receiptId: receiptFor(ctx.db),
+    });
     await ctx.db.patch(args.decisionId, {
       expectation: {
         query: args.query,
@@ -1179,9 +1269,24 @@ export const planExpect = mutation({
         baseline: envelope.scalar,
         dueAt: args.dueAt,
         note: args.note ?? "",
+        claimant: { type: "agent", id: agent._id },
+        madeAt,
+        ...(claim ? { claim } : {}),
       },
       expectationDueAt: args.dueAt,
     });
+    if (claim) {
+      await emitEvent(ctx, {
+        scopeType: decision.scopeType,
+        scopeId: decision.scopeId,
+        type: "claim.made",
+        actor: agentActor(agent),
+        entityType: "project",
+        entityId: decision.projectId,
+        entityTitle: decision.body.slice(0, 120),
+        payload: { decisionId: decision._id, claim },
+      });
+    }
     return { baseline: envelope.scalar };
   },
 });
@@ -1240,6 +1345,8 @@ export const planRead = query({
       acceptedByName: r.acceptedByName ?? null,
       ref: r.ref ?? null,
       retractedAt: r.retractedAt ?? null,
+      level: r.kind === "question" ? levelOf(r.level) : null,
+      servesId: (r.servesId as string | undefined) ?? null,
     }));
   },
 });
@@ -1385,6 +1492,8 @@ export const findDecisions = query({
       .take(400);
 
     const out: {
+      decisionId: string;
+      level: PlanLevel;
       body: string;
       question: string;
       projectId: string;
@@ -1403,6 +1512,8 @@ export const findDecisions = query({
         continue;
       }
       out.push({
+        decisionId: row._id as string,
+        level: levelOf(question.level),
         body: row.body,
         question: question.body,
         projectId: row.projectId as string,
@@ -2800,6 +2911,7 @@ export const addComment = mutation({
     body: v.string(),
     parentMessageId: v.optional(v.id("messages")),
     mentionIds: v.optional(v.array(v.string())),
+    ui: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { agent } = await requireAgentByKey(ctx, args.apiKey, "write");
@@ -2822,6 +2934,7 @@ export const addComment = mutation({
         body: args.body,
         parentMessageId: args.parentMessageId,
         mentionIds: args.mentionIds,
+        ui: args.ui,
       },
       agentActor(agent),
       workspaceId,
@@ -4174,6 +4287,119 @@ export const requestApproval = mutation({
         break;
       }
     }
+  },
+});
+
+// ── Gates ──────────────────────────────────────────────────────────────
+//
+// What stands between a task and the next column (src/lib/gate.ts). An agent
+// reads a gate, asks for one, and puts evidence forward. It never votes,
+// verifies or decides: those take a person, and the evidence an agent
+// attaches counts only once someone else has confirmed it.
+
+export const readGate = query({
+  args: { apiKey: v.string(), taskId: v.id("tasks") },
+  handler: async (ctx, { apiKey, taskId }) => {
+    const { agent } = await requireAgentByKey(ctx, apiKey);
+    const { task } = await requireTaskAccessForAgent(ctx, taskId, agent);
+    const ahead = (await gatesForTask(ctx, task)).filter(
+      (g) => g.status._id !== task.statusId,
+    );
+    // The task's approval gate, read as a gate, so one call answers
+    // "what is this waiting on" whichever kind of gate it is.
+    const legacy = legacyTaskGate({ ...task, _id: task._id });
+    const approval = legacy
+      ? (() => {
+          const view = gateView(legacy.def, legacy.evidence, {
+            checklistDone: null,
+            dependenciesDone: true,
+          }, legacy.decision);
+          return {
+            state: view.state,
+            verdict: view.verdict ?? null,
+            waiting: waitsOnApproval(task),
+            outstanding: describeOutstanding(view),
+          };
+        })()
+      : null;
+    return { approval, gates: ahead.map(publicGate) };
+  },
+});
+
+export const requestGate = mutation({
+  args: {
+    apiKey: v.string(),
+    taskId: v.id("tasks"),
+    statusId: v.id("listStatuses"),
+    title: v.optional(v.string()),
+    criteria: v.optional(v.any()),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const { agent } = await requireAgentByKey(ctx, args.apiKey, "write");
+    const { task } = await requireTaskAccessForAgent(ctx, args.taskId, agent);
+    await requireTaskExecutionReady(ctx, args.taskId, agent._id);
+    const actor = agentActor(agent);
+    const gateId = await requestGateCore(
+      ctx,
+      task,
+      { statusId: args.statusId, title: args.title, criteria: args.criteria },
+      actor,
+    );
+    const g = await resolveGate(ctx, task, args.statusId);
+    // Tell a person, the way request_approval does: a gate nobody hears
+    // about is a task that silently stops.
+    const candidates = [...task.assigneeClerkIds, task.createdByClerkId];
+    if (agent.parentType === "workspace") {
+      const ws = await ctx.db.get(agent.parentId as Id<"workspaces">);
+      if (ws) candidates.push(ws.ownerClerkId);
+    } else {
+      candidates.push(agent.parentId);
+    }
+    const human = candidates.find((cid) => !ctx.db.normalizeId("agents", cid));
+    if (human && g) {
+      await notify(ctx, {
+        userClerkId: human,
+        type: "approval",
+        title: `${agent.name} is ready for ${g.def.title}`,
+        body: args.note?.trim().slice(0, 500) || task.title,
+        href: `/dashboard/l/${task.listId}/t/${task._id}`,
+      });
+    }
+    return { gateId, gate: g ? publicGate(g) : null };
+  },
+});
+
+export const attachEvidence = mutation({
+  args: {
+    apiKey: v.string(),
+    taskId: v.id("tasks"),
+    statusId: v.id("listStatuses"),
+    criterionId: v.string(),
+    kind: v.string(),
+    url: v.optional(v.string()),
+    note: v.optional(v.string()),
+    result: v.optional(v.union(v.literal("pass"), v.literal("fail"))),
+    replaces: v.optional(v.id("gateEvidence")),
+  },
+  handler: async (ctx, args) => {
+    const { agent } = await requireAgentByKey(ctx, args.apiKey, "write");
+    const { task } = await requireTaskAccessForAgent(ctx, args.taskId, agent);
+    const evidenceId = await claimEvidenceCore(
+      ctx,
+      task,
+      {
+        statusId: args.statusId,
+        criterionId: args.criterionId,
+        kind: args.kind,
+        url: args.url,
+        note: args.note,
+        result: args.result,
+        invalidates: args.replaces,
+      },
+      agentActor(agent),
+    );
+    return { evidenceId, verified: false };
   },
 });
 
@@ -8763,8 +8989,7 @@ export const getProjectUpdates = query({
         const awaitingApproval = tasks
           .filter(
             (t) =>
-              t.requiresApproval === true &&
-              t.approvedAt === undefined &&
+              waitsOnApproval(t) &&
               t.assigneeClerkIds.includes(agent._id),
           )
           .map((t) => ({ taskId: t._id, title: t.title }));

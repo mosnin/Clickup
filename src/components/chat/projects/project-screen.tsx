@@ -58,9 +58,10 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
     () => (page ? summarizeProject(page.project, rooms) : null),
     [page, rooms],
   );
+  const refState = page?.refState;
   const refs = useMemo(
-    () => (page?.refState ? refsFromRepoState(page.refState) : null),
-    [page?.refState],
+    () => (refState ? refsFromRepoState(refState) : null),
+    [refState],
   );
 
   return (

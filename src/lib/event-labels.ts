@@ -20,12 +20,23 @@ export const EVENT_LABEL: Record<string, string> = {
   "question.decided": "settled",
   "question.claim_held": "was right about",
   "question.claim_missed": "was wrong about",
+  // The same claim as the bus sees it (convex/_admetosClaims.ts).
+  "claim.made": "made a claim about",
+  "claim.graded": "checked a claim on",
   "sprint.created": "created sprint",
   "sprint.started": "started sprint",
   "sprint.completed": "completed sprint",
   "sprint.updated": "updated sprint",
   "task.approved": "approved",
   "task.approval_requested": "requested approval on",
+  // Gates (src/lib/gate.ts). Plain on purpose: a gate is a fact about where
+  // work stands, not an alarm.
+  "gate.requested": "asked for the gate on",
+  "gate.evidence_attached": "added evidence to",
+  "gate.verified": "checked evidence on",
+  "gate.approved": "approved",
+  "gate.decided": "decided the gate on",
+  "gate.withdrawn": "took down a gate on",
   "task.handoff": "handed off",
   "task.overdue": "flagged overdue",
   "task.claim_expired": "expired a claim on",
@@ -37,6 +48,13 @@ export const EVENT_LABEL: Record<string, string> = {
   "agent.budget_exhausted": "reached its daily spend limit",
   "agent.stopped": "was stopped by a teammate",
   "agent.resumed": "was cleared to work again",
+  "agent.paused": "was paused",
+  "agent.created": "was added",
+  "agent.removed": "was removed",
+  // A person's footing in the workspace changed in Admetos and Operate
+  // followed (convex/admetosInbound.ts): the record of who lost access.
+  "member.removed": "removed from the workspace",
+  "member.role_changed": "changed the role of",
   "fleet.budget_exhausted": "spent this space's daily budget",
   // The grant and the key are two facts, so they read as two lines: a human
   // said yes at one moment, a credential came into existence at another.

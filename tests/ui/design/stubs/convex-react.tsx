@@ -133,3 +133,8 @@ export function ConvexProvider({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 export class ConvexReactClient {}
+
+/** Signed in, settled: the list page waits on this before it reads views. */
+export function useConvexAuth() {
+  return { isAuthenticated: true, isLoading: false };
+}

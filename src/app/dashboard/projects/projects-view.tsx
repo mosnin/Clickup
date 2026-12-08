@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { FolderKanban, Star } from "lucide-react";
+import { BoardSplit, Star } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Stagger, StaggerItem } from "@/components/motion";
@@ -18,6 +18,7 @@ import { NotchCard } from "@/components/dashboard/notch-card";
 import { useToast } from "@/components/toast";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/time";
+import { formatDate } from "@/lib/dates";
 
 // All-projects directory: every list the current user can access, across
 // their personal space and every workspace they belong to, in one
@@ -154,7 +155,7 @@ function groupProjects(
 }
 
 function formatTargetDate(ts: number): string {
-  return new Date(ts).toLocaleDateString(undefined, {
+  return formatDate(ts, {
     month: "short",
     day: "numeric",
   });
@@ -275,7 +276,7 @@ export function ProjectsView() {
       <PageHeader
         eyebrow="What you are running"
         description="Every board across every space, in one directory you can sort and group."
-        icon={FolderKanban}
+        icon={BoardSplit}
         title="Projects"
         context={
           data === undefined
@@ -436,7 +437,7 @@ function HealthChip({ status }: { status: ProjectRow["projectStatus"] }) {
   if (!chip) return null;
   return (
     <span className="ui-chip inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-tiny font-medium">
-      <span aria-hidden className={cn("size-1.5 rounded-full", chip.dot)} />
+      
       {chip.label}
     </span>
   );
@@ -523,13 +524,6 @@ function ProjectCard({
           {/* Clears the notch: the title starts below the scoop's reach so a
               long name never runs under the favorite control. */}
           <div className="flex items-center gap-1.5 pr-10">
-            {project.color && (
-              <span
-                aria-hidden
-                className="size-2 flex-shrink-0 rounded-full"
-                style={{ backgroundColor: project.color }}
-              />
-            )}
             <p className="line-clamp-2 font-title text-base font-bold leading-snug">
               {project.name}
             </p>
@@ -566,7 +560,7 @@ function ProjectCard({
           className={cn(
             // pt-14, not centred: the scoop owns the cell's top 56px, and a
             // centred figure on a short card lands exactly under it.
-            "flex min-w-[6.5rem] flex-col items-center justify-start border-l px-3 pb-4 pt-14",
+            "flex min-w-26 flex-col items-center justify-start border-l px-3 pb-4 pt-14",
             lime ? "border-current/15" : "border-border",
           )}
         >

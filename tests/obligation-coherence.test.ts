@@ -156,7 +156,9 @@ describe("the task page shows what the backend knows", () => {
     // The queue bug, living on in a second place: tasks.approve lifts the gate
     // WITHOUT applying the agent's completion, so a person clicking it would
     // believe they had approved work that then sat unapplied.
-    expect(collab).toMatch(/!task\.approvedAt && !handback/);
+    // `awaitingApproval` is the one definition of "still waits on someone"
+    // (src/lib/call-approval.ts), which also drops a held call Govern decided.
+    expect(collab).toMatch(/awaitingApproval\(task\) && !handback/);
   });
 });
 
@@ -185,7 +187,7 @@ describe("the board shows where the fleet got to", () => {
     // Two marks for one task, the weaker one saying "will need you" beside the
     // stronger one saying "waiting on you", is the queue's duplicate-row bug
     // rendered three pixels wide.
-    expect(badges).toMatch(/!task\.approvedAt && !finished/);
+    expect(badges).toMatch(/waitsOnApproval\(task\) && !finished/);
   });
 
   it("asks once per list, not once per row", () => {

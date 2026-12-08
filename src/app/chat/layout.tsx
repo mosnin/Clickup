@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
+import { getServerUserId } from "@/lib/identity-server";
 import { redirect } from "next/navigation";
 import { AgentOnlineWatcher } from "@/components/dashboard/agent-online-watcher";
 import { EnsureUser } from "@/components/dashboard/ensure-user";
@@ -44,7 +44,7 @@ export default async function ChatLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { userId } = await auth();
+  const userId = await getServerUserId();
   if (!userId) redirect("/sign-in");
 
   return (

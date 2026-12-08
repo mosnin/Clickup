@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useInsertionEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useMutation, useQuery } from "convex/react";
 import { AnimatePresence, motion } from "motion/react";
 import type { Id } from "@convex/_generated/dataModel";
@@ -154,16 +160,17 @@ export function useScreenSituations({
   // telling somebody their own action happened is noise. The panel steps back
   // either way; only the sentence is conditional.
   const previewedDescription = previewedState?.description ?? null;
-  useEffect(() => {
-    if (previewing === null || live) return;
+  if (previewing !== null && !live) {
     setPreviewing(null);
     setWithdrawn(previewedDescription);
-  }, [live, previewedDescription, previewing]);
+  }
 
   // Read inside the callbacks below without making them depend on it, so a
   // toast handler built one render ago still answers about the current state.
   const arrivalRef = useRef(arrival);
-  arrivalRef.current = arrival;
+  useInsertionEffect(() => {
+    arrivalRef.current = arrival;
+  });
 
   const answer = useCallback(
     (s: SituationState, resolution: "kept" | "dismissed") => {
@@ -262,7 +269,7 @@ function Notice({
           came out as a five-word-tall column two words wide, which is how the
           harness found it. A real floor is what makes the actions drop to
           their own line instead. */}
-      <div className="min-w-[14rem] flex-1">{children}</div>
+      <div className="min-w-56 flex-1">{children}</div>
       <div className="flex flex-wrap items-center gap-2">{actions}</div>
     </motion.div>
   );

@@ -1,14 +1,22 @@
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 
-export type AnnotationProfile = "openai" | "chatgpt" | "anthropic";
+// "admetos" is what an Admetos token is answered with: the annotations follow
+// the manifest's declared effects (src/lib/admetos/tool-policy.ts).
+export type AnnotationProfile = "openai" | "chatgpt" | "anthropic" | "admetos";
 
-const DIRECTORY_EXCLUDED_TOOLS = new Set([
+export const DIRECTORY_EXCLUDED_TOOLS = new Set([
   // Anthropic excludes financial-transaction software, while OpenAI's plugin
   // review currently supports commerce only for physical goods. Directory
   // profiles can still inspect wallet state with get_wallet; custom MCP
   // connections retain payment initiation and settlement.
   "buy_credits",
   "settle_payment",
+  // Gates postdate the reviewed directory submission. They stay on custom
+  // MCP connections and the Admetos profile; adding them to the directory is
+  // a resubmission, made on purpose, not as a side effect of shipping them.
+  "read_gate",
+  "request_gate",
+  "attach_evidence",
 ]);
 
 type AnnotationFacts = {

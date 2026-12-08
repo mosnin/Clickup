@@ -528,7 +528,7 @@ export function PanelBuilder({
               definition={showing}
               scopeType={scopeType}
               scopeId={scopeId}
-              className="min-h-[13rem]"
+              className="min-h-52"
             />
           </div>
         </div>
@@ -572,7 +572,7 @@ function ShapeSpecimen({ shape }: { shape: PanelShape }) {
 
   const bar = "block rounded-full bg-muted-foreground/30";
   return (
-    <span aria-hidden className="flex h-[34px] w-full flex-col justify-center gap-1">
+    <span aria-hidden className="flex h-8.5 w-full flex-col justify-center gap-1">
       {shape === "metric" || shape === "metric_spark" ? (
         <>
           <span className="block text-base font-medium leading-none tabular-nums">
@@ -602,14 +602,14 @@ function ShapeSpecimen({ shape }: { shape: PanelShape }) {
         </>
       ) : shape === "cards" ? (
         <span className="flex gap-1">
-          <span className="h-[26px] flex-1 rounded bg-muted-foreground/20" />
-          <span className="h-[26px] flex-1 rounded bg-muted-foreground/20" />
+          <span className="h-6.5 flex-1 rounded bg-muted-foreground/20" />
+          <span className="h-6.5 flex-1 rounded bg-muted-foreground/20" />
         </span>
       ) : shape === "board" ? (
         <span className="flex gap-1">
-          <span className="h-[26px] flex-1 rounded bg-muted-foreground/25" />
-          <span className="h-[26px] flex-1 rounded bg-muted-foreground/15" />
-          <span className="h-[26px] flex-1 rounded bg-muted-foreground/20" />
+          <span className="h-6.5 flex-1 rounded bg-muted-foreground/25" />
+          <span className="h-6.5 flex-1 rounded bg-muted-foreground/15" />
+          <span className="h-6.5 flex-1 rounded bg-muted-foreground/20" />
         </span>
       ) : (
         <>

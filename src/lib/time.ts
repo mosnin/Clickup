@@ -1,3 +1,5 @@
+import { formatDate } from "./dates";
+
 // One relative-time voice for the whole app. Every surface that shows a
 // timestamp uses this — do not re-roll per-component copies.
 export function timeAgo(ts: number): string {
@@ -10,5 +12,5 @@ export function timeAgo(ts: number): string {
   if (hr < 24) return `${hr}h ago`;
   const days = Math.floor(hr / 24);
   if (days < 7) return `${days}d ago`;
-  return new Date(ts).toLocaleDateString();
+  return formatDate(ts);
 }

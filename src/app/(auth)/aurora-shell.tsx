@@ -45,7 +45,7 @@ export function AuroraShell({ children }: { children: React.ReactNode }) {
       <canvas
         data-aura-canvas
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 h-full w-full select-none"
+        className="pointer-events-none absolute inset-0 z-0 size-full select-none"
       />
       {children}
     </div>

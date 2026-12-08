@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { Hash, Plus, Radio } from "lucide-react";
+import { Add, NumberSymbol, Radio } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Monogram } from "@/components/dashboard/monogram";
@@ -38,7 +38,7 @@ const TRANSCRIPT_LIMIT = 200;
 export function ChatView() {
   const router = useRouter();
   const params = useSearchParams();
-  const { user } = useUser();
+  const { user } = useIdentity();
   const { toast } = useToast();
 
   const scopes = useQuery(api.chat.scopesForCurrentUser, {});
@@ -86,7 +86,7 @@ export function ChatView() {
   }, [activeChannelId, channels, router, scope]);
 
   return (
-    <div className="-mx-4 -my-6 flex h-svh min-w-0 sm:-mx-6">
+    <div className="h-card -mx-4 -mb-10 -mt-6 flex min-w-0 sm:-mx-6">
       <ChannelRail
         scopes={scopes ?? []}
         scope={scope}
@@ -113,7 +113,7 @@ export function ChatView() {
           key={activeChannelId}
           channelId={activeChannelId}
           myName={
-            user?.fullName ?? user?.primaryEmailAddress?.emailAddress ?? "You"
+            user?.fullName ?? user?.email ?? "You"
           }
           myId={user?.id ?? ""}
         />
@@ -163,9 +163,9 @@ function ChannelRail({
           type="button"
           aria-label="New channel"
           onClick={() => setCreating(true)}
-          className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+          className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Add className="size-3.5" />
         </button>
       </div>
 
@@ -232,7 +232,7 @@ function ChannelRail({
                       on ? "bg-accent" : "hover:bg-accent/60",
                     )}
                   >
-                    <Hash className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+                    <NumberSymbol className="mt-0.5 size-3.5 flex-shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">
                         <span
@@ -283,6 +283,14 @@ function Room({
     limit: TRANSCRIPT_LIMIT,
   });
   const send = useMutation(api.messages.create);
+  // A card's reply or form answers, posted as the viewer through the
+  // composer's own mutation, in this channel. A failure is the card's to say.
+  const replyFromCard = useCallback(
+    async (body: string) => {
+      await send({ parentType: "channel", parentId: channelId, body });
+    },
+    [send, channelId],
+  );
   const markRead = useMutation(api.chat.markRead);
   const setTopic = useMutation(api.chat.setTopic);
   const createTask = useMutation(api.tasks.create);
@@ -475,7 +483,7 @@ function Room({
         <SidebarTrigger className="md:hidden" />
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold">
-            <Hash className="h-3.5 w-3.5 text-muted-foreground" />
+            <NumberSymbol animate="none" className="size-3.5 text-muted-foreground" />
             <span className="truncate">{thread.channel.name}</span>
           </h2>
           {thread.channel.topic && (
@@ -497,7 +505,7 @@ function Room({
             status === "live" ? "text-foreground" : "text-muted-foreground",
           )}
         >
-          <Radio className="h-3 w-3" />
+          <Radio animate="none" className="size-3" />
           {status === "live" ? "live" : "convex"}
         </span>
       </header>
@@ -555,6 +563,8 @@ function Room({
                       className={cn(
                         m.authorId === myId ? "text-foreground" : undefined,
                       )}
+                      ui={m.authorIsAgent ? m.ui : undefined}
+                      onCardReply={replyFromCard}
                     />
                   </div>
                 </li>

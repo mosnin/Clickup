@@ -1,28 +1,34 @@
-import { afterEach, vi } from "vitest";
+import { afterAll, afterEach, vi } from "vitest";
 import { cleanup } from "@testing-library/react";
+
+async function flushReactScheduler() {
+  // React's concurrent scheduler flushes remaining work on later macrotasks
+  // (setImmediate under jsdom). Unmounting queues that flush; if the test
+  // file ends first, the scheduler wakes up after the environment is gone
+  // and dies on `window is not defined`. Two ticks still lost the race
+  // under CI's loaded worker pool (page-editor + Tiptap). Drain several
+  // immediates and one timeout so a continuation scheduled by a flush
+  // still sees `window`.
+  // A component's zero-timer can fire BETWEEN immediates and queue fresh
+  // scheduler work after the drain moved on, so alternate both queues.
+  // Bounded, so a self-rescheduling loop still ends the test.
+  for (let i = 0; i < 8; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
 
 // jsdom lacks the browser APIs the dashboard's motion and layout primitives
 // reach for. Stubbing them here rather than in each test keeps the tests
 // about the component instead of about the environment.
 afterEach(async () => {
   cleanup();
-  // React's concurrent scheduler flushes remaining work on later macrotasks
-  // (setImmediate under jsdom). Unmounting queues that flush; if the test file
-  // ends first, the scheduler wakes up after the environment is gone and dies
-  // on `window is not defined`.
-  //
-  // Two setImmediate ticks were not enough: a component's zero-timer (a
-  // debounce, a positioning callback) can fire BETWEEN immediates, schedule a
-  // state update, and put fresh scheduler work on the immediate queue after
-  // the drain has moved on — CI's loaded worker pool lost exactly that race
-  // while every laptop won it. So the drain alternates BOTH queues (immediates
-  // run before timers each turn of the loop) enough rounds to exhaust a chain
-  // of continuations. Bounded, so a genuinely self-rescheduling loop in a
-  // component still ends the test rather than hanging it.
-  for (let i = 0; i < 8; i++) {
-    await new Promise((resolve) => setImmediate(resolve));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
+  await flushReactScheduler();
+});
+
+afterAll(async () => {
+  cleanup();
+  await flushReactScheduler();
 });
 
 if (!window.matchMedia) {

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
-import { Lock, Search } from "lucide-react";
+import { Lock, Search } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { Input } from "@/components/ui/input";
@@ -77,8 +77,8 @@ export function SearchView({ initialQuery }: { initialQuery: string }) {
         }
       >
         <div className="relative pb-3 pt-1">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          <Search animate="none"
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden
           />
           <Input
@@ -174,7 +174,7 @@ export function SearchView({ initialQuery }: { initialQuery: string }) {
                   className="lift flex items-center gap-2 rounded-2xl panel px-4 py-3"
                 >
                   {s.private && (
-                    <Lock className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" aria-hidden />
+                    <Lock animate="none" className="size-3.5 flex-shrink-0 text-muted-foreground" aria-hidden />
                   )}
                   <span className="min-w-0 truncate text-sm font-medium">{s.name}</span>
                 </Link>

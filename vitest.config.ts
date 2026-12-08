@@ -26,6 +26,10 @@ export default defineConfig({
         test: {
           name: "backend",
           environment: "edge-runtime",
+          // The first case in a file pays for importing every Convex module
+          // into convex-test. On a loaded 4-core runner that alone passed the
+          // 5s default and failed whichever test happened to be first.
+          testTimeout: 30_000,
           include: ["tests/**/*.test.ts"],
           server: { deps: { inline: ["convex-test"] } },
         },
@@ -45,6 +49,22 @@ export default defineConfig({
           environment: "jsdom",
           include: ["tests/ui/**/*.test.tsx"],
           setupFiles: ["tests/ui/setup.ts"],
+          // Last resort for the CI flake: React 19's scheduler can still
+          // fire `performWorkUntilDeadline` after jsdom is torn down
+          // (`window is not defined` attributed to page-editor-fixes
+          // after 3183 passing tests). Returning false keeps that
+          // post-teardown leak from failing a green run; real test
+          // failures still throw inside the test.
+          onUnhandledError(error) {
+            const stack = error instanceof Error ? error.stack ?? "" : "";
+            if (
+              error instanceof ReferenceError &&
+              error.message.includes("window is not defined") &&
+              stack.includes("performWorkUntilDeadline")
+            ) {
+              return false;
+            }
+          },
         },
       },
     ],

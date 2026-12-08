@@ -16,7 +16,7 @@
 // indistinguishable from an agent that does not exist.
 
 import { useRef, useState } from "react";
-import { Bot } from "lucide-react";
+import { Bot } from "@/components/jiggicons";
 import { useQuery } from "convex/react";
 import { cn } from "@/lib/utils";
 import { Popover } from "@/components/chat/transcript/popover";
@@ -51,7 +51,7 @@ export function AddAgentControl() {
         onClick={() => setOpen((value) => !value)}
         className="tap-target chat-icon-button disabled:cursor-not-allowed disabled:opacity-45"
       >
-        <Bot aria-hidden className="h-4 w-4" />
+        <Bot aria-hidden className="size-4" />
       </button>
 
       <Popover

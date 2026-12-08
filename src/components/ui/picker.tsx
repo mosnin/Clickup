@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Checkmark, ChevronDown, Search } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 
@@ -97,7 +97,14 @@ export function Picker({
     );
   }, [options, query, selectedId]);
 
-  useEffect(() => setHighlight(0), [query, open]);
+  // Closing clears the query; any change to the query or to open starts the
+  // highlight at the top.
+  if (!open && query !== "") setQuery("");
+  const [shown, setShown] = useState({ query, open });
+  if (query !== shown.query || open !== shown.open) {
+    setShown({ query, open });
+    setHighlight(0);
+  }
 
   // Close on outside click.
   useEffect(() => {
@@ -114,7 +121,6 @@ export function Picker({
 
   useEffect(() => {
     if (open) requestAnimationFrame(() => inputRef.current?.focus());
-    else setQuery("");
   }, [open]);
 
   function choose(id: string) {
@@ -139,7 +145,7 @@ export function Picker({
         )}
       >
         <span className="truncate">{label}</span>
-        <ChevronDown className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
+        <ChevronDown className="size-3 flex-shrink-0 text-muted-foreground" />
       </button>
 
       {typeof document !== "undefined" &&
@@ -163,8 +169,8 @@ export function Picker({
                   transition={{ duration: 0.18, ease: EASE }}
                   className="w-64 overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-lg"
                 >
-            <div className="flex items-center gap-2 border-b border-border px-3 py-2 transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
-              <Search className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+            <div className="flex items-center gap-2 border-b border-border px-3 py-2 transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+              <Search animate="none" className="size-3.5 flex-shrink-0 text-muted-foreground" />
               <input
                 ref={inputRef}
                 value={query}
@@ -213,7 +219,7 @@ export function Picker({
                       </span>
                     )}
                     {o.id === selectedId && (
-                      <Check className="h-3.5 w-3.5 flex-shrink-0" />
+                      <Checkmark animate="none" className="size-3.5 flex-shrink-0" />
                     )}
                   </button>
                 </li>

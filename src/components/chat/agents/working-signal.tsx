@@ -33,11 +33,9 @@ import { useRoomTurns, useServerClock, useTicker } from "./data";
 import type { RoomTurn } from "./refs";
 import {
   deriveWorking,
-  foldClockOffset,
   serverTime,
   workingLabel,
   workingTickMs,
-  type ClockOffset,
   type WorkingAgent,
 } from "./signal";
 import { formatTurnElapsed } from "./turn";
@@ -74,19 +72,8 @@ export function useRoomWorkingSignal(
   const turns = useRoomTurns(scope, channelId);
   const clock = useServerClock(scope, channelId);
 
-  // The offset is folded in a ref rather than in state: it is an input to a
-  // render, not a reason for one, and a running minimum that re-rendered on
-  // every sample would re-render the room every time the server answered.
-  const offset = useMemo<{ value: ClockOffset }>(() => ({ value: null }), []);
-  if (clock.sample) {
-    offset.value = foldClockOffset(offset.value, {
-      serverNow: clock.sample.now,
-      clientNow: Date.now(),
-    });
-  }
-
   const tick = useTicker(workingTickMs(turns.turns));
-  const now = serverTime(tick, offset.value);
+  const now = serverTime(Math.max(tick, clock.sampledAt ?? 0), clock.offset);
   const working = useMemo(() => deriveWorking(turns.turns, now), [turns.turns, now]);
 
   return {
@@ -156,6 +143,8 @@ export function AgentWorkingLine({
                 label={agent.agentName ?? "Agent"}
                 pubkey={agent.agentPubkey}
                 isAgent
+                agentId={agent.agentId}
+                orbState="working"
                 size={16}
                 className={index === 0 ? "" : "-ml-1.5"}
               />
@@ -180,25 +169,12 @@ export function AgentWorkingLine({
   );
 }
 
-/**
- * The one moving mark.
- *
- * A pulsing dot rather than Buzz's three staggered logo marks, and rather than
- * a spinner: the house rule spends icons on affordances, and a dot the same
- * shape as the presence dot two rows above says "this principal is doing
- * something" in a vocabulary the room already has. Tailwind's own `pulse`, so
- * it inherits `motion-reduce` without a media query of its own.
- */
+/** The one moving mark, as a word: a dot on an agent would be the presence dot, which is for people. */
 export function WorkingPulse({ className }: { className?: string }) {
   return (
-    <span
-      role="status"
-      aria-label="Agent turn in progress"
-      className={cn(
-        "size-1.5 shrink-0 animate-pulse rounded-full bg-[var(--chat-accent)] motion-reduce:animate-none",
-        className,
-      )}
-    />
+    <span role="status" className={cn("chat-quiet shrink-0 text-xs", className)}>
+      Working
+    </span>
   );
 }
 

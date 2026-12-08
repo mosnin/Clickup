@@ -37,6 +37,7 @@ import {
   type RoomTurn,
   type RoomWorking,
 } from "./refs";
+import { foldClockOffset, type ClockOffset } from "./signal";
 
 // ---------------------------------------------------------------------------
 // Live turns
@@ -67,9 +68,9 @@ export function useRoomTurns(scope: ChatScope | null, channelId: string): RoomTu
   // an effect: an effect paints one frame of the previous room's working agent
   // under the new room's header, which reads as the wrong agent working rather
   // than as a load.
-  const lastKey = useRef(key);
-  if (lastKey.current !== key) {
-    lastKey.current = key;
+  const [lastKey, setLastKey] = useState(key);
+  if (lastKey !== key) {
+    setLastKey(key);
     setTurns(undefined);
     setError(null);
   }
@@ -125,25 +126,47 @@ function TurnsSubscription({
 export function useServerClock(
   scope: ChatScope | null,
   channelId: string,
-): { sample: RoomWorking | undefined; error: string | null; subscription: ReactNode } {
+): {
+  sample: RoomWorking | undefined;
+  offset: ClockOffset;
+  sampledAt: number | null;
+  error: string | null;
+  subscription: ReactNode;
+} {
   const [sample, setSample] = useState<RoomWorking | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const key = scope ? `${scope.scopeType}:${scope.scopeId}:${channelId}` : "none";
 
-  const lastKey = useRef(key);
-  if (lastKey.current !== key) {
-    lastKey.current = key;
+  const [lastKey, setLastKey] = useState(key);
+  if (lastKey !== key) {
+    setLastKey(key);
     setSample(undefined);
     setError(null);
   }
 
+  // The skew is folded when a sample arrives, which is also when the client
+  // time it is measured against is true. It is not reset with the room: it
+  // describes this browser's clock against the server's, which no room changes.
+  // `sampledAt` is the client time of that fold: the clock reading a caller
+  // pairs with the offset is never earlier than it.
+  const [skew, setSkew] = useState<{ offset: ClockOffset; sampledAt: number | null }>({
+    offset: null,
+    sampledAt: null,
+  });
   const onResult = useCallback((next: RoomWorking) => {
     setSample(next);
     setError(null);
+    const clientNow = Date.now();
+    setSkew((current) => ({
+      offset: foldClockOffset(current.offset, { serverNow: next.now, clientNow }),
+      sampledAt: clientNow,
+    }));
   }, []);
 
   return {
     sample,
+    offset: skew.offset,
+    sampledAt: skew.sampledAt,
     error,
     subscription: (
       <AgentBoundary key={key} onError={setError}>
@@ -199,9 +222,9 @@ export function useRoomAgents(scope: ChatScope | null, channelId: string): RoomA
   const [error, setError] = useState<string | null>(null);
   const key = scope ? `${scope.scopeType}:${scope.scopeId}:${channelId}` : "none";
 
-  const lastKey = useRef(key);
-  if (lastKey.current !== key) {
-    lastKey.current = key;
+  const [lastKey, setLastKey] = useState(key);
+  if (lastKey !== key) {
+    setLastKey(key);
     setAll(undefined);
     setError(null);
   }
@@ -326,11 +349,14 @@ export function useTicker(ms: number | null): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (ms === null) return undefined;
-    // Read once immediately, so a turn that expired while the clock was stopped
-    // is not carried on screen for a further interval.
-    setNow(Date.now());
+    // Read once straight away, so a turn that expired while the clock was
+    // stopped is not carried on screen for a further interval.
+    const first = setTimeout(() => setNow(Date.now()), 0);
     const id = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(id);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
   }, [ms]);
   return now;
 }

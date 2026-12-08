@@ -269,7 +269,7 @@ function HSegment({
         <div className="absolute inset-0 overflow-visible">
           <svg
             aria-hidden="true"
-            className="absolute inset-0 h-full w-full overflow-visible"
+            className="absolute inset-0 size-full overflow-visible"
             preserveAspectRatio="none"
             role="presentation"
             viewBox={`0 0 ${segW} ${fullH}`}
@@ -327,7 +327,7 @@ function HSegment({
         >
           <svg
             aria-hidden="true"
-            className="absolute inset-0 h-full w-full overflow-visible"
+            className="absolute inset-0 size-full overflow-visible"
             preserveAspectRatio="none"
             role="presentation"
             viewBox={`0 0 ${segW} ${fullH}`}
@@ -480,7 +480,7 @@ function VSegment({
         <div className="absolute inset-0 overflow-visible">
           <svg
             aria-hidden="true"
-            className="absolute inset-0 h-full w-full overflow-visible"
+            className="absolute inset-0 size-full overflow-visible"
             preserveAspectRatio="none"
             role="presentation"
             viewBox={`0 0 ${fullW} ${segH}`}
@@ -538,7 +538,7 @@ function VSegment({
         >
           <svg
             aria-hidden="true"
-            className="absolute inset-0 h-full w-full overflow-visible"
+            className="absolute inset-0 size-full overflow-visible"
             preserveAspectRatio="none"
             role="presentation"
             viewBox={`0 0 ${fullW} ${segH}`}
@@ -847,7 +847,7 @@ export function FunnelChart({
           {gridEnabled && (
             <svg
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full"
+              className="pointer-events-none absolute inset-0 size-full"
               preserveAspectRatio="none"
               role="presentation"
               viewBox={`0 0 ${W} ${H}`}
@@ -946,7 +946,7 @@ export function FunnelChart({
           {gridEnabled && showGridLines && (
             <svg
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full"
+              className="pointer-events-none absolute inset-0 size-full"
               preserveAspectRatio="none"
               role="presentation"
               viewBox={`0 0 ${W} ${H}`}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Building2, X } from "lucide-react";
+import { Building, Dismiss } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Comments } from "@/components/dashboard/comments";
@@ -139,7 +139,7 @@ export function WorkspaceView({ workspaceId }: { workspaceId: string }) {
       <PageHeader
         eyebrow={"Workspace"}
         description={"Everyone in it, everything they are running, and how it is going."}
-        icon={Building2}
+        icon={Building}
         title={workspace.name}
         context={
           <>
@@ -215,11 +215,7 @@ export function WorkspaceView({ workspaceId }: { workspaceId: string }) {
                   <StaggerItem key={space._id}>
                     <div id={space._id} className="rounded-2xl panel p-5">
                       <div className="flex items-center gap-2">
-                        <span
-                          aria-hidden
-                          className="inline-block h-3 w-3 rounded-full"
-                          style={{ backgroundColor: space.color ?? "#a9c6f2" }}
-                        />
+                        
                         <span className="font-medium">{space.name}</span>
                       </div>
                       {lists.length === 0 ? (
@@ -413,7 +409,7 @@ function ChatWithChannels({
                       : "text-muted-foreground hover:bg-accent hover:text-foreground",
                   )}
                 >
-                  <X className="size-3" />
+                  <Dismiss className="size-3" />
                 </button>
               )}
             </div>

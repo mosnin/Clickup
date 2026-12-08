@@ -21,9 +21,9 @@
 // and the ones that remain earn it: `#` is how a room is named, `+` sits on a
 // button, and the back arrow is a control.
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import { Dialog } from "radix-ui";
-import { Plus, X } from "lucide-react";
+import { Add, Dismiss } from "@/components/jiggicons";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReference } from "convex/server";
 import { api } from "@convex/_generated/api";
@@ -186,24 +186,29 @@ export function ChannelBrowserDialog({
 
   // Everything resets when the dialog closes, so reopening never resumes
   // somebody else's half-finished search.
-  useEffect(() => {
-    if (open) return;
-    setMode("browse");
-    setQuery("");
-    setTab("all");
-    setSort("alpha");
-    setSelection(null);
-    setJoiningId(null);
-    setPrefill("");
-  }, [open]);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (!open) {
+      setMode("browse");
+      setQuery("");
+      setTab("all");
+      setSort("alpha");
+      setSelection(null);
+      setJoiningId(null);
+      setPrefill("");
+    }
+  }
 
   // Selection is an index into a list that changes underneath it. Clamp rather
   // than clear: a list that shrinks by one should not throw away where you were.
-  useEffect(() => {
+  const [seenCount, setSeenCount] = useState(count);
+  if (count !== seenCount) {
+    setSeenCount(count);
     setSelection((current) =>
       current === null ? null : Math.min(current, Math.max(count - 1, 0)),
     );
-  }, [count]);
+  }
 
   const enterCreateMode = useCallback((name: string) => {
     setPrefill(canonicalChannelName(name));
@@ -316,7 +321,7 @@ export function ChannelBrowserDialog({
               aria-label="Close"
               className="tap-target inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <X aria-hidden className="size-4" />
+              <Dismiss aria-hidden className="size-4" />
             </Dialog.Close>
           </div>
 
@@ -415,7 +420,7 @@ export function ChannelBrowserDialog({
                     )}
                   >
                     <span className="icon-tile size-8 rounded-lg bg-background">
-                      <Plus aria-hidden className="size-4" />
+                      <Add animate="none" aria-hidden className="size-4" />
                     </span>
                     <span className="truncate text-compact font-semibold">
                       {canonicalChannelName(query).length > 0

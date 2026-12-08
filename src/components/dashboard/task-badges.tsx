@@ -2,16 +2,11 @@
 
 import { useMemo } from "react";
 import { useQuery } from "convex/react";
-import {
-  Link2,
-  Lock,
-  PackageCheck,
-  ShieldAlert,
-  TriangleAlert,
-} from "lucide-react";
+import { BoxCheckmark, Link, Lock, ShieldError, Warning } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc } from "@convex/_generated/dataModel";
 import { Tooltip } from "@/components/beui/tooltip";
+import { awaitingApproval as waitsOnApproval } from "@/lib/call-approval";
 
 // Compact inline badges shown next to task titles in List/Board views so
 // humans can see agent-collaboration state (claimed / blocked / awaiting
@@ -63,7 +58,7 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
   // An approval gate on a task an agent has already finished is not the same
   // fact, and the stronger one wins: "waiting on you" beats "will need you".
   const awaitingApproval =
-    task.requiresApproval && !task.approvedAt && !finished;
+    waitsOnApproval(task) && !finished;
   if (
     !task.claimedByActorId &&
     !blocked &&
@@ -91,8 +86,8 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
       {task.claimedByActorId && (
         <Tooltip content="Claimed — someone is actively working on this">
         <span>
-          <Lock
-            className="h-3 w-3 text-amber-700 dark:text-amber-500"
+          <Lock animate="none"
+            className="size-3 text-amber-700 dark:text-amber-500"
             aria-hidden
           />
         </span>
@@ -101,8 +96,8 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
       {blocked && (
         <Tooltip content="Blocked by other open tasks">
         <span>
-          <Link2
-            className="h-3 w-3 text-red-600 dark:text-red-500"
+          <Link animate="none"
+            className="size-3 text-red-600 dark:text-red-500"
             aria-hidden
           />
         </span>
@@ -111,7 +106,7 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
       {awaitingApproval && (
         <Tooltip content="Needs your approval before completion">
         <span>
-          <ShieldAlert className="h-3 w-3 text-brand-500" aria-hidden />
+          <ShieldError animate="none" className="size-3 text-brand-500" aria-hidden />
         </span>
         </Tooltip>
       )}
@@ -121,7 +116,7 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
       {finished && (
         <Tooltip content="An agent finished this — waiting for your go-ahead">
         <span>
-          <PackageCheck className="h-3 w-3 text-brand-500" aria-hidden />
+          <BoxCheckmark animate="none" className="size-3 text-brand-500" aria-hidden />
         </span>
         </Tooltip>
       )}
@@ -131,7 +126,7 @@ export function TaskBadges({ task }: { task: Doc<"tasks"> }) {
       {held && (
         <Tooltip content="Held after repeated failure — agents will not pick this up">
         <span>
-          <TriangleAlert className="h-3 w-3 text-danger" aria-hidden />
+          <Warning animate="none" className="size-3 text-danger" aria-hidden />
         </span>
         </Tooltip>
       )}

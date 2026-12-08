@@ -4,6 +4,7 @@ import {
   APPEARANCE_RANGES,
   DEFAULT_APPEARANCE,
   hslToHex,
+  lookOf,
   matchingPresetId,
   normalizeAppearance,
   resolveTokens,
@@ -47,7 +48,7 @@ describe("defaults", () => {
     expect(tokens["--ui-font-scale"]).toBe("1.000");
     expect(tokens["--ui-motion-scale"]).toBe("1.000");
     expect(tokens["--ui-pad"]).toBe("1.25rem");
-    expect(tokens["--ui-sidebar-width"]).toBe("16.00rem");
+    expect(tokens["--ui-sidebar-width"]).toBe("14.75rem");
     // Shadows are written against tokens the stylesheet owns per theme, not
     // against literal rgb: a near-black shadow on a near-black surface is
     // invisible, and this function cannot know which theme is on.
@@ -212,6 +213,15 @@ describe("presets", () => {
     expect(matchingPresetId(tweaked)).toBeNull();
   });
 
+  it("leave Sounds alone: it is not part of a look", () => {
+    // Picking a preset commits its look, never the person's Sounds setting,
+    // and someone with sounds off still sees which preset they are on.
+    for (const p of APPEARANCE_PRESETS) {
+      expect(lookOf(p.settings)).not.toHaveProperty("sounds");
+      expect(matchingPresetId({ ...p.settings, sounds: "off" })).toBe(p.id);
+    }
+  });
+
   it("all survive normalization unchanged", () => {
     // A preset that gets clamped is a preset outside its own ranges.
     for (const p of APPEARANCE_PRESETS) {
@@ -268,7 +278,7 @@ describe("the place / person partition", () => {
   it("keeps how someone reads out of a space's hands", () => {
     // The specific hostile cases: a space must not be able to shrink your
     // type, re-enable motion you turned off, or move your navigation.
-    for (const key of ["fontScale", "motionScale", "sidebarPosition", "density"] as const) {
+    for (const key of ["fontScale", "motionScale", "sidebarPosition", "density", "sounds"] as const) {
       expect(PERSONAL_KEYS).toContain(key);
       expect(PLACE_KEYS).not.toContain(key);
     }

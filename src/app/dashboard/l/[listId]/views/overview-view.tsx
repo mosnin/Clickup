@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
@@ -17,9 +17,11 @@ import {
 import Counter, { placesFor } from "@/components/counter";
 import { useToast } from "@/components/toast";
 import { cn } from "@/lib/utils";
-import { fromDateInputValue, toDateInputValue } from "@/lib/dates";
+import { fromDateInputValue, toDateInputValue, formatDate } from "@/lib/dates";
 import { timeAgo } from "@/lib/time";
 import { errorMessage } from "@/lib/errors";
+import { useNow } from "@/lib/use-now";
+import { useDraft } from "@/lib/use-draft";
 
 // The Overview surface: what makes a list a real PROJECT. Description +
 // notes on the left, at-a-glance metadata on the right. Health, owner and
@@ -62,14 +64,8 @@ function AboutCard({
 }) {
   const updateMeta = useMutation(api.lists.updateMeta);
   const { toast } = useToast();
-  const [description, setDescription] = useState(list.description ?? "");
-  const [notes, setNotes] = useState(list.notes ?? "");
-
-  useEffect(
-    () => setDescription(list.description ?? ""),
-    [list.description],
-  );
-  useEffect(() => setNotes(list.notes ?? ""), [list.notes]);
+  const [description, setDescription] = useDraft(list.description ?? "");
+  const [notes, setNotes] = useDraft(list.notes ?? "");
 
   async function save(patch: { description: string } | { notes: string }) {
     try {
@@ -157,8 +153,8 @@ function ProgressCard({
   tasks: Doc<"tasks">[];
   statuses: Doc<"listStatuses">[];
 }) {
+  const now = useNow(60_000);
   const stats = useMemo(() => {
-    const now = Date.now();
     const doneIds = new Set(
       statuses
         .filter((s) => s.category === "complete" || s.category === "closed")
@@ -179,7 +175,7 @@ function ProgressCard({
       }
     }
     return { total: tasks.length, done, inProgress, overdue };
-  }, [tasks, statuses]);
+  }, [tasks, statuses, now]);
 
   const byStatus = useMemo(() => {
     const counts = new Map<Id<"listStatuses">, number>();
@@ -240,11 +236,7 @@ function ProgressCard({
               const rowPct = stats.total > 0 ? (count / stats.total) * 100 : 0;
               return (
                 <div key={status._id} className="flex items-center gap-3">
-                  <span
-                    aria-hidden
-                    className="h-1.5 w-1.5 flex-shrink-0 rounded-full"
-                    style={{ backgroundColor: status.color }}
-                  />
+                  
                   <span className="w-28 flex-shrink-0 truncate text-xs text-foreground/80">
                     {status.name}
                   </span>
@@ -412,6 +404,7 @@ function MilestoneRowCard({
   const update = useMutation(api.milestones.update);
   const { toast } = useToast();
   const [renaming, setRenaming] = useState(false);
+  const now = useNow(60_000);
 
   const done = milestone.status === "complete";
   const pct =
@@ -419,7 +412,7 @@ function MilestoneRowCard({
   const overdue =
     !done &&
     milestone.targetDate !== undefined &&
-    milestone.targetDate < Date.now();
+    milestone.targetDate < now;
 
   async function save(patch: MilestonePatch, failure: string) {
     try {
@@ -552,7 +545,7 @@ function DetailsCard({
   tasks: Doc<"tasks">[];
   statuses: Doc<"listStatuses">[];
 }) {
-  const created = new Date(list.createdAt).toLocaleDateString(undefined, {
+  const created = formatDate(list.createdAt, {
     month: "short",
     day: "numeric",
     year: "numeric",

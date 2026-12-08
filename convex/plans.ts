@@ -8,6 +8,16 @@ import {
   requireScopeAccess,
 } from "./_authz";
 import { emitEvent } from "./events";
+import { checkServes, levelActor, levelOfNode } from "./_planLevels";
+import {
+  acceptRefusal,
+  authorityAt,
+  levelOf,
+  mayAccept,
+  normalizeLevel,
+  type PlanLevel,
+} from "../src/lib/plan-level";
+import { publishCorrection } from "./_corrections";
 
 // The plan: what we don't know, what could be true, what we know, what we chose.
 //
@@ -31,6 +41,12 @@ export type PlanActor = {
   id: string;
   name: string;
 };
+
+const LEVEL = v.union(
+  v.literal("strategic"),
+  v.literal("tactical"),
+  v.literal("operational"),
+);
 
 const STANCE = v.union(
   v.literal("supports"),
@@ -112,6 +128,10 @@ export async function addNodeCore(
     needsHuman?: boolean;
     stance?: "supports" | "refutes" | "neutral";
     ref?: { kind: string; id: string };
+    /** Questions only. Unset reads as operational. */
+    level?: PlanLevel;
+    /** Questions only: the decision one level up this one serves. */
+    servesId?: Id<"planNodes">;
     actor: PlanActor;
   },
 ): Promise<Id<"planNodes">> {
@@ -119,6 +139,10 @@ export async function addNodeCore(
   if (!project) throw new ConvexError("Project not found");
   const scope = await scopeOfProject(ctx, project);
   await attach(ctx, args.projectId, args.kind, args.parentId);
+  const level = args.kind === "question" ? (normalizeLevel(args.level) ?? undefined) : undefined;
+  if (args.kind === "question" && args.servesId) {
+    await checkServes(ctx, scope.scopeId, levelOf(level), args.servesId);
+  }
 
   const nodeId = await ctx.db.insert("planNodes", {
     projectId: args.projectId,
@@ -133,6 +157,8 @@ export async function addNodeCore(
     needsHuman: args.kind === "question" ? args.needsHuman === true : undefined,
     stance: args.kind === "evidence" ? (args.stance ?? "neutral") : undefined,
     ref: args.ref,
+    level,
+    servesId: args.kind === "question" ? args.servesId : undefined,
   });
 
   // A question is the only one worth telling the room about. Every option and
@@ -194,7 +220,14 @@ export async function decideCore(
     }
   }
 
-  const accepted = !(question.needsHuman === true && args.actor.type !== "user");
+  // Two reasons a decision lands as a proposal: the question was reserved for
+  // a person, or it sits above what this actor settles (src/lib/plan-level.ts).
+  const authority = authorityAt(
+    await levelActor(ctx, question, args.actor),
+    levelOf(question.level),
+  );
+  const accepted =
+    !(question.needsHuman === true && args.actor.type !== "user") && authority === "settle";
   const now = Date.now();
   const nodeId = await ctx.db.insert("planNodes", {
     projectId: question.projectId,
@@ -220,7 +253,11 @@ export async function decideCore(
     entityType: "project",
     entityId: question.projectId,
     entityTitle: question.body.slice(0, 120),
-    payload: { decision: args.body.slice(0, 200) },
+    payload: {
+      decision: args.body.slice(0, 200),
+      decisionId: nodeId,
+      questionId: args.questionId,
+    },
   });
 
   return { nodeId, accepted };
@@ -248,6 +285,20 @@ export const forProject = query({
       .query("planNodes")
       .withIndex("by_project", (q) => q.eq("projectId", projectId))
       .collect();
+    // What each question serves, read only where the reader could open it:
+    // the decision can sit in another project of the scope, a private one.
+    const serves = new Map<string, string>();
+    for (const r of rows) {
+      if (!r.servesId || serves.has(r.servesId as string)) continue;
+      const d = await ctx.db.get(r.servesId);
+      if (!d) continue;
+      try {
+        if (d.projectId !== projectId) await requireProjectAccess(ctx, d.projectId);
+        serves.set(r.servesId as string, d.body);
+      } catch {
+        // Not readable from here: the link stays, the words do not.
+      }
+    }
     return rows.map((r) => ({
       id: r._id as string,
       kind: r.kind,
@@ -267,6 +318,9 @@ export const forProject = query({
       outcome: r.outcome ?? null,
       retractedAt: r.retractedAt ?? null,
       retractedByName: r.retractedByName ?? null,
+      level: r.kind === "question" ? (r.level ?? null) : null,
+      servesId: (r.servesId as string | undefined) ?? null,
+      servesBody: r.servesId ? (serves.get(r.servesId as string) ?? null) : null,
     }));
   },
 });
@@ -323,6 +377,7 @@ export const decisionsInScope = query({
       decidedByName: string;
       decidedAt: number;
       accepted: boolean;
+      level: PlanLevel;
     }[] = [];
 
     for (const row of rows) {
@@ -348,6 +403,7 @@ export const decisionsInScope = query({
         // A proposal a machine made and nobody signed is not yet a decision,
         // and must not read like one from across the workspace.
         accepted: row.acceptedAt !== undefined,
+        level: levelOf(question.level),
       });
       if (out.length >= limit) break;
     }
@@ -376,6 +432,8 @@ export const ask = mutation({
     body: v.string(),
     /** Raising the gate: no agent may close this one. */
     needsHuman: v.optional(v.boolean()),
+    level: v.optional(LEVEL),
+    servesId: v.optional(v.id("planNodes")),
   },
   handler: async (ctx, args) => {
     await requireProjectAccess(ctx, args.projectId);
@@ -384,6 +442,8 @@ export const ask = mutation({
       kind: "question",
       body: args.body,
       needsHuman: args.needsHuman,
+      level: args.level,
+      servesId: args.servesId,
       actor: await actorFor(ctx),
     });
   },
@@ -455,6 +515,10 @@ export const acceptDecision = mutation({
     }
     await requireProjectAccess(ctx, decision.projectId);
     const actor = await actorFor(ctx);
+    const level = await levelOfNode(ctx, decision);
+    if (!mayAccept(await levelActor(ctx, decision, actor), level)) {
+      throw new ConvexError(acceptRefusal(level));
+    }
     await ctx.db.patch(decisionId, {
       acceptedAt: Date.now(),
       acceptedByClerkId: actor.id,
@@ -468,6 +532,7 @@ export const acceptDecision = mutation({
       entityType: "project",
       entityId: decision.projectId,
       entityTitle: decision.body.slice(0, 120),
+      payload: { decisionId, questionId: decision.parentId },
     });
   },
 });
@@ -489,10 +554,37 @@ export const retract = mutation({
     await requireProjectAccess(ctx, node.projectId);
     if (node.retractedAt !== undefined) return;
     const actor = await actorFor(ctx);
+    // Retracting a decision reopens its question, so reopening strategy is
+    // held to the bar settling it was.
+    if (node.kind === "decision" || node.kind === "question") {
+      const level = await levelOfNode(ctx, node);
+      if (level === "strategic" && !mayAccept(await levelActor(ctx, node, actor), level)) {
+        throw new ConvexError("Strategy is reopened by a workspace owner or admin.");
+      }
+    }
+    const now = Date.now();
+    // A person retracting a decision an agent made is a correction (ADR 0056):
+    // stamped once, published as a refuted claim when the agent is Admetos's.
+    const corrects = node.kind === "decision" && node.authorType === "agent" && node.correctedAt === undefined;
     await ctx.db.patch(nodeId, {
-      retractedAt: Date.now(),
+      retractedAt: now,
       retractedByName: actor.name,
+      ...(corrects ? { correctedAt: now } : {}),
     });
+    if (corrects) {
+      await publishCorrection(ctx, {
+        kind: "reject",
+        work: { kind: "decision", id: nodeId },
+        agentId: node.authorId,
+        workAt: node.createdAt,
+        at: now,
+        by: actor.id,
+        scopeType: node.scopeType,
+        scopeId: node.scopeId,
+        entityType: "project",
+        entityId: node.projectId,
+      });
+    }
   },
 });
 
@@ -507,5 +599,50 @@ export const unretract = mutation({
       retractedAt: undefined,
       retractedByName: undefined,
     });
+  },
+});
+
+/**
+ * Move a question to another level, or change what it serves.
+ *
+ * A person's act only. Refused once the question is settled, because a level
+ * changes who could have settled it: retract the decision first.
+ */
+export const setLevel = mutation({
+  args: {
+    questionId: v.id("planNodes"),
+    level: LEVEL,
+    /** null clears it; absent leaves it unless the new level can't keep it. */
+    servesId: v.optional(v.union(v.id("planNodes"), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const question = await ctx.db.get(args.questionId);
+    if (!question || question.kind !== "question") {
+      throw new ConvexError("Question not found");
+    }
+    await requireProjectAccess(ctx, question.projectId);
+    const actor = await actorFor(ctx);
+    const from = levelOf(question.level);
+    if (
+      (from === "strategic" || args.level === "strategic") &&
+      !mayAccept(await levelActor(ctx, question, actor), "strategic")
+    ) {
+      throw new ConvexError("Strategy is set by a workspace owner or admin.");
+    }
+    const decisions = await ctx.db
+      .query("planNodes")
+      .withIndex("by_parent", (q) => q.eq("parentId", args.questionId))
+      .collect();
+    if (decisions.some((d) => d.kind === "decision" && d.retractedAt === undefined)) {
+      throw new ConvexError("Retract the decision to change its level.");
+    }
+    let servesId =
+      args.servesId === null ? undefined : (args.servesId ?? question.servesId);
+    if (servesId && args.servesId === undefined && args.level !== from) {
+      // What it served was chosen for the old level.
+      servesId = undefined;
+    }
+    if (servesId) await checkServes(ctx, question.scopeId, args.level, servesId);
+    await ctx.db.patch(args.questionId, { level: args.level, servesId });
   },
 });

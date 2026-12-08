@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as _admetosBus from "../_admetosBus.js";
+import type * as _admetosDrive from "../_admetosDrive.js";
 import type * as _adminAuth from "../_adminAuth.js";
 import type * as _agentAuth from "../_agentAuth.js";
 import type * as _authz from "../_authz.js";
@@ -23,6 +25,11 @@ import type * as _scope from "../_scope.js";
 import type * as _situations from "../_situations.js";
 import type * as _webhookNetwork from "../_webhookNetwork.js";
 import type * as _x402 from "../_x402.js";
+import type * as admetosAgents from "../admetosAgents.js";
+import type * as admetosBus from "../admetosBus.js";
+import type * as admetosInbound from "../admetosInbound.js";
+import type * as admetosPeople from "../admetosPeople.js";
+import type * as admetosSubscriptions from "../admetosSubscriptions.js";
 import type * as admin from "../admin.js";
 import type * as agentAi from "../agentAi.js";
 import type * as agentApi from "../agentApi.js";
@@ -72,6 +79,7 @@ import type * as contextPackets from "../contextPackets.js";
 import type * as crons from "../crons.js";
 import type * as customFields from "../customFields.js";
 import type * as dataExport from "../dataExport.js";
+import type * as drive from "../drive.js";
 import type * as dataStream from "../dataStream.js";
 import type * as decisions from "../decisions.js";
 import type * as docs from "../docs.js";
@@ -83,6 +91,8 @@ import type * as executionPolicy from "../executionPolicy.js";
 import type * as favorites from "../favorites.js";
 import type * as fieldLibrary from "../fieldLibrary.js";
 import type * as forms from "../forms.js";
+import type * as gates from "../gates.js";
+import type * as goalLinks from "../goalLinks.js";
 import type * as goals from "../goals.js";
 import type * as health from "../health.js";
 import type * as homeOverview from "../homeOverview.js";
@@ -107,6 +117,7 @@ import type * as notificationPrefs from "../notificationPrefs.js";
 import type * as nav from "../nav.js";
 import type * as notifications from "../notifications.js";
 import type * as oauth from "../oauth.js";
+import type * as objects from "../objects.js";
 import type * as onboarding from "../onboarding.js";
 import type * as opsOverview from "../opsOverview.js";
 import type * as outcomeAssurance from "../outcomeAssurance.js";
@@ -160,6 +171,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  _admetosBus: typeof _admetosBus;
+  _admetosDrive: typeof _admetosDrive;
   _adminAuth: typeof _adminAuth;
   _agentAuth: typeof _agentAuth;
   _authz: typeof _authz;
@@ -175,6 +188,11 @@ declare const fullApi: ApiFromModules<{
   _situations: typeof _situations;
   _webhookNetwork: typeof _webhookNetwork;
   _x402: typeof _x402;
+  admetosAgents: typeof admetosAgents;
+  admetosBus: typeof admetosBus;
+  admetosInbound: typeof admetosInbound;
+  admetosPeople: typeof admetosPeople;
+  admetosSubscriptions: typeof admetosSubscriptions;
   admin: typeof admin;
   agentAi: typeof agentAi;
   agentApi: typeof agentApi;
@@ -224,6 +242,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   customFields: typeof customFields;
   dataExport: typeof dataExport;
+  drive: typeof drive;
   dataStream: typeof dataStream;
   decisions: typeof decisions;
   docs: typeof docs;
@@ -235,6 +254,8 @@ declare const fullApi: ApiFromModules<{
   favorites: typeof favorites;
   fieldLibrary: typeof fieldLibrary;
   forms: typeof forms;
+  gates: typeof gates;
+  goalLinks: typeof goalLinks;
   goals: typeof goals;
   health: typeof health;
   homeOverview: typeof homeOverview;
@@ -259,6 +280,7 @@ declare const fullApi: ApiFromModules<{
   nav: typeof nav;
   notifications: typeof notifications;
   oauth: typeof oauth;
+  objects: typeof objects;
   onboarding: typeof onboarding;
   opsOverview: typeof opsOverview;
   outcomeAssurance: typeof outcomeAssurance;

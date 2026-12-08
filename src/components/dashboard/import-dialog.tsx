@@ -4,13 +4,15 @@ import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowLeft, Upload, X } from "lucide-react";
+import { ArrowLeft, Dismiss, Upload } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/toast";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 import { userSpacesFromTree } from "@/lib/user-spaces";
+import { formatDate } from "@/lib/dates";
+import { useIsClient } from "@/lib/use-client-value";
 
 // Bring tasks in from a CSV (ClickUp exports or any generic CSV) into a
 // chosen list. Three steps: pick the destination list, upload + map CSV
@@ -120,8 +122,7 @@ export function ImportDialog({
   const tree = useQuery(api.sidebar.tree, open ? {} : "skip");
   const importTasks = useMutation(api.importer.importTasks);
 
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useIsClient();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [listSearch, setListSearch] = useState("");
@@ -344,9 +345,9 @@ export function ImportDialog({
                 type="button"
                 aria-label="Close"
                 onClick={handleClose}
-                className="tap-target inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="tap-target inline-flex size-8 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                <X className="h-4 w-4" />
+                <Dismiss className="size-4" />
               </button>
             </div>
 
@@ -433,10 +434,10 @@ export function ImportDialog({
                       <button
                         type="button"
                         onClick={() => setStep(1)}
-                        className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
                         aria-label="Back"
                       >
-                        <ArrowLeft className="h-3.5 w-3.5" />
+                        <ArrowLeft className="size-3.5" />
                       </button>
                       <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                         Step 2 · Upload & map columns · into {selectedList.name}
@@ -459,7 +460,7 @@ export function ImportDialog({
                       onClick={() => fileInputRef.current?.click()}
                       className="soft-field flex w-full items-center justify-center gap-2 px-3.5 py-4 text-sm text-muted-foreground hover:text-foreground"
                     >
-                      <Upload className="h-4 w-4" />
+                      <Upload className="size-4" />
                       {fileName ?? "Choose a .csv file…"}
                     </button>
 
@@ -523,10 +524,10 @@ export function ImportDialog({
                       <button
                         type="button"
                         onClick={() => setStep(2)}
-                        className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
                         aria-label="Back"
                       >
-                        <ArrowLeft className="h-3.5 w-3.5" />
+                        <ArrowLeft className="size-3.5" />
                       </button>
                       <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                         Step 3 · Preview · {mappedRows.length} row
@@ -547,13 +548,13 @@ export function ImportDialog({
                         <tbody>
                           {mappedRows.slice(0, 5).map((r, i) => (
                             <tr key={i} className="border-t border-border/60">
-                              <td className="max-w-[180px] truncate px-3 py-2">
+                              <td className="max-w-45 truncate px-3 py-2">
                                 {r.title}
                               </td>
                               <td className="px-3 py-2">{r.priority ?? "—"}</td>
                               <td className="px-3 py-2">
                                 {r.dueDate
-                                  ? new Date(r.dueDate).toLocaleDateString()
+                                  ? formatDate(r.dueDate)
                                   : "—"}
                               </td>
                               <td className="px-3 py-2">{r.statusName ?? "—"}</td>

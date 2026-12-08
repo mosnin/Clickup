@@ -11,6 +11,7 @@ import {
   MCP_TOOL_NAMES,
 } from "../src/lib/mcp-tool-names";
 import { INSTALLABLE_SKILLS, skillDigests } from "../src/lib/agent-skills";
+import { DEPRECATED_TOOL_ALIASES } from "../src/lib/mcp-tool-aliases";
 
 const ISSUER = "https://operate.to";
 
@@ -57,9 +58,7 @@ describe("the tool registry cannot drift from the route", () => {
   it("omits the deprecated aliases", () => {
     // They are old names for tools already listed. An agent discovering
     // them from the manifest would be learning a vocabulary we are retiring.
-    const aliases = [
-      ...source.matchAll(/^\s{2}([a-z_]+): "([a-z_]+)",$/gm),
-    ].map((match) => match[1]);
+    const aliases = Object.keys(DEPRECATED_TOOL_ALIASES);
     const legacy = aliases.filter((name) => name.endsWith("_folder") || name.endsWith("_folders"));
     expect(legacy.length).toBeGreaterThan(0);
     for (const name of legacy) expect(MCP_TOOL_NAMES).not.toContain(name);
@@ -109,14 +108,18 @@ describe("the manifest", () => {
   it("carries everything /start tells an agent to check", async () => {
     const manifest = await buildManifest(ISSUER);
     expect(manifest.apiVersion).toBe(1);
-    expect(manifest.mcpUrl).toBe(`${ISSUER}/api/mcp`);
+    expect(manifest.mcpUrl).toBe("https://www.operate.to/api/mcp");
     expect(manifest.tools.count).toBe(MCP_TOOL_NAMES.length);
     expect(manifest.tools.hash).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(manifest.tools.names).toEqual([...MCP_TOOL_NAMES].sort());
     expect(manifest.skills.items).toHaveLength(INSTALLABLE_SKILLS.length);
-    expect(manifest.skills.install).toBe(`${ISSUER}/install/skills`);
+    expect(manifest.skills.install).toBe(
+      "https://www.operate.to/install/skills",
+    );
     for (const skill of manifest.skills.items) {
-      expect(skill.url).toBe(`${ISSUER}/skills/operate/${skill.slug}`);
+      expect(skill.url).toBe(
+        `https://www.operate.to/skills/operate/${skill.slug}`,
+      );
     }
   });
 

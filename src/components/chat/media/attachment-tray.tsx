@@ -10,7 +10,8 @@
 //
 // The progress bar is measured, not animated — see `putBlob`.
 
-import { X } from "lucide-react";
+import { useRef } from "react";
+import { Dismiss } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { formatBytes } from "@/lib/buzz/media";
 import type { AttachmentSlot } from "./use-media-upload";
@@ -65,7 +66,7 @@ export function AttachmentTray({
             onClick={() => onRemove(slot.id)}
             className="chat-icon-button tap-target shrink-0"
           >
-            <X aria-hidden className="size-3.5" />
+            <Dismiss aria-hidden className="size-3.5" />
           </button>
 
           {slot.status === "uploading" ? (
@@ -90,20 +91,20 @@ export function AttachmentTray({
  * handlers so the caller decides what the zone *is* — a composer, a whole room,
  * a thread pane.
  */
-export function dropZoneHandlers(opts: {
+export function useDropZone(opts: {
   onFiles: (files: File[]) => void;
-  depth: { current: number };
   setActive: (active: boolean) => void;
 }) {
+  const depth = useRef(0);
   const reset = () => {
-    opts.depth.current = 0;
+    depth.current = 0;
     opts.setActive(false);
   };
   return {
     onDragEnter: (event: React.DragEvent) => {
       if (!hasFiles(event)) return;
       event.preventDefault();
-      opts.depth.current += 1;
+      depth.current += 1;
       opts.setActive(true);
     },
     onDragOver: (event: React.DragEvent) => {
@@ -112,8 +113,8 @@ export function dropZoneHandlers(opts: {
     },
     onDragLeave: (event: React.DragEvent) => {
       if (!hasFiles(event)) return;
-      opts.depth.current = Math.max(0, opts.depth.current - 1);
-      if (opts.depth.current === 0) opts.setActive(false);
+      depth.current = Math.max(0, depth.current - 1);
+      if (depth.current === 0) opts.setActive(false);
     },
     onDrop: (event: React.DragEvent) => {
       if (!hasFiles(event)) return;

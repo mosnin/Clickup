@@ -28,7 +28,7 @@
 // and a control, and a bell beside the word "Notifications" tells nobody
 // anything they did not get from the word.
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Picker } from "@/components/ui/picker";
 import { Switch } from "@/components/ui/switch";
@@ -63,6 +63,7 @@ import {
   setSoundMutation,
   settingsQuery,
 } from "./refs";
+import { useClientValue } from "@/lib/use-client-value";
 
 const COMING_SOON = new Set<SoundSlot>(COMING_SOON_SLOTS);
 const EVERYDAY_SLOTS = SOUND_SLOTS.filter((slot) => !COMING_SOON.has(slot));
@@ -175,17 +176,22 @@ export function NotificationSettingsPanel({ className }: { className?: string })
   // cleared whenever a fresh server value arrives, so two devices editing the
   // same row converge instead of one of them holding a stale draft forever.
   const [draft, setDraft] = useState<NotificationSettings | null>(null);
-  useEffect(() => {
+  const [draftBase, setDraftBase] = useState(stored);
+  if (stored !== draftBase) {
+    setDraftBase(stored);
     setDraft(null);
-  }, [stored]);
+  }
 
-  const [permission, setPermission] = useState<NotificationPermissionState>("unsupported");
+  // What the browser says until this panel has asked; what the ask answered
+  // after.
+  const browserPermission = useClientValue<NotificationPermissionState>(
+    currentPermission,
+    "unsupported",
+  );
+  const [asked, setPermission] = useState<NotificationPermissionState | null>(null);
+  const permission = asked ?? browserPermission;
   const [requesting, setRequesting] = useState(false);
   const [showComingSoon, setShowComingSoon] = useState(false);
-
-  useEffect(() => {
-    setPermission(currentPermission());
-  }, []);
 
   const settings = draft ?? stored ?? DEFAULT_NOTIFICATION_SETTINGS;
   const loading = stored === undefined;

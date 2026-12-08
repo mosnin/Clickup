@@ -24,11 +24,12 @@
 //     whatever the browser decodes, which is the ordinary `<video>` behaviour.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Maximize2, Pause, Play, X } from "lucide-react";
+import { ArrowMaximize, Dismiss, Pause, Play } from "@/components/jiggicons";
 import { createPortal } from "react-dom";
 import type { MediaDescriptor } from "@/lib/buzz/media";
 import { formatTimecode, parseTimecodedComment } from "@/lib/buzz/media";
 import { VideoReviewPanel, type VideoReviewContext } from "./video-review";
+import { useIsClient } from "@/lib/use-client-value";
 
 export type ChatVideoProps = {
   media: MediaDescriptor;
@@ -74,7 +75,7 @@ export function ChatVideo({ media, review, maxWidth = 420 }: ChatVideoProps) {
             }}
             className="tap-target absolute right-2 top-2 flex size-8 items-center justify-center rounded-full bg-black/60 text-white"
           >
-            <Maximize2 aria-hidden className="size-4" />
+            <ArrowMaximize aria-hidden className="size-4" />
           </button>
         ) : null}
       </div>
@@ -115,8 +116,8 @@ function VideoReviewOverlay({
   const [currentTime, setCurrentTime] = useState(startAt);
   const [duration, setDuration] = useState(media.durationSecs ?? 0);
   const [playing, setPlaying] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  // The portal needs `document`, which only the client has.
+  const mounted = useIsClient();
 
   const seek = useCallback((seconds: number) => {
     const video = videoRef.current;
@@ -152,7 +153,7 @@ function VideoReviewOverlay({
       aria-label={media.filename ? `Review ${media.filename}` : "Review video"}
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
     >
-      <div className="bento flex max-h-[95vh] w-full max-w-[1520px] flex-col overflow-hidden rounded-2xl bg-[var(--chat-surface)] md:flex-row">
+      <div className="bento flex max-h-[95vh] w-full max-w-380 flex-col overflow-hidden rounded-2xl bg-[var(--chat-surface)] md:flex-row">
         <div className="flex min-w-0 flex-1 flex-col bg-black">
           <div className="flex items-center justify-between px-3 py-2">
             <span className="truncate text-xs text-white/80">
@@ -164,7 +165,7 @@ function VideoReviewOverlay({
               onClick={close}
               className="tap-target flex size-8 items-center justify-center rounded-full text-white"
             >
-              <X aria-hidden className="size-4" />
+              <Dismiss aria-hidden className="size-4" />
             </button>
           </div>
 
@@ -248,7 +249,7 @@ function VideoReviewOverlay({
           </div>
         </div>
 
-        <div className="flex h-72 w-full shrink-0 flex-col border-t border-[var(--chat-hairline)] md:h-auto md:w-[380px] md:border-l md:border-t-0">
+        <div className="flex h-72 w-full shrink-0 flex-col border-t border-[var(--chat-hairline)] md:h-auto md:w-95 md:border-l md:border-t-0">
           <VideoReviewPanel
             context={review}
             currentTime={currentTime}

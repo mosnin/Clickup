@@ -44,7 +44,7 @@ function Row({ ariaHidden }: { ariaHidden?: boolean }) {
             src={logo.src}
             alt={ariaHidden ? "" : logo.name}
             loading="lazy"
-            className="h-7 w-auto max-w-[7rem] object-contain opacity-55 brightness-0 invert transition-opacity duration-300 hover:opacity-100 sm:h-8 sm:max-w-[8rem]"
+            className="h-7 w-auto max-w-28 object-contain opacity-55 brightness-0 invert transition-opacity duration-300 hover:opacity-100 sm:h-8 sm:max-w-32"
           />
         </li>
       ))}

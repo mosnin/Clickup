@@ -83,7 +83,7 @@ export function MarketingFooter() {
                 className="h-6 w-auto"
               />
             </Link>
-            <p className="mt-3 max-w-[15rem] text-sm leading-relaxed text-white/50">
+            <p className="mt-3 max-w-60 text-sm leading-relaxed text-white/50">
               {SITE_TAGLINE}
             </p>
             <CtaButton

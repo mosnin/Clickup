@@ -76,14 +76,8 @@ export function LinkAgent({ initialCode }: { initialCode: string }) {
   // legitimate user gets locked out of their own connection.
   const requested = useRef("");
 
-  const runLookup = useCallback(
-    async (value: string) => {
-      const clean = value.trim();
-      if (!clean || requested.current === clean) return;
-      requested.current = clean;
-      setSubmitted(clean);
-      setRequest(undefined);
-      setLookupError(null);
+  const fetchLookup = useCallback(
+    async (clean: string) => {
       try {
         setRequest((await lookup({ userCode: clean })) as LookupResult);
       } catch (cause) {
@@ -93,14 +87,42 @@ export function LinkAgent({ initialCode }: { initialCode: string }) {
     [lookup],
   );
 
+  const runLookup = (value: string) => {
+    const clean = value.trim();
+    if (!clean || requested.current === clean) return;
+    requested.current = clean;
+    setSubmitted(clean);
+    setRequest(undefined);
+    setLookupError(null);
+    void fetchLookup(clean);
+  };
+
   // A code in the URL (RFC 8628's verification_uri_complete) skips the
   // typing, not the consent: it lands on "where should it work", never on an
   // approval. A link that self-approves is a pasted key with extra steps.
+  // The step and the code shown move during render; the lookup itself is
+  // the effect's, behind the guard above.
+  const autoCode = isAuthenticated ? initialCode : "";
+  const [autoSeen, setAutoSeen] = useState("");
+  if (autoCode !== autoSeen) {
+    setAutoSeen(autoCode);
+    if (autoCode) {
+      const clean = autoCode.trim();
+      if (clean && clean !== submitted) {
+        setSubmitted(clean);
+        setRequest(undefined);
+        setLookupError(null);
+      }
+      setStep("where");
+    }
+  }
   useEffect(() => {
     if (!isAuthenticated || !initialCode) return;
-    void runLookup(initialCode);
-    setStep("where");
-  }, [isAuthenticated, initialCode, runLookup]);
+    const clean = initialCode.trim();
+    if (!clean || requested.current === clean) return;
+    requested.current = clean;
+    void fetchLookup(clean);
+  }, [isAuthenticated, initialCode, fetchLookup]);
 
   const [scopeId, setScopeId] = useState("");
   const [agentChoice, setAgentChoice] = useState<Id<"agents"> | "new">("new");
@@ -119,12 +141,16 @@ export function LinkAgent({ initialCode }: { initialCode: string }) {
   // Default to the only scope the human can actually manage when there is
   // exactly one; otherwise make them say. Personal space is always present,
   // so "manageable scopes" is never empty.
-  useEffect(() => {
-    if (!pending || scopeId) return;
-    const usable = scopes.filter((scope) => scope.canManage);
-    if (usable.length > 0) setScopeId(usable[0].parentId);
-    setAgentName(pending.clientName);
-  }, [pending, scopes, scopeId]);
+  const seedFor = pending && !scopeId ? pending : null;
+  const [seededFor, setSeededFor] = useState<typeof seedFor>(null);
+  if (seedFor !== seededFor) {
+    setSeededFor(seedFor);
+    if (seedFor) {
+      const usable = scopes.filter((scope) => scope.canManage);
+      if (usable.length > 0) setScopeId(usable[0].parentId);
+      setAgentName(seedFor.clientName);
+    }
+  }
 
   const scope = scopes.find((entry) => entry.parentId === scopeId) ?? null;
   const agentsHere = (pending?.agents ?? []).filter(
@@ -458,7 +484,10 @@ export function LinkAgent({ initialCode }: { initialCode: string }) {
         ))}
       </div>
       {error && (
-        <p className="mt-5 rounded-xl bg-pastel-red px-3 py-2 text-sm text-neutral-900">
+        <p
+          role="alert"
+          className="mt-5 rounded-xl bg-pastel-red px-3 py-2 text-sm text-neutral-900"
+        >
           {error}
         </p>
       )}

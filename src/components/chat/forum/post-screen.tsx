@@ -20,7 +20,7 @@
 
 import { useCallback, useMemo, useReducer, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/jiggicons";
 import type { ChatMessage, ChatRow } from "@/lib/buzz/message-types";
 import {
   buildTimelineRows,

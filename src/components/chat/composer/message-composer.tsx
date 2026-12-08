@@ -25,17 +25,21 @@
 import {
   useCallback,
   useEffect,
+  useInsertionEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { useMutation } from "convex/react";
 import { makeFunctionReference, type FunctionReference } from "convex/server";
-import { Paperclip, Quote as QuoteGlyph, Send, Smile, AtSign } from "lucide-react";
+import { Attach, Emoji, Mention, Send, TextQuote } from "@/components/jiggicons";
+import { playIcon } from "@/lib/icon-play";
 import { cn } from "@/lib/utils";
+import { iconSound } from "@/lib/sound";
+import type { JiggiconHandle } from "jiggicons-react";
 import {
   AttachmentTray,
-  dropZoneHandlers,
+  useDropZone,
   pastedFiles,
 } from "@/components/chat/media/attachment-tray";
 import type { ComposerMedia } from "@/components/chat/media/composer-media";
@@ -185,13 +189,14 @@ export function MessageComposer({
   const { toast } = useToast();
   const editorRef = useRef<ComposerEditorHandle | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  // The send glyph plays when a message goes, from the button or from Enter.
+  const sendGlyph = useRef<JiggiconHandle>(null);
   const [ready, setReady] = useState(0);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<{ reason: string; body: string } | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [empty, setEmpty] = useState(true);
   const [dragging, setDragging] = useState(false);
-  const dragDepth = useRef(0);
   const keyboardInset = useKeyboardInset();
 
   // A thread composer's draft belongs to the thread, not to the room: two
@@ -228,13 +233,17 @@ export function MessageComposer({
   }, []);
 
   const mentionablesRef = useRef(mentionables);
-  mentionablesRef.current = mentionables;
+  useInsertionEffect(() => {
+    mentionablesRef.current = mentionables;
+  });
 
   // A ref for the same reason `mentionables` gets one: a caller that builds the
   // callback inline hands a new identity every render, and keying `onChange` on
   // it would rebuild the editor's change handler on each keystroke.
   const typingRef = useRef(onTyping);
-  typingRef.current = onTyping;
+  useInsertionEffect(() => {
+    typingRef.current = onTyping;
+  });
 
   const onChange = useCallback(
     (markdown: string) => {
@@ -322,7 +331,9 @@ export function MessageComposer({
   // sender can edit or delete like anything else they typed.
   const consumedQuote = useRef<unknown>(null);
   const consumedRef = useRef(onQuoteConsumed);
-  consumedRef.current = onQuoteConsumed;
+  useInsertionEffect(() => {
+    consumedRef.current = onQuoteConsumed;
+  });
   useEffect(() => {
     // `ready` and not just the handle: the handle exists one render before the
     // Tiptap instance does, and its methods are inert until then. A quote
@@ -374,6 +385,8 @@ export function MessageComposer({
       pending.current = null;
       clearDraftNow(draftKey);
       setSending(true);
+      playIcon(sendGlyph.current);
+      iconSound(Send);
 
       const outgoing = postArgs(target, body);
       void (withMedia && media ? media.send(outgoing) : post(outgoing))
@@ -427,11 +440,18 @@ export function MessageComposer({
   );
 
   const sendRef = useRef(send);
-  sendRef.current = send;
+  useInsertionEffect(() => {
+    sendRef.current = send;
+  });
 
   // A picture with no caption is sendable; an upload still going up is not.
   const sendBlocked =
     sending || (empty && !media?.hasAttachments) || Boolean(media?.hasAttachments && media.busy);
+
+  const dropZone = useDropZone({
+    onFiles: (files) => media?.add(files),
+    setActive: setDragging,
+  });
 
   if (disabled) {
     return (
@@ -453,13 +473,7 @@ export function MessageComposer({
       className="shrink-0 px-3 pb-4 pt-1 sm:px-5"
       // Drop is on the whole composer rather than on the text box: the box is
       // one line tall and a target that small is a target people miss.
-      {...(media
-        ? dropZoneHandlers({
-            onFiles: media.add,
-            depth: dragDepth,
-            setActive: setDragging,
-          })
-        : {})}
+      {...(media ? dropZone : {})}
     >
       {failure ? (
         <div
@@ -540,7 +554,7 @@ export function MessageComposer({
                 onClick={() => fileRef.current?.click()}
                 className="chat-icon-button tap-target"
               >
-                <Paperclip aria-hidden className="size-4" />
+                <Attach aria-hidden className="size-4" />
               </button>
             </>
           ) : null}
@@ -551,7 +565,7 @@ export function MessageComposer({
             onClick={() => editorRef.current?.insertText("@")}
             className="chat-icon-button tap-target"
           >
-            <AtSign aria-hidden className="size-4" />
+            <Mention aria-hidden className="size-4" />
           </button>
 
           <div className="relative">
@@ -562,7 +576,7 @@ export function MessageComposer({
               onClick={() => setEmojiOpen((open) => !open)}
               className="chat-icon-button tap-target"
             >
-              <Smile aria-hidden className="size-4" />
+              <Emoji aria-hidden className="size-4" />
             </button>
             {emojiOpen ? (
               <>
@@ -593,7 +607,7 @@ export function MessageComposer({
             onClick={() => editorRef.current?.toggleBlockquote()}
             className="chat-icon-button tap-target"
           >
-            <QuoteGlyph aria-hidden className="size-4" />
+            <TextQuote aria-hidden className="size-4" />
           </button>
 
           <button
@@ -607,7 +621,7 @@ export function MessageComposer({
               sendBlocked ? "opacity-40" : "opacity-100",
             )}
           >
-            <Send aria-hidden className="size-4" />
+            <Send ref={sendGlyph} aria-hidden className="size-4" />
           </button>
         </div>
       </div>

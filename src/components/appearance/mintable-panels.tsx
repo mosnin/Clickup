@@ -75,7 +75,10 @@ export type MintableScreen = {
  */
 type Controls = {
   offer: RefObject<MintableScreen | null>;
+  /** Re-point the offer. A method rather than a write through the context value. */
+  put: (screen: MintableScreen | null) => void;
   claim: (gridId: string) => void;
+  /** Withdraw this grid's offer, if it is still the one held, and its claim. */
   release: (gridId: string) => void;
 };
 
@@ -93,14 +96,22 @@ export function MintablePanelsProvider({
   const controls = useMemo<Controls>(
     () => ({
       offer,
+      put: (screen: MintableScreen | null) => {
+        offer.current = screen;
+      },
       claim: (id: string) => setGridId(id),
       // Release only what you claimed. Route transitions overlap — the
       // arriving screen mounts before the leaving one unmounts — so an
       // unconditional clear would wipe the offer the NEW screen had just
       // registered and leave the studio saying the shape is fixed on a screen
       // where it isn't.
-      release: (id: string) =>
-        setGridId((cur) => (cur === id ? null : cur)),
+      release: (id: string) => {
+        // Leaving the page takes the offer with it, or the studio would keep
+        // offering to mint from a screen that is no longer on the display and
+        // write into a layout nobody is looking at.
+        if (offer.current?.gridId === id) offer.current = null;
+        setGridId((cur) => (cur === id ? null : cur));
+      },
     }),
     [],
   );
@@ -124,7 +135,7 @@ export function useOfferMintablePanels(screen: MintableScreen | null): void {
   // No dependency array: the offer has to be the one from THIS render, and the
   // whole reason it is a ref is that its identity changes constantly.
   useLayoutEffect(() => {
-    if (controls) controls.offer.current = screen;
+    controls?.put(screen);
   });
 
   // `controls` is stable for the life of the provider, so this runs once per
@@ -132,15 +143,7 @@ export function useOfferMintablePanels(screen: MintableScreen | null): void {
   useEffect(() => {
     if (!controls || !gridId) return;
     controls.claim(gridId);
-    return () => {
-      // Leaving the page takes the offer with it, or the studio would keep
-      // offering to mint from a screen that is no longer on the display and
-      // write into a layout nobody is looking at.
-      if (controls.offer.current?.gridId === gridId) {
-        controls.offer.current = null;
-      }
-      controls.release(gridId);
-    };
+    return () => controls.release(gridId);
   }, [controls, gridId]);
 }
 

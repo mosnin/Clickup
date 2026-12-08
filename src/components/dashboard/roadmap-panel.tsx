@@ -11,18 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery } from "convex/react";
-import {
-  BookOpen,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  ExternalLink,
-  MoreHorizontal,
-  Plus,
-  ShieldCheck,
-  Trash2,
-  XCircle,
-} from "lucide-react";
+import { Add, BookOpen, CheckmarkCircle, ChevronDown, ChevronUp, Delete, DismissCircle, More, Open, ShieldCheckmark } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -30,7 +19,7 @@ import { Picker } from "@/components/ui/picker";
 import { InlineCreate } from "@/components/dashboard/inline-create";
 import { useToast } from "@/components/toast";
 import { cn } from "@/lib/utils";
-import { fromDateInputValue, toDateInputValue } from "@/lib/dates";
+import { fromDateInputValue, toDateInputValue, formatDate } from "@/lib/dates";
 import {
   AnimatedBar,
   AnimatePresence,
@@ -40,6 +29,7 @@ import {
   StaggerItem,
 } from "@/components/motion";
 import { errorMessage } from "@/lib/errors";
+import { useNow } from "@/lib/use-now";
 
 // Roadmap tab on the workspace page: workspace lists slotted
 // into the ordered phases of one or more roadmaps ("Now / Next / Later",
@@ -71,7 +61,7 @@ function fmtTarget(ts: number): string {
   const d = new Date(ts);
   const opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
   if (d.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
-  return d.toLocaleDateString(undefined, opts);
+  return formatDate(d, opts);
 }
 
 function fmtExecutionTime(ts: number): string {
@@ -193,7 +183,7 @@ export function RoadmapPanel({ workspaceId }: { workspaceId: Id<"workspaces"> })
             />
           ) : (
             <Button size="sm" onClick={() => setCreating(true)}>
-              <Plus className="h-4 w-4" /> New roadmap
+              <Add className="size-4" /> New roadmap
             </Button>
           )}
         </div>
@@ -338,9 +328,9 @@ export function RoadmapPanel({ workspaceId }: { workspaceId: Id<"workspaces"> })
           type="button"
           title="Delete roadmap (lists are kept)"
           onClick={() => deleteRoadmap(active)}
-          className="tap-target ml-auto inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
+          className="tap-target ml-auto inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          <Delete className="size-3.5" />
         </button>
       </div>
       {active.description && (
@@ -508,8 +498,8 @@ function ExecutionPlanProvenance({
   return (
     <details className="group rounded-2xl border border-brand-500/20 bg-brand-500/[0.04]">
       <summary className="flex cursor-pointer list-none items-start gap-3 px-4 py-3">
-        <span className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-500">
-          <BookOpen className="h-3.5 w-3.5" />
+        <span className="mt-0.5 flex size-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-500">
+          <BookOpen className="size-3.5" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -533,13 +523,13 @@ function ExecutionPlanProvenance({
             {plan.objective}
           </span>
         </span>
-        <ChevronDown className="mt-1 h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+        <ChevronDown className="mt-1 size-4 flex-shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
       </summary>
       <div className="grid gap-4 border-t border-brand-500/15 px-4 py-4 text-sm md:grid-cols-2">
         <div className="md:col-span-2 rounded-xl bg-background/60 p-3">
           <div className="flex flex-wrap items-start gap-3">
-            <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-500">
-              <ShieldCheck className="h-4 w-4" />
+            <span className="flex size-8 flex-shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-500">
+              <ShieldCheckmark animate="none" className="size-4" />
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -645,8 +635,8 @@ function ExecutionPlanProvenance({
         {assurance && (
           <div className="md:col-span-2 rounded-xl bg-background/60 p-3">
             <div className="flex flex-wrap items-start gap-2">
-              <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-500">
-                <ShieldCheck className="h-3.5 w-3.5" />
+              <span className="flex size-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-500">
+                <ShieldCheckmark animate="none" className="size-3.5" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -685,11 +675,11 @@ function ExecutionPlanProvenance({
                 >
                   <div className="flex min-w-0 items-start gap-2">
                     {check.status === "passed" ? (
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600" />
+                      <CheckmarkCircle animate="none" className="mt-0.5 size-4 flex-shrink-0 text-emerald-600" />
                     ) : check.status === "failed" ? (
-                      <XCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-600" />
+                      <DismissCircle animate="none" className="mt-0.5 size-4 flex-shrink-0 text-red-600" />
                     ) : (
-                      <span className="mt-1 h-3 w-3 flex-shrink-0 rounded-full border border-muted-foreground/40" />
+                      null
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
@@ -716,7 +706,7 @@ function ExecutionPlanProvenance({
                               className="inline-flex items-center gap-1 text-tiny font-medium text-brand-600 hover:underline dark:text-brand-500"
                             >
                               Evidence {index + 1}
-                              <ExternalLink className="h-2.5 w-2.5" />
+                              <Open className="size-2.5" />
                             </a>
                           ))}
                         </div>
@@ -1182,6 +1172,7 @@ function PhaseColumn({
 }) {
   const reorder = useMutation(api.roadmaps.reorderPhase);
   const assign = useMutation(api.roadmaps.assignProject);
+  const now = useNow(60_000);
   const updatePhase = useMutation(api.roadmaps.updatePhase);
   const { toast } = useToast();
   const [renaming, setRenaming] = useState(false);
@@ -1191,17 +1182,17 @@ function PhaseColumn({
   // membership changes under us).
   const [override, setOverride] = useState<string[] | null>(null);
   const serverKey = projects.map((p) => p.projectId as string).join(",");
-  useEffect(() => {
-    setOverride((cur) => {
-      if (!cur) return cur;
+  const [seenKey, setSeenKey] = useState(serverKey);
+  if (serverKey !== seenKey) {
+    setSeenKey(serverKey);
+    if (override) {
       const serverIds = serverKey ? serverKey.split(",") : [];
       const sameSet =
-        cur.length === serverIds.length &&
-        cur.every((id) => serverIds.includes(id));
-      if (!sameSet || cur.join(",") === serverKey) return null;
-      return cur;
-    });
-  }, [serverKey]);
+        override.length === serverIds.length &&
+        override.every((id) => serverIds.includes(id));
+      if (!sameSet || override.join(",") === serverKey) setOverride(null);
+    }
+  }
 
   const ordered = useMemo(() => {
     if (!override) return projects;
@@ -1253,7 +1244,7 @@ function PhaseColumn({
   const pct = total > 0 ? (done / total) * 100 : 0;
   const overdue =
     phase.targetDate !== undefined &&
-    phase.targetDate < Date.now() &&
+    phase.targetDate < now &&
     done < total;
 
   const moveOptions = [
@@ -1456,9 +1447,9 @@ function PhaseMenu({
         aria-label={`Options for ${phase.name}`}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
       >
-        <MoreHorizontal className="h-3.5 w-3.5" />
+        <More className="size-3.5" />
       </button>
       {typeof document !== "undefined" &&
         createPortal(
@@ -1562,13 +1553,6 @@ function ProjectCard({
   return (
     <div className="bento-tile p-3">
       <div className="flex items-start gap-2">
-        {project.color && (
-          <span
-            aria-hidden
-            className="mt-1.5 h-2 w-2 flex-shrink-0 rounded-full"
-            style={{ backgroundColor: project.color }}
-          />
-        )}
         <Link
           href={`/dashboard/p/${project.projectId}`}
           className="min-w-0 flex-1 truncate text-sm font-medium hover:underline"
@@ -1582,18 +1566,18 @@ function ProjectCard({
             aria-label={`Move ${project.name} up`}
             disabled={!canUp}
             onClick={onUp}
-            className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
+            className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
           >
-            <ChevronUp className="h-3.5 w-3.5" />
+            <ChevronUp className="size-3.5" />
           </button>
           <button
             type="button"
             aria-label={`Move ${project.name} down`}
             disabled={!canDown}
             onClick={onDown}
-            className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
+            className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
           >
-            <ChevronDown className="h-3.5 w-3.5" />
+            <ChevronDown className="size-3.5" />
           </button>
         </div>
       </div>
@@ -1664,13 +1648,6 @@ function UnassignedRail({
                 transition={{ duration: 0.25, ease: EASE }}
                 className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-1 py-1"
               >
-                {p.color && (
-                  <span
-                    aria-hidden
-                    className="h-2 w-2 flex-shrink-0 rounded-full"
-                    style={{ backgroundColor: p.color }}
-                  />
-                )}
                 <Link
                   href={`/dashboard/p/${p.projectId}`}
                   className="min-w-0 truncate text-sm font-medium hover:underline"

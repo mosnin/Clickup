@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useInsertionEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   useAppearance,
@@ -58,9 +58,11 @@ export function SidebarDock() {
   const zoneRef = useRef<SidebarPosition | null>(null);
   const position = appearance.sidebarPosition;
   const positionRef = useRef(position);
-  positionRef.current = position;
   const commitRef = useRef(commit);
-  commitRef.current = commit;
+  useInsertionEffect(() => {
+    positionRef.current = position;
+    commitRef.current = commit;
+  });
 
   useEffect(() => {
     // Grab whichever nav is actually on screen.

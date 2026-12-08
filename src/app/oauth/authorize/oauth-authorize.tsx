@@ -8,6 +8,19 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/errors";
+import {
+  canonicalCodeChallengeMethod,
+  foldSearchAll,
+  oauthQueryValue,
+} from "@/lib/oauth-slash";
+
+function returnHost(redirectUri: string) {
+  try {
+    return new URL(redirectUri).hostname;
+  } catch {
+    return null;
+  }
+}
 
 function randomCode() {
   const bytes = new Uint8Array(32);
@@ -25,16 +38,24 @@ export function OAuthAuthorize({
   issuer: string;
 }) {
   const searchParams = useSearchParams();
-  const clientId = searchParams.get("client_id") ?? "";
-  const redirectUri = searchParams.get("redirect_uri") ?? "";
-  const responseType = searchParams.get("response_type") ?? "";
+  const q = (name: string) => foldSearchAll(searchParams, name) || null;
+  const clientId = oauthQueryValue(q, "client_id");
+  const redirectUri = oauthQueryValue(q, "redirect_uri");
+  const responseTypeRaw = oauthQueryValue(q, "response_type");
+  const responseType =
+    responseTypeRaw === "" ||
+    responseTypeRaw === "code" ||
+    responseTypeRaw === "authorization_code"
+      ? "code"
+      : responseTypeRaw;
   const scope =
-    searchParams.get("scope") ??
-    "openid email operate:read operate:write";
+    oauthQueryValue(q, "scope") || "openid email operate:read operate:write";
   const state = searchParams.get("state") ?? "";
-  const codeChallenge = searchParams.get("code_challenge") ?? "";
-  const codeChallengeMethod =
-    searchParams.get("code_challenge_method") ?? "";
+  const codeChallenge = oauthQueryValue(q, "code_challenge");
+  const codeChallengeMethodRaw = oauthQueryValue(q, "code_challenge_method");
+  const codeChallengeMethod = canonicalCodeChallengeMethod(
+    codeChallengeMethodRaw,
+  );
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   // PKCE is required, and S256 is the only method. OAuth 2.1 §7.5.2 treats a
   // missing code_challenge_method as `plain`, so an absent one has to fail
@@ -73,6 +94,7 @@ export function OAuthAuthorize({
   const [agentId, setAgentId] = useState<Id<"agents"> | "">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const destination = returnHost(redirectUri);
 
   const finish = (approved: boolean) => {
     const target = new URL(redirectUri);
@@ -153,6 +175,15 @@ export function OAuthAuthorize({
         Choose an agent identity. The connection inherits that agent&apos;s
         workspace, list restrictions, role, budgets, and approval gates.
       </p>
+      {destination && (
+        <p className="mt-3 text-sm leading-6 text-muted-foreground">
+          After you connect, you&apos;ll return to{" "}
+          <span className="font-medium text-foreground wrap-anywhere">
+            {destination}
+          </span>
+          .
+        </p>
+      )}
       {request.agents.length > 0 ? (
         <>
           <label className="mt-6 block text-sm font-medium" htmlFor="oauth-agent">
@@ -164,7 +195,7 @@ export function OAuthAuthorize({
             onChange={(event) =>
               setAgentId(event.target.value as Id<"agents"> | "")
             }
-            className="mt-2 h-11 w-full rounded-xl bg-background px-3 text-sm outline-none ring-brand-500/20 focus:ring-4"
+            className="mt-2 h-11 w-full rounded-xl bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="">Choose an agent…</option>
             {request.agents.map((agent) => (
@@ -194,7 +225,10 @@ export function OAuthAuthorize({
             </ul>
           </div>
           {error && (
-            <p className="mt-4 rounded-xl bg-pastel-red px-3 py-2 text-sm text-neutral-900">
+            <p
+              role="alert"
+              className="mt-4 rounded-xl bg-pastel-red px-3 py-2 text-sm text-neutral-900"
+            >
               {error}
             </p>
           )}

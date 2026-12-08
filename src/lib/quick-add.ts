@@ -10,6 +10,8 @@
 //              (an optional leading "on/by/due" is absorbed: "by friday")
 // Date phrases resolve to local midnight, matching the date-input helpers.
 
+import { formatDate } from "@/lib/dates";
+
 export type QuickPriority = "urgent" | "high" | "normal" | "low";
 
 export type ParsedQuickAdd = {
@@ -47,7 +49,7 @@ function nextWeekday(now: Date, weekday: number): Date {
 }
 
 function formatDue(ts: number): string {
-  return new Date(ts).toLocaleDateString(undefined, {
+  return formatDate(ts, {
     weekday: "short",
     month: "short",
     day: "numeric",

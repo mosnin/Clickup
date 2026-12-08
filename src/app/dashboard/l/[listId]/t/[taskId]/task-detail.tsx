@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import type { JiggiconHandle } from "jiggicons-react";
+import { playIcon } from "@/lib/icon-play";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { Check, Sparkles, SquareCheck } from "lucide-react";
+import { Agents, CheckboxChecked, Checkmark } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -38,9 +40,11 @@ import { useToast } from "@/components/toast";
 import { motion } from "@/components/motion";
 import { TaskContext } from "@/components/dashboard/task-context";
 import { TaskDecisions } from "@/components/dashboard/task-decisions";
+import { TaskGates } from "@/components/dashboard/task-gates";
 import { TaskContextPanel } from "@/components/dashboard/task-context-panel";
 import { RevisionsPanel } from "@/components/dashboard/revisions-panel";
 import { AttachedPages } from "@/components/dashboard/attached-pages";
+import { useDraft } from "@/lib/use-draft";
 
 type TaskPriority = NonNullable<Doc<"tasks">["priority"]>;
 type TaskRecurrence = NonNullable<Doc<"tasks">["recurrence"]>;
@@ -143,14 +147,15 @@ function TaskEditor({
   const clearValue = useMutation(api.taskFieldValues.clear);
   const taskAutofill = useAction(api.ai.taskAutofill);
   const { toast } = useToast();
+  const tick = useRef<JiggiconHandle>(null);
 
-  const [title, setTitle] = useState(task.title);
-  const [description, setDescription] = useState(task.description ?? "");
+  const [title, setTitle] = useDraft(task.title);
+  const [description, setDescription] = useDraft(task.description ?? "");
   const [aiPending, setAiPending] = useState(false);
-  const [estimateDraft, setEstimateDraft] = useState(
+  const [estimateDraft, setEstimateDraft] = useDraft(
     task.estimatePoints !== undefined ? String(task.estimatePoints) : "",
   );
-  const [capabilitiesDraft, setCapabilitiesDraft] = useState(
+  const [capabilitiesDraft, setCapabilitiesDraft] = useDraft(
     (task.requiredCapabilities ?? []).join(", "),
   );
 
@@ -159,20 +164,6 @@ function TaskEditor({
     task.parentTaskId ? { taskId: task.parentTaskId } : "skip",
   );
 
-  useEffect(() => setTitle(task.title), [task.title]);
-  useEffect(() => setDescription(task.description ?? ""), [task.description]);
-  useEffect(
-    () =>
-      setEstimateDraft(
-        task.estimatePoints !== undefined ? String(task.estimatePoints) : "",
-      ),
-    [task.estimatePoints],
-  );
-  useEffect(
-    () =>
-      setCapabilitiesDraft((task.requiredCapabilities ?? []).join(", ")),
-    [task.requiredCapabilities],
-  );
 
   async function saveEstimate(value: number | null) {
     const current = task.estimatePoints ?? null;
@@ -215,8 +206,11 @@ function TaskEditor({
     currentStatus?.category === "closed";
 
   async function onToggleComplete() {
+    const completing = !isDone;
     try {
       await toggleComplete({ taskId: task._id });
+      // The tick plays, with its sound, only for the hand that completed it.
+      if (completing) playIcon(tick.current);
     } catch (err) {
       // Blockers / approval gates refuse completion — surface why.
       const raw = err instanceof Error ? err.message : String(err);
@@ -229,7 +223,7 @@ function TaskEditor({
     <div className="space-y-6">
       <PageHeader
         eyebrow={"Task"}
-        icon={SquareCheck}
+        icon={CheckboxChecked}
         title={task.title || "Untitled task"}
         context={
           <>
@@ -246,11 +240,7 @@ function TaskEditor({
                 className="gap-1.5 border-transparent text-foreground/80"
                 style={{ backgroundColor: `${currentStatus.color}4d` }}
               >
-                <span
-                  aria-hidden
-                  className="inline-block h-1.5 w-1.5 rounded-full"
-                  style={{ backgroundColor: currentStatus.color }}
-                />
+                
                 {currentStatus.name}
               </Badge>
             )}
@@ -282,7 +272,7 @@ function TaskEditor({
           onClick={onToggleComplete}
           whileTap={{ scale: 0.85 }}
           className={cn(
-            "tap-target mt-1 inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors sm:mt-1.5",
+            "tap-target mt-1 inline-flex size-7 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors sm:mt-1.5",
             isDone ? "text-white" : "text-transparent",
           )}
           style={{
@@ -296,14 +286,14 @@ function TaskEditor({
             transition={{ type: "spring", stiffness: 500, damping: 22 }}
             className="inline-flex"
           >
-            <Check className="h-4 w-4" strokeWidth={3} />
+            <Checkmark ref={tick} variant="solid" animate="none" sound className="size-4" />
           </motion.span>
         </motion.button>
         {task.milestone && (
           <span
             aria-hidden
             title="Milestone"
-            className="mt-3 inline-block h-2.5 w-2.5 flex-shrink-0 rotate-45 border-[1.5px] border-foreground/70 sm:mt-3.5"
+            className="mt-3 inline-block size-2.5 flex-shrink-0 rotate-45 border-[1.5px] border-foreground/70 sm:mt-3.5"
           />
         )}
         <input
@@ -374,7 +364,7 @@ function TaskEditor({
                   }
                 }}
               >
-                <Sparkles className="h-3.5 w-3.5" />
+                <Agents className="size-3.5" />
                 {aiPending ? "Drafting…" : "Draft with AI"}
               </Button>
             </div>
@@ -458,6 +448,8 @@ function TaskEditor({
               ))}
             </select>
           </Field>
+
+          <TaskGates taskId={task._id} />
 
           <Field label="Priority">
             <select
@@ -583,8 +575,8 @@ function TaskEditor({
             >
               <span
                 className={cn(
-                  "absolute top-0.5 h-5 w-5 rounded-full bg-background shadow-sm transition-transform",
-                  task.milestone ? "translate-x-[1.375rem]" : "translate-x-0.5",
+                  "absolute top-0.5 size-5 rounded-full bg-background shadow-sm transition-transform",
+                  task.milestone ? "translate-x-5.5" : "translate-x-0.5",
                 )}
               />
             </button>
@@ -868,12 +860,12 @@ function Field({
 function DetailSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="-mx-4 flex min-h-[52px] items-center gap-2.5 border-b border-border py-2 sm:-mx-6 sm:px-6">
-        <div className="h-4 w-4 animate-pulse rounded-full bg-muted" />
+      <div className="-mx-4 flex min-h-13 items-center gap-2.5 border-b border-border py-2 sm:-mx-6 sm:px-6">
+        <div className="size-4 animate-pulse rounded-full bg-muted" />
         <div className="h-4 w-40 animate-pulse rounded-full bg-muted" />
       </div>
       <div className="flex items-center gap-3">
-        <div className="h-7 w-7 animate-pulse rounded-full bg-muted" />
+        <div className="size-7 animate-pulse rounded-full bg-muted" />
         <div className="h-9 w-2/3 animate-pulse rounded-full bg-muted" />
       </div>
       <div className="gap-10 lg:grid lg:grid-cols-[minmax(0,1fr)_300px]">

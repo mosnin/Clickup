@@ -67,3 +67,9 @@ public/swe-worker-*.js
 # one for somebody to mistake for the harness.
 .verify/
 verify-shape.tmp.mjs
+
+# Jiggicons drawings are licensed to the key holder and may not live in this
+# public repository. scripts/sync-jiggicons.mjs rebuilds this folder from
+# jiggicons.icons.json before dev, build, typecheck and test (placeholders
+# for paid icons when there is no key).
+/src/components/jiggicons/

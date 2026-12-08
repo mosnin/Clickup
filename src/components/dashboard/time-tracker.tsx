@@ -2,17 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Pause, Play, Trash2 } from "lucide-react";
+import { Delete, Pause, Play } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/toast";
 import { formatDuration, formatDurationCoarse } from "@/lib/duration";
 import { cn } from "@/lib/utils";
+import { useNow } from "@/lib/use-now";
 
 export function TimeTracker({ taskId }: { taskId: Id<"tasks"> }) {
   const entries = useQuery(api.timeEntries.listForTask, { taskId });
   const running = useQuery(api.timeEntries.runningForCurrent, {});
+  const now = useNow(60_000);
   const start = useMutation(api.timeEntries.start);
   const stop = useMutation(api.timeEntries.stop);
 
@@ -24,7 +26,7 @@ export function TimeTracker({ taskId }: { taskId: Id<"tasks"> }) {
     running && running.taskId === taskId ? running : null;
   const total = entries.reduce((sum, e) => {
     if (e.endedAt && e.durationMs) return sum + e.durationMs;
-    if (!e.endedAt) return sum + (Date.now() - e.startedAt);
+    if (!e.endedAt) return sum + (now - e.startedAt);
     return sum;
   }, 0);
 
@@ -47,7 +49,7 @@ export function TimeTracker({ taskId }: { taskId: Id<"tasks"> }) {
               className="ml-auto"
               onClick={() => start({ taskId })}
             >
-              <Play className="h-3.5 w-3.5" /> Start timer
+              <Play className="size-3.5" /> Start timer
             </Button>
           </>
         )}
@@ -75,10 +77,7 @@ function RunningPanel({
   return (
     <>
       <span className="inline-flex items-center gap-2 text-sm">
-        <span
-          aria-hidden
-          className="inline-block h-2 w-2 animate-pulse rounded-full bg-red-500"
-        />
+        
         Running, {formatDuration(ms)}
       </span>
       <Button
@@ -88,7 +87,7 @@ function RunningPanel({
         className="ml-auto"
         onClick={onStop}
       >
-        <Pause className="h-3.5 w-3.5" /> Stop
+        <Pause className="size-3.5" /> Stop
       </Button>
     </>
   );
@@ -100,10 +99,11 @@ function EntryRow({ entry }: { entry: Doc<"timeEntries"> }) {
   const { toast } = useToast();
   const [description, setDescription] = useState(entry.description ?? "");
   const [deleting, setDeleting] = useState(false);
+  const now = useNow(60_000);
   if (deleting) return null;
   const ms = entry.endedAt
     ? entry.durationMs ?? entry.endedAt - entry.startedAt
-    : Date.now() - entry.startedAt;
+    : now - entry.startedAt;
 
   return (
     <li
@@ -159,14 +159,14 @@ function EntryRow({ entry }: { entry: Doc<"timeEntries"> }) {
         }}
         className="tap-target text-xs text-muted-foreground hover:text-foreground"
       >
-        <Trash2 className="h-3.5 w-3.5" />
+        <Delete className="size-3.5" />
       </button>
     </li>
   );
 }
 
 function useElapsed(startedAt: number): number {
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);

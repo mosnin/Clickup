@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
+import { getServerUserId } from "@/lib/identity-server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
@@ -8,7 +8,8 @@ import { CommandPalette } from "@/components/command-palette";
 import { AgentOnlineWatcher } from "@/components/dashboard/agent-online-watcher";
 import { NoSupportWidget } from "@/components/dashboard/no-support-widget";
 import { RequireBackend } from "@/components/require-backend";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { ShellFrame } from "@/components/dashboard/shell-frame";
 import { AppearanceProvider } from "@/components/appearance/appearance-provider";
 import { FloatingNavToggle } from "@/components/appearance/floating-nav-toggle";
 import { SidebarDock } from "@/components/appearance/sidebar-dock";
@@ -17,14 +18,16 @@ import { CustomizeProvider } from "@/components/appearance/customize-provider";
 import { MintablePanelsProvider } from "@/components/appearance/mintable-panels";
 import { StyleStudio } from "@/components/appearance/style-studio";
 import { QueryErrorBoundary } from "@/components/dashboard/query-error-boundary";
-import { SHELL_INSET, SHELL_PAGE, SHELL_PROVIDER } from "@/lib/shell";
+import { SHELL_PROVIDER } from "@/lib/shell";
+import { PRELOADER_FLAG } from "@/components/preloader/flag";
+import { SignInPreloader } from "@/components/preloader/sign-in-preloader";
 
 export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const { userId } = await auth();
+  const userId = await getServerUserId();
   if (!userId) redirect("/sign-in");
 
   // Read the vendored sidebar's own persistence cookie so the collapsed/
@@ -34,14 +37,15 @@ export default async function DashboardLayout({
   const cookieStore = await cookies();
   const sidebarCookie = cookieStore.get("sidebar_state")?.value;
   const defaultOpen = sidebarCookie !== "false";
+  // The one-shot flag the sign-in callback sets: play the preloader once.
+  const playPreloader = cookieStore.get(PRELOADER_FLAG)?.value === "1";
 
-  // Square UI dashboard-5 shell: exactly ONE SidebarProvider for the whole
-  // dashboard (DashboardSidebar renders only the <Sidebar>, no provider of
-  // its own — see its top comment). The provider wrapper is pinned to the
-  // viewport height with overflow hidden so SidebarInset — not the document
-  // — is the real scroll container; that's what lets PageHeader's
-  // `sticky top-0` actually stick (M1). Pages own their own sticky headers
-  // and content padding; this shell only owns the scroll container.
+  // One SidebarProvider for the whole dashboard (DashboardSidebar renders
+  // only the <Sidebar>, no provider of its own). The provider wrapper is the
+  // window (`.app-slab`): pinned to the viewport with overflow hidden, the nav
+  // sitting on it directly. ShellFrame is the column beside it: the view
+  // header's slot on the window, then the one inset card the work lives on
+  // (`.app-card`), which, not the document, is the scroll container (M1).
   return (
     <RequireBackend>
       {/* Appearance wraps everything: it writes the per-user design tokens
@@ -51,35 +55,31 @@ export default async function DashboardLayout({
           writer needs to be able to say a save failed, and it cannot reach a
           provider mounted below it. */}
       <ToastProvider>
+      <SignInPreloader play={playPreloader} />
       <AppearanceProvider>
       <CustomizeProvider>
       {/* Above the page rather than inside it: the studio is a sibling of
           `children`, so a screen offering its built-ins for minting has to
           reach up here to be heard. */}
       <MintablePanelsProvider>
-        {/* The backdrop the window floats on. Fixed and behind everything so
-            it survives the slab's own scrolling, and scoped to /dashboard so
-            the marketing site keeps its own canvas. */}
         <SidebarProvider defaultOpen={defaultOpen} className={SHELL_PROVIDER}>
           <EnsureUser />
           <NoSupportWidget />
           <CommandPalette />
           <AgentOnlineWatcher />
           <DashboardSidebar />
-          {/* overflow-x-hidden: SidebarInset is the app's real scroll
-              container; without it, any too-wide child would let the whole
-              "page" pan sideways on mobile. Wide surfaces (tables, boards,
-              Gantt) scroll inside their own overflow-x-auto wrappers. */}
+          {/* The card clips sideways (`.app-card`): it is the app's real
+              scroll container, and without that any too-wide child would let
+              the whole "page" pan sideways on mobile. Wide surfaces (tables,
+              boards, Gantt) scroll inside their own overflow-x-auto wrappers. */}
           {/* data-mode-surface: the Work half of the Work ⇄ Chat transition.
               The Chat shell tags its own rail and body with the same two
               values, which is what lets the browser morph one shell's
               navigation into the other's instead of cross-fading the whole
               viewport. See the transition block in globals.css. */}
-          <SidebarInset data-mode-surface="content" className={SHELL_INSET}>
-            <div className={SHELL_PAGE}>
-              <QueryErrorBoundary>{children}</QueryErrorBoundary>
-            </div>
-          </SidebarInset>
+          <ShellFrame data-mode-surface="content">
+            <QueryErrorBoundary>{children}</QueryErrorBoundary>
+          </ShellFrame>
           {/* The way back to the nav when it is floating and hidden. A
               floating sidebar that can be dismissed with no visible way to
               return is a trap, and the shell's own trigger lives inside the

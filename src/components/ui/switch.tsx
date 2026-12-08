@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 
-import { uiSound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
 // The app's on/off control — same API, same 20×36px geometry and tap-target
@@ -44,7 +43,6 @@ export function Switch({
       title={label}
       disabled={disabled}
       onClick={() => {
-        uiSound(checked ? "toggle_off" : "toggle_on");
         onCheckedChange(!checked);
       }}
       onPointerDown={() => setPressed(true)}
@@ -66,7 +64,7 @@ export function Switch({
         initial={false}
         animate={{ x: checked ? 16 : 4, scale: squish ? 0.88 : 1 }}
         transition={THUMB_SPRING}
-        className="inline-block h-4 w-4 rounded-full bg-background shadow-xs"
+        className="inline-block size-4 rounded-full bg-background shadow-xs"
       />
     </button>
   );

@@ -27,6 +27,8 @@ import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { describeTask, workHref, type TaskCard } from "@/lib/buzz/bridge";
 import type { ResolvedRef } from "./bridge-data";
+import { formatDate } from "@/lib/dates";
+import { useNow } from "@/lib/use-now";
 
 /**
  * A date, in the reader's own calendar.
@@ -37,7 +39,7 @@ import type { ResolvedRef } from "./bridge-data";
  * no due date.
  */
 function formatDateShort(ms: number): string {
-  return new Date(ms).toLocaleDateString(undefined, {
+  return formatDate(ms, {
     month: "short",
     day: "numeric",
   });
@@ -53,7 +55,7 @@ export function TaskChip({
   label: string;
   card: TaskCard | undefined;
 }) {
-  const now = Date.now();
+  const now = useNow(60_000);
   const line = useMemo(
     () => (card ? describeTask(card, now, formatDateShort) : ""),
     [card, now],
@@ -69,11 +71,7 @@ export function TaskChip({
       title={`${card.title} — ${line}`}
       className="mx-0.5 inline-flex max-w-full items-baseline gap-1.5 rounded px-1 align-baseline hover:bg-[var(--chat-hover)]"
     >
-      <span
-        aria-hidden
-        className="inline-block size-2 shrink-0 translate-y-px rounded-full"
-        style={{ background: card.statusColor }}
-      />
+      
       <span className={cn("truncate font-medium", done && "line-through opacity-70")}>
         {card.title}
       </span>
@@ -89,7 +87,7 @@ export function TaskChip({
  * you this" must look the same whatever the thing is, or the difference becomes
  * a signal about what the thing was.
  */
-export function RefChip({ ref: resolved }: { ref: ResolvedRef }) {
+export function RefChip({ resolved }: { resolved: ResolvedRef }) {
   if (!resolved.found || !resolved.href) {
     return <UnresolvedRef label={resolved.label} />;
   }

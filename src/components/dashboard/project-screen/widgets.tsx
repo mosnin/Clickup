@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { List as ListIcon, Plus } from "lucide-react";
+import { Add, List } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Card } from "@/components/ui/card";
@@ -141,7 +141,7 @@ function ListsWidget({ project, lists }: ProjectWidgetContext) {
             className="tap-target"
             onClick={() => setCreating(true)}
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Add className="size-3.5" />
             Add list
           </Button>
         )}
@@ -200,7 +200,7 @@ function ListsWidget({ project, lists }: ProjectWidgetContext) {
               >
                 <div>
                   <div className="flex items-center gap-2">
-                    <ListIcon className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+                    <List className="size-3.5 flex-shrink-0 text-muted-foreground" />
                     <span className="truncate text-sm font-medium">{l.name}</span>
                   </div>
                   {l.description && (

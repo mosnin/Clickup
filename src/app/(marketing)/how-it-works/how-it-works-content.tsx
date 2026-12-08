@@ -77,7 +77,7 @@ export function HowItWorksContent() {
             >
               <div
                 data-spine
-                className="mk-gradient-fill h-full w-full origin-top"
+                className="mk-gradient-fill size-full origin-top"
               />
             </div>
 

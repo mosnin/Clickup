@@ -1,9 +1,10 @@
 "use client";
 
+import { AgentMark } from "@/components/agent-orb/agent-mark";
 import { useMemo, useRef, useState } from "react";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
-import { CheckCircle2, X } from "lucide-react";
+import { CheckmarkCircle, Dismiss, Send } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +14,7 @@ import { UserAvatar } from "@/components/identity/user-avatar";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/time";
 import { useToast } from "@/components/toast";
-import { uiSound } from "@/lib/sound";
+import { iconSound } from "@/lib/sound";
 import { EASE, motion } from "@/components/motion";
 import {
   extractMentionedClerkIds,
@@ -32,6 +33,7 @@ type Member = {
   email: string;
   imageUrl?: string;
   isAgent?: boolean;
+  admetosAgentId?: string;
 };
 
 export function Comments({
@@ -147,7 +149,7 @@ function MessageItem({
   const remove = useMutation(api.messages.remove);
   const resolve = useMutation(api.messages.resolve);
   const { toast } = useToast();
-  const { user } = useUser();
+  const { user } = useIdentity();
 
   const author = memberByClerkId.get(message.authorClerkId);
   const assignee = message.assigneeClerkId
@@ -200,7 +202,7 @@ function MessageItem({
                   }
                   title={isResolved ? "Reopen" : "Mark resolved"}
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <CheckmarkCircle className="size-3.5" />
                   {isResolved ? "Reopen" : "Resolve"}
                 </Button>
               )}
@@ -323,7 +325,7 @@ function ReplyItem({
   const [deleting, setDeleting] = useState(false);
   const remove = useMutation(api.messages.remove);
   const { toast } = useToast();
-  const { user } = useUser();
+  const { user } = useIdentity();
   const author = memberByClerkId.get(reply.authorClerkId);
   const isOwn = reply.authorClerkId === user?.id;
 
@@ -442,6 +444,16 @@ function Avatar({
   clerkId: string;
   small?: boolean;
 }) {
+  // An agent author is its orb (seeded by the agent's id, as everywhere).
+  if (user?.isAgent) {
+    return (
+      <AgentMark
+        id={clerkId}
+        admetosAgentId={user.admetosAgentId}
+        px={small ? 24 : 32}
+      />
+    );
+  }
   return (
     <UserAvatar
       name={user?.name ?? clerkId.slice(-2) ?? "?"}
@@ -542,7 +554,7 @@ function Composer({
           mentionClerkIds,
         });
       } else {
-        uiSound("send");
+        iconSound(Send);
         await create({
           parentType,
           parentId,
@@ -633,7 +645,7 @@ function Composer({
               size="sm"
               onClick={onDone}
             >
-              <X className="h-3 w-3" /> Cancel
+              <Dismiss className="size-3" /> Cancel
             </Button>
           )}
           <Button type="submit" size="sm" disabled={!body.trim() || pending}>

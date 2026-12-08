@@ -22,7 +22,6 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/components/toast";
 import { Monogram } from "@/components/dashboard/monogram";
 import { EmptyState } from "@/components/dashboard/empty-state";
-import { PriorityDot, type TaskPriority } from "@/components/dashboard/priority";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -110,20 +109,23 @@ export function ScrumBoard({
 
   // Drop an override once the live query confirms the server landed on the
   // same category — keeps optimistic moves from drifting from reality.
-  useEffect(() => {
-    if (!data) return;
-    setOverrides((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      for (const t of data.tasks) {
-        if (next[t._id] === t.statusCategory) {
-          delete next[t._id];
-          changed = true;
+  const [confirmedBy, setConfirmedBy] = useState(data);
+  if (data !== confirmedBy) {
+    setConfirmedBy(data);
+    if (data) {
+      setOverrides((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const t of data.tasks) {
+          if (next[t._id] === t.statusCategory) {
+            delete next[t._id];
+            changed = true;
+          }
         }
-      }
-      return changed ? next : prev;
-    });
-  }, [data]);
+        return changed ? next : prev;
+      });
+    }
+  }
 
   const tasksById = useMemo(() => {
     const map = new Map<Id<"tasks">, DisplayTask>();
@@ -449,12 +451,6 @@ function TaskCardBody({
       )}
     >
       <div className="flex items-start gap-1.5">
-        {task.priority && (
-          <PriorityDot
-            priority={task.priority as TaskPriority}
-            className="mt-1"
-          />
-        )}
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium leading-snug">{task.title}</p>
           <p className="truncate text-micro font-semibold uppercase tracking-wider text-muted-foreground">
@@ -465,7 +461,7 @@ function TaskCardBody({
           <span
             aria-label="Milestone"
             title="Milestone"
-            className="mt-1 h-2 w-2 flex-shrink-0 rotate-45 border border-foreground/60"
+            className="mt-1 size-2 flex-shrink-0 rotate-45 border border-foreground/60"
           />
         )}
       </div>
@@ -538,9 +534,12 @@ function EstimateBadge({
     return () => window.removeEventListener("pointerdown", onPointerDown);
   }, [open]);
 
-  useEffect(() => {
+  // Starts from the stored estimate on every open, and follows it while open.
+  const [seen, setSeen] = useState({ open: false, points });
+  if (open !== seen.open || points !== seen.points) {
+    setSeen({ open, points });
     if (open) setCustom(points != null ? String(points) : "");
-  }, [open, points]);
+  }
 
   async function choose(value: number | null) {
     setOpen(false);
@@ -600,7 +599,7 @@ function EstimateBadge({
                   type="button"
                   onClick={() => choose(p)}
                   className={cn(
-                    "inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium transition-colors",
+                    "inline-flex size-7 items-center justify-center rounded-full text-xs font-medium transition-colors",
                     points === p
                       ? "bg-foreground text-background"
                       : "bg-muted hover:bg-border",

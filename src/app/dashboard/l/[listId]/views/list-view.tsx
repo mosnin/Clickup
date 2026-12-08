@@ -2,13 +2,16 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import type { JiggiconHandle } from "jiggicons-react";
+import { playIcon } from "@/lib/icon-play";
+import { CompletionTick } from "@/components/dashboard/completion-tick";
 import { useMutation, useQuery } from "convex/react";
-import { ChevronRight, Plus, X } from "lucide-react";
+import { Add, ChevronRight, Dismiss } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
@@ -23,6 +26,12 @@ import { TaskBadges } from "@/components/dashboard/task-badges";
 import { ChecklistChip } from "@/components/dashboard/checklist";
 import { Monogram } from "@/components/dashboard/monogram";
 import { taskPeekHref } from "@/components/dashboard/task-peek";
+import { GroupHeader, HiddenGroups } from "@/components/dashboard/list-group";
+import {
+  DateCell,
+  PriorityCell,
+  StatusCell,
+} from "@/components/dashboard/task-cells";
 import {
   PRIORITY_LABEL,
   PRIORITY_ORDER,
@@ -30,11 +39,10 @@ import {
 } from "@/components/dashboard/priority";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/errors";
-import { fromDateInputValue, toDateInputValue } from "@/lib/dates";
+import { toDateInputValue } from "@/lib/dates";
 import { parseQuickAdd } from "@/lib/quick-add";
 import { QuickAddChips } from "@/components/dashboard/quick-add-chips";
 import { useToast } from "@/components/toast";
-import { uiSound } from "@/lib/sound";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 import {
   BUILTIN_FIELDS,
@@ -181,52 +189,69 @@ export function ListView({
     );
   }
 
+  // Which groups are folded, hidden, or taking a new row. Local, like the
+  // fold of a section in any list: it is how this reader is looking right
+  // now, not a setting of the list.
+  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const [hiddenGroups, setHiddenGroups] = useState<Set<string>>(new Set());
+  const [addingTo, setAddingTo] = useState<string | null>(null);
+  const flip = (set: Set<string>, key: string) => {
+    const next = new Set(set);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  };
+
   return (
     <>
-      {/* @container so column visibility below answers "does THIS card have
-          room", never the viewport — a narrow group card on a wide screen
-          behaves the same as a phone, and vice versa. */}
-      <Card className="@container gap-0 overflow-hidden rounded-2xl py-0">
-        <CardContent className="px-0 py-0">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead scope="col" className="w-10">
-                  <Checkbox
-                    aria-label="Select all tasks"
-                    checked={
-                      shown.length > 0 && selectedVisible.length === shown.length
-                    }
-                    onCheckedChange={toggleAll}
-                  />
-                </TableHead>
-                <TableHead scope="col" className="w-10" />
-                {/* The row language's catalogue-number column — a header
-                    label would repeat what the numbers already say. */}
-                <TableHead scope="col" className="w-8" />
-                <TableHead
-                  scope="col"
-                  className="text-tiny font-semibold uppercase tracking-wider text-muted-foreground"
-                >
-                  Title
-                </TableHead>
-                {columns.map((c, i) => (
+      {/* The list draws straight on the card: no card inside a card. It runs
+          edge to edge, so its rows and group headers share the view header's
+          24px inset. @container so column visibility answers "does THIS list
+          have room", never the viewport. */}
+      <div className="ui-grouped @container -mx-4 sm:-mx-6">
+          <Table containerClassName="overflow-visible">
+            {/* An empty list has no columns to name: the empty line stands
+                alone. */}
+            {shown.length > 0 && (
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead scope="col" className="w-10">
+                    <Checkbox
+                      aria-label="Select all tasks"
+                      checked={
+                        shown.length > 0 && selectedVisible.length === shown.length
+                      }
+                      onCheckedChange={toggleAll}
+                    />
+                  </TableHead>
+                  <TableHead scope="col" className="w-10" />
+                  {/* The row language's catalogue-number column — a header
+                      label would repeat what the numbers already say. */}
+                  <TableHead scope="col" className="w-8" />
                   <TableHead
                     scope="col"
-                    key={c.key}
-                    className={cn(
-                      "truncate text-tiny font-semibold uppercase tracking-wider text-muted-foreground",
-                      i < 2 ? "hidden @sm:table-cell" : "hidden @md:table-cell",
-                    )}
+                    className="text-xs font-medium text-muted-foreground"
                   >
-                    {c.label}
+                    Title
                   </TableHead>
-                ))}
-                <TableHead scope="col" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.length === 0 && (
+                  {columns.map((c, i) => (
+                    <TableHead
+                      scope="col"
+                      key={c.key}
+                      className={cn(
+                        "truncate text-xs font-medium text-muted-foreground",
+                        i < 2 ? "hidden @sm:table-cell" : "hidden @md:table-cell",
+                      )}
+                    >
+                      {c.label}
+                    </TableHead>
+                  ))}
+                  <TableHead scope="col" />
+                </TableRow>
+              </TableHeader>
+            )}
+            {shown.length === 0 && (
+              <TableBody>
                 <TableRow className="hover:bg-transparent">
                   <TableCell
                     colSpan={columnCount}
@@ -237,40 +262,97 @@ export function ListView({
                       : "Nothing here yet. Add the first task below."}
                   </TableCell>
                 </TableRow>
-              )}
-              {shown.length > 0 &&
-                (groups === null
-                  ? shown.map((task, i) => renderRow(task, i))
-                  : groups.map((group) => {
-                    let cursor = 0;
-                    return (
-                      <Fragment key={group.key}>
-                        <GroupHeaderRow
-                          label={group.label}
-                          count={group.tasks.length}
-                          color={group.color}
-                          columnCount={columnCount}
-                        />
-                        {group.tasks.length === 0 ? (
-                          <TableRow className="hover:bg-transparent">
-                            <TableCell
-                              colSpan={columnCount}
-                              className="whitespace-normal py-3 pl-10 text-xs text-muted-foreground"
-                            >
+              </TableBody>
+            )}
+            {shown.length > 0 && groups === null && (
+              <TableBody>{shown.map((task, i) => renderRow(task, i))}</TableBody>
+            )}
+            {shown.length > 0 &&
+              groups !== null &&
+              groups
+                .filter((group) => !hiddenGroups.has(group.key))
+                .map((group) => {
+                  let cursor = 0;
+                  const open = !folded.has(group.key);
+                  // A new row can only be given a group the list can express
+                  // on create: a status.
+                  const canAdd =
+                    settings.group === "status" && !group.key.startsWith("__");
+                  return (
+                    <tbody
+                      key={group.key}
+                      className="ui-group"
+                      data-open={open}
+                    >
+                      <tr>
+                        <th
+                          scope="colgroup"
+                          colSpan={columnCount}
+                          className="ui-group-head"
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <GroupHeader
+                              label={group.label}
+                              count={group.tasks.length}
+                              open={open}
+                              onToggle={() =>
+                                setFolded((prev) => flip(prev, group.key))
+                              }
+                              onAdd={
+                                canAdd
+                                  ? () => {
+                                      setFolded((prev) => {
+                                        const next = new Set(prev);
+                                        next.delete(group.key);
+                                        return next;
+                                      });
+                                      setAddingTo(group.key);
+                                    }
+                                  : undefined
+                              }
+                              onHide={() =>
+                                setHiddenGroups((prev) => flip(prev, group.key))
+                              }
+                            />
+                          </span>
+                        </th>
+                      </tr>
+                      {open &&
+                        (group.tasks.length === 0 ? (
+                          <tr>
+                            <td colSpan={columnCount} className="ui-group-empty">
                               Nothing in {group.label.toLowerCase()}.
-                            </TableCell>
-                          </TableRow>
+                            </td>
+                          </tr>
                         ) : (
                           group.tasks.map((task) => renderRow(task, cursor++))
-                        )}
-                      </Fragment>
-                    );
-                    }))}
-            </TableBody>
+                        ))}
+                      {open && addingTo === group.key && (
+                        <tr>
+                          <td colSpan={columnCount} className="p-0">
+                            <NewTaskRow
+                              listId={listId}
+                              statusId={group.key as Id<"listStatuses">}
+                              autoFocus
+                              onDone={() => setAddingTo(null)}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  );
+                })}
           </Table>
+          {groups !== null && (
+            <HiddenGroups
+              names={groups
+                .filter((g) => hiddenGroups.has(g.key))
+                .map((g) => ({ key: g.key, label: g.label }))}
+              onShow={(key) => setHiddenGroups((prev) => flip(prev, key))}
+            />
+          )}
           <NewTaskRow listId={listId} />
-        </CardContent>
-      </Card>
+      </div>
 
       <BulkBar
         statuses={statuses}
@@ -414,46 +496,6 @@ function buildGroups(
     });
   }
   return groups;
-}
-
-function GroupHeaderRow({
-  label,
-  count,
-  color,
-  columnCount,
-}: {
-  label: string;
-  count: number;
-  color?: string;
-  columnCount: number;
-}) {
-  return (
-    // The same header-band language as a card's own header: a hairline
-    // underneath, breathing room on all sides, a micro-label rather than a
-    // headline — this band sits INSIDE the card, between rows, not atop it.
-    <TableRow className="hover:bg-transparent">
-      <TableCell
-        colSpan={columnCount}
-        className="whitespace-normal border-b border-border bg-muted/40 px-5 py-3.5"
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          {color && (
-            <span
-              aria-hidden
-              className="h-2 w-2 flex-shrink-0 rounded-full"
-              style={{ backgroundColor: color }}
-            />
-          )}
-          <span className="truncate text-tiny font-semibold uppercase tracking-wider text-muted-foreground">
-            {label}
-          </span>
-          <span className="ui-chip ui-figure flex-shrink-0 rounded-full px-2 py-0.5 text-tiny text-muted-foreground">
-            {count}
-          </span>
-        </span>
-      </TableCell>
-    </TableRow>
-  );
 }
 
 // Floating bulk-action bar: appears when tasks are selected. Complete, set
@@ -626,13 +668,6 @@ function BulkMenuItem({
       onClick={onClick}
       className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-muted"
     >
-      {swatch && (
-        <span
-          aria-hidden
-          className="h-2 w-2 rounded-full"
-          style={{ backgroundColor: swatch }}
-        />
-      )}
       {label}
     </button>
   );
@@ -735,6 +770,7 @@ function TaskRow({
   }, [computed]);
 
   const status = statuses.find((s) => s._id === task.statusId);
+  const tick = useRef<JiggiconHandle>(null);
   const isDone =
     status?.category === "complete" || status?.category === "closed";
   const wrap = settings.wrapText;
@@ -745,13 +781,12 @@ function TaskRow({
   function renderCell(key: string) {
     if (key === "status") {
       return (
-        <select
-          aria-label="Status"
-          value={task.statusId}
-          onChange={async (e) => {
-            const nextStatusId = e.currentTarget.value as Id<"listStatuses">;
+        <StatusCell
+          status={status}
+          statuses={statuses}
+          onChange={async (statusId) => {
             try {
-              await update({ taskId: task._id, statusId: nextStatusId });
+              await update({ taskId: task._id, statusId });
             } catch (err) {
               const raw = err instanceof Error ? err.message : String(err);
               const msg = raw
@@ -762,73 +797,32 @@ function TaskRow({
               toast(msg || "Couldn't update status", { kind: "error" });
             }
           }}
-          className="soft-field px-2 py-1 text-xs"
-          style={{
-            backgroundColor: status ? `${status.color}33` : undefined,
-          }}
-        >
-          {statuses.map((s) => (
-            <option key={s._id} value={s._id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
+        />
       );
     }
     if (key === "priority") {
       return (
-        <select
-          aria-label="Priority"
-          value={task.priority ?? ""}
-          onChange={(e) => {
-            const value = e.currentTarget.value;
-            // Explicit null clears the priority — undefined would be
-            // dropped from the wire and the clear silently ignored.
-            update({
-              taskId: task._id,
-              priority: (value || null) as TaskPriority | null,
-            });
-          }}
-          className="soft-field px-2 py-1 text-xs"
-        >
-          <option value="">None</option>
-          {PRIORITY_ORDER.map((p) => (
-            <option key={p} value={p}>
-              {PRIORITY_LABEL[p]}
-            </option>
-          ))}
-        </select>
+        <PriorityCell
+          priority={task.priority as TaskPriority | undefined}
+          onChange={(priority) => update({ taskId: task._id, priority })}
+        />
       );
     }
     if (key === "start") {
       return (
-        <input
-          type="date"
-          aria-label="Start date"
-          value={task.startDate ? toDateInputValue(task.startDate) : ""}
-          onChange={(e) =>
-            update({
-              taskId: task._id,
-              startDate: fromDateInputValue(e.currentTarget.value) ?? null,
-            })
-          }
-          className="soft-field px-2 py-1 text-xs"
+        <DateCell
+          label="Start date"
+          value={task.startDate}
+          onChange={(startDate) => update({ taskId: task._id, startDate })}
         />
       );
     }
     if (key === "due") {
       return (
-        <input
-          type="date"
-          aria-label="Due date"
-          value={task.dueDate ? toDateInputValue(task.dueDate) : ""}
-          onChange={(e) =>
-            update({
-              taskId: task._id,
-              dueDate: fromDateInputValue(e.currentTarget.value) ?? null,
-            })
-          }
-          className="soft-field px-2 py-1 text-xs"
+        <DateCell
+          label="Due date"
+          value={task.dueDate}
+          onChange={(dueDate) => update({ taskId: task._id, dueDate })}
         />
       );
     }
@@ -898,7 +892,7 @@ function TaskRow({
         }}
         data-slot="table-row"
         className={cn(
-          "border-b align-middle transition-colors hover:bg-muted/50",
+          "ui-group-row group/row align-middle transition-colors",
           selected && "bg-accent hover:bg-accent",
         )}
       >
@@ -915,8 +909,9 @@ function TaskRow({
           aria-label={isDone ? "Mark task open" : "Mark task complete"}
           onClick={async () => {
             try {
+              const completing = !isDone;
               await toggleComplete({ taskId: task._id });
-              uiSound(isDone ? "tap" : "check_on");
+              if (completing) playIcon(tick.current);
             } catch (err) {
               const raw = err instanceof Error ? err.message : String(err);
               const msg = raw
@@ -928,29 +923,13 @@ function TaskRow({
             }
           }}
           whileTap={{ scale: 0.8 }}
-          className="tap-target inline-flex h-5 w-5 items-center justify-center rounded-full border-2 transition-colors"
+          className="tap-target inline-flex size-5 items-center justify-center rounded-full border-2 transition-colors"
           style={{
             borderColor: status?.color ?? "var(--color-border)",
             backgroundColor: isDone ? status?.color : "transparent",
           }}
         >
-          <motion.svg
-            viewBox="0 0 16 16"
-            className="h-3 w-3 text-white"
-            aria-hidden
-            initial={false}
-            animate={{ scale: isDone ? 1 : 0, opacity: isDone ? 1 : 0 }}
-            transition={{ type: "spring", stiffness: 500, damping: 22 }}
-          >
-            <path
-              d="M3 8.5l3 3 7-7"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </motion.svg>
+          <CompletionTick ref={tick} done={isDone} />
         </motion.button>
       </TableCell>
       {/* The row language's catalogue number: zero-padded, tabular, in the
@@ -961,7 +940,12 @@ function TaskRow({
           {String(index + 1).padStart(2, "0")}
         </span>
       </TableCell>
-      <TableCell className={cn("min-w-0", wrap && "whitespace-normal")}>
+      {/* w-full + max-w-0: an auto-layout table sizes a column to its widest
+          content, so a long unbroken title pushed the row past the panel and
+          was clipped there with no ellipsis. Capping the cell at zero and
+          letting it take the remaining width hands the title exactly the
+          room that is left, and `truncate` below ends it with an ellipsis. */}
+      <TableCell className={cn("w-full min-w-0 max-w-0", wrap && "whitespace-normal")}>
         <span
           className={cn(
             "flex min-w-0 gap-1",
@@ -974,11 +958,11 @@ function TaskRow({
               aria-label={expanded ? "Collapse subtasks" : "Expand subtasks"}
               aria-expanded={expanded}
               onClick={() => setExpanded((v) => !v)}
-              className="tap-target inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="tap-target inline-flex size-5 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <ChevronRight
                 className={cn(
-                  "h-3.5 w-3.5 transition-transform",
+                  "size-3.5 transition-transform",
                   expanded && "rotate-90",
                 )}
               />
@@ -988,7 +972,7 @@ function TaskRow({
             <span
               aria-hidden
               title="Milestone"
-              className="h-2 w-2 flex-shrink-0 rotate-45 border border-foreground/60"
+              className="size-2 flex-shrink-0 rotate-45 border border-foreground/60"
             />
           )}
           <Link
@@ -999,6 +983,7 @@ function TaskRow({
               wrap ? "break-words" : "truncate",
               isDone && "text-muted-foreground line-through",
             )}
+            title={wrap ? undefined : task.title}
           >
             {task.title}
           </Link>
@@ -1033,7 +1018,7 @@ function TaskRow({
       <TableCell className="text-right">
         <button
           type="button"
-          aria-label="Delete task"
+          aria-label={`Delete ${task.title}`}
           onClick={() => {
             setDeleting(true);
             toast(`"${task.title}" deleted`, {
@@ -1041,9 +1026,12 @@ function TaskRow({
               onExpire: () => remove({ taskId: task._id }),
             });
           }}
-          className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+          // Shown on the row being pointed at or worked in, never as a column
+          // of crosses down every row. Still a tab stop (it fades in on
+          // focus), and always shown where there is no hover to reveal it.
+          className="tap-target inline-flex size-6 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100"
         >
-          <X className="h-3.5 w-3.5" />
+          <Dismiss className="size-3.5" />
         </button>
       </TableCell>
       </motion.tr>
@@ -1135,6 +1123,7 @@ function ChildTaskRow({
   const { toast } = useToast();
 
   const status = statuses.find((s) => s._id === task.statusId);
+  const tick = useRef<JiggiconHandle>(null);
   const isDone =
     status?.category === "complete" || status?.category === "closed";
 
@@ -1146,7 +1135,7 @@ function ChildTaskRow({
       exit={{ opacity: 0, height: 0 }}
       transition={{ duration: 0.25, ease: EASE }}
       data-slot="table-row"
-      className="border-b bg-muted/20 align-middle"
+      className="ui-group-row bg-muted/20 align-middle"
     >
       <TableCell />
       {/* Placeholder matching the parent row's index column, so a subtask's
@@ -1159,8 +1148,9 @@ function ChildTaskRow({
           aria-label={isDone ? "Mark subtask open" : "Mark subtask complete"}
           onClick={async () => {
             try {
+              const completing = !isDone;
               await toggleComplete({ taskId: task._id });
-              uiSound(isDone ? "tap" : "check_on");
+              if (completing) playIcon(tick.current);
             } catch (err) {
               const raw = err instanceof Error ? err.message : String(err);
               const msg = raw
@@ -1174,29 +1164,13 @@ function ChildTaskRow({
             }
           }}
           whileTap={{ scale: 0.8 }}
-          className="tap-target inline-flex h-4 w-4 items-center justify-center rounded-full border-2 transition-colors"
+          className="tap-target inline-flex size-4 items-center justify-center rounded-full border-2 transition-colors"
           style={{
             borderColor: status?.color ?? "var(--color-border)",
             backgroundColor: isDone ? status?.color : "transparent",
           }}
         >
-          <motion.svg
-            viewBox="0 0 16 16"
-            className="h-2.5 w-2.5 text-white"
-            aria-hidden
-            initial={false}
-            animate={{ scale: isDone ? 1 : 0, opacity: isDone ? 1 : 0 }}
-            transition={{ type: "spring", stiffness: 500, damping: 22 }}
-          >
-            <path
-              d="M3 8.5l3 3 7-7"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </motion.svg>
+          <CompletionTick ref={tick} done={isDone} className="size-2.5" />
         </motion.button>
       </TableCell>
       <TableCell colSpan={colSpan} className="whitespace-normal">
@@ -1231,7 +1205,19 @@ function ChildTaskRow({
   );
 }
 
-function NewTaskRow({ listId }: { listId: Id<"lists"> }) {
+function NewTaskRow({
+  listId,
+  statusId,
+  autoFocus,
+  onDone,
+}: {
+  listId: Id<"lists">;
+  /** Create it in this status: the group it was asked for from. */
+  statusId?: Id<"listStatuses">;
+  autoFocus?: boolean;
+  /** Called after a create, and on Escape. */
+  onDone?: () => void;
+}) {
   const [title, setTitle] = useState("");
   const create = useMutation(api.tasks.create);
   const { toast } = useToast();
@@ -1250,8 +1236,10 @@ function NewTaskRow({ listId }: { listId: Id<"lists"> }) {
         title: parsed.title,
         dueDate: parsed.dueDate,
         priority: parsed.priority,
+        statusId,
       });
       setTitle("");
+      onDone?.();
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
       const msg = raw.split("Uncaught Error:").pop()?.split("\n")[0]?.trim();
@@ -1262,15 +1250,23 @@ function NewTaskRow({ listId }: { listId: Id<"lists"> }) {
   }
 
   return (
-    <form onSubmit={submit} className="border-t border-border px-5 py-3">
+    <form
+      onSubmit={submit}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onDone?.();
+      }}
+      className={cn(statusId ? "py-1.5 pl-6 pr-3.5" : "px-6 py-3")}
+    >
       <div className="flex items-center gap-2">
-        <Plus className="h-4 w-4 text-muted-foreground" aria-hidden />
+        <Add animate="none" className="size-4 text-muted-foreground" aria-hidden />
         <input
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Add a task… try “ship the deck tomorrow !high”"
           disabled={pending}
+          autoFocus={autoFocus}
+          aria-label={statusId ? "New task title" : undefined}
           className="flex-1 bg-transparent text-sm focus:outline-none disabled:opacity-50"
         />
         <Button

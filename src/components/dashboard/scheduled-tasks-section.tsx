@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { CalendarClock, Plus, Trash2 } from "lucide-react";
+import { Add, CalendarClock, Delete } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -51,7 +51,7 @@ export function ScheduledTasksSection({ listId }: { listId: Id<"lists"> }) {
           Recurring schedules
         </h2>
         <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
-          <Plus className="h-3.5 w-3.5" /> New schedule
+          <Add className="size-3.5" /> New schedule
         </Button>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
@@ -69,8 +69,8 @@ export function ScheduledTasksSection({ listId }: { listId: Id<"lists"> }) {
             key={st._id}
             className="flex flex-wrap items-center gap-2 rounded-2xl panel px-4 py-2.5 text-sm"
           >
-            <CalendarClock
-              className="h-4 w-4 flex-shrink-0 text-muted-foreground"
+            <CalendarClock animate="none"
+              className="size-4 flex-shrink-0 text-muted-foreground"
               aria-hidden
             />
             <span className="min-w-0 flex-1 truncate font-medium">
@@ -105,9 +105,9 @@ export function ScheduledTasksSection({ listId }: { listId: Id<"lists"> }) {
               type="button"
               aria-label="Delete schedule"
               onClick={() => remove({ scheduledTaskId: st._id })}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
+              className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Delete className="size-3.5" />
             </button>
           </li>
         ))}

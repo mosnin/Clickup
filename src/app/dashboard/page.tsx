@@ -4,13 +4,9 @@ import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import useMeasure from "react-use-measure";
-import { useUser } from "@clerk/nextjs";
+import { useIdentity } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  Plus,
-} from "lucide-react";
+import { Add, ArrowRight, ArrowUpRight } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/time";
@@ -20,7 +16,6 @@ import {
   AnimatePresence,
   EASE,
   motion,
-  PresenceDot,
   Stagger,
   StaggerItem,
 } from "@/components/motion";
@@ -36,7 +31,6 @@ import {
 import { PageHeader } from "@/components/dashboard/page-header";
 import { InviteCards } from "@/components/dashboard/invite-cards";
 import { EmptyState } from "@/components/dashboard/empty-state";
-import { PriorityDot } from "@/components/dashboard/priority";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import GradientText from "@/components/gradient-text";
@@ -66,6 +60,7 @@ import {
   replaceWidget,
   type WidgetRows,
 } from "@/lib/screen-layout";
+import { formatDate as formatCalendarDate } from "@/lib/dates";
 
 // Home: the Square dashboard-5 shell's page composition (Phase H), wired to
 // live Convex data. Two reactive queries drive every tile — homeOverview.get
@@ -222,7 +217,7 @@ function startOfToday(): number {
 }
 
 function formatDate(ts: number): string {
-  return new Date(ts).toLocaleDateString(undefined, {
+  return formatCalendarDate(ts, {
     month: "short",
     day: "numeric",
   });
@@ -246,16 +241,16 @@ export default function DashboardHome() {
   const agents = useQuery(api.agents.listForCurrentUser, {});
   const settings = useQuery(api.userSettings.current, {});
   const setHomeWidgets = useMutation(api.userSettings.setHomeWidgets);
-  const { user } = useUser();
+  const { user } = useIdentity();
   const { toast } = useToast();
 
   // Home stands in no space, so a panel here belongs to the reader themselves.
   // The same scope `useBuilderScope` falls back to, so a card built from the
   // studio anywhere with no active space lands where these do.
+  const userId = user?.id;
   const scope = useMemo(
-    () =>
-      user?.id ? { scopeType: "user" as const, scopeId: user.id } : null,
-    [user?.id],
+    () => (userId ? { scopeType: "user" as const, scopeId: userId } : null),
+    [userId],
   );
   const panelRows = useQuery(
     api.uiComponents.listForScope,
@@ -455,7 +450,7 @@ export default function DashboardHome() {
     const row = panelId ? panelsById.get(panelId) : undefined;
     if (!row) return null;
     return (
-      <span className="mt-0.5 block max-w-[22rem] truncate text-tiny font-normal text-muted-foreground">
+      <span className="mt-0.5 block max-w-88 truncate text-tiny font-normal text-muted-foreground">
         {describePanel(normalizePanel(row.definition))}
       </span>
     );
@@ -570,10 +565,10 @@ export default function DashboardHome() {
               onClick={() => setCustomizing((v) => !v)}
               className="tap-target hidden text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline sm:block"
             >
-              {customizing ? "Done" : "Customise"}
+              {customizing ? "Done" : "Customize"}
             </button>
             <Button size="sm" className="tap-target h-9 gap-1.5" onClick={openCommandPalette}>
-              <Plus className="size-4" />
+              <Add className="size-4" />
               <span className="hidden sm:inline">New task</span>
             </Button>
           </>
@@ -598,25 +593,26 @@ export default function DashboardHome() {
               href="/dashboard/agents"
               className="lift relative flex items-center gap-4 rounded-2xl panel p-5"
             >
-              <span className="relative inline-flex h-12 w-12 flex-shrink-0" aria-hidden>
-                <ActorGlyph seed={waiting[0]._id} name={waiting[0].name} size="lg" isAgent />
-                {/* Small pending dot — the "dot" the copy references, which
-                    turns green on first heartbeat. A gentle pulse signals
-                    waiting without the whole avatar strobing. */}
-                <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-card">
-                  <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-signal-yellow" />
-                </span>
+              <span className="relative inline-flex size-12 flex-shrink-0" aria-hidden>
+                <ActorGlyph
+                  seed={waiting[0]._id}
+                  admetosAgentId={waiting[0].admetosAgentId}
+                  state="offline"
+                  name={waiting[0].name}
+                  size="lg"
+                  isAgent
+                />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">
                   {waiting[0].name} is waiting to connect
                 </span>
                 <span className="block text-sm text-muted-foreground">
-                  Copy its ready-made setup from the Agents page. The dot turns
-                  green the moment it checks in.
+                  Copy its ready-made setup from the Agents page. It shows as
+                  Online the moment it checks in.
                 </span>
               </span>
-              <ArrowRight className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+              <ArrowRight className="size-4 flex-shrink-0 text-muted-foreground" />
             </Link>
           </motion.div>
         )}
@@ -697,7 +693,7 @@ export default function DashboardHome() {
               onClick={() => setCustomizing(true)}
               className="mt-2 text-sm font-medium underline-offset-2 hover:underline"
             >
-              Customise your Home
+              Customize your Home
             </button>
           </div>
         }
@@ -796,7 +792,7 @@ function WelcomeReveal() {
             initial={{ scale: 0.6, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: "spring", stiffness: 200, damping: 18 }}
-            className="inline-block h-8 w-8 rounded-lg bg-foreground"
+            className="inline-block size-8 rounded-lg bg-foreground"
           />
           <motion.p
             initial={{ opacity: 0, y: 12, filter: "blur(4px)" }}
@@ -879,7 +875,7 @@ function StatsCards({
                     {nextTask.title}
                   </span>
                 </span>
-                <ArrowRight
+                <ArrowRight animate="none"
                   aria-hidden
                   className="size-3.5 shrink-0 text-muted-foreground"
                 />
@@ -887,7 +883,7 @@ function StatsCards({
             ) : (
               <span className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
                 <span>Nothing is waiting on you</span>
-                <ArrowRight aria-hidden className="size-3.5" />
+                <ArrowRight animate="none" aria-hidden className="size-3.5" />
               </span>
             )
           }
@@ -913,7 +909,6 @@ function StatsCards({
           label="Due today"
           // The LED earns its light: it pulses only while something is
           // actually past its date.
-          led={me.overdue > 0 ? "orange" : undefined}
           tag={me.overdue > 0 ? "LATE" : "ON TIME"}
           armed={armed}
           index={1}
@@ -1056,6 +1051,7 @@ function TodaysTasks({ rows }: { rows: MyWorkRows | undefined }) {
                     one line exactly as before. */}
                 <div className="flex items-start gap-3 px-5 py-2.5 transition-colors hover:bg-muted/20">
                   <Checkbox
+                    sound
                     className="mt-0.5 flex-shrink-0"
                     aria-label={`Mark "${row.title}" complete`}
                     onCheckedChange={() => complete(row)}
@@ -1088,7 +1084,6 @@ function TodaysTasks({ rows }: { rows: MyWorkRows | undefined }) {
                       <span className="ui-chip whitespace-nowrap px-2 py-0.5 text-tiny text-muted-foreground">
                         {row.listName}
                       </span>
-                      {row.priority && <PriorityDot priority={row.priority} />}
                       {row.dueDate !== undefined && (
                         <span
                           className={cn(
@@ -1174,7 +1169,7 @@ function PulsePanel({
           value={done}
           max={done + me.open}
           caption={`done · ${me.open} still open`}
-          className="mx-auto w-full max-w-[13rem]"
+          className="mx-auto w-full max-w-52"
         />
         <div className="min-w-0">
           <StackedColumns items={columns} height={116} />
@@ -1192,7 +1187,7 @@ function PulsePanel({
               <span key={label} className="inline-flex items-center gap-1">
                 <span
                   aria-hidden
-                  className="size-2 rounded-full"
+                  className="size-2 rounded-xs"
                   style={{ backgroundColor: color }}
                 />
                 {label}
@@ -1209,7 +1204,7 @@ function HealthChip({ status }: { status: Project["projectStatus"] }) {
   if (!chip) return <span className="text-sm text-muted-foreground">—</span>;
   return (
     <span className="ui-chip inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-micro font-medium uppercase tracking-[0.08em]">
-      <span aria-hidden className={cn("size-1.5 rounded-full", chip.dot)} />
+      
       {chip.label}
     </span>
   );
@@ -1384,7 +1379,7 @@ function ProjectCards({
                       // 56px, and a centred figure on a short card lands
                       // exactly under it — "31/48" rendered as "3…" behind
                       // the notch until this cleared it.
-                      "flex min-w-[6.5rem] flex-col items-center justify-start border-l px-3 pb-4 pt-14",
+                      "flex min-w-26 flex-col items-center justify-start border-l px-3 pb-4 pt-14",
                       lime ? "border-current/15" : "border-border",
                     )}>
                     {/* The dot-matrix figure, same face as the stat
@@ -1450,7 +1445,6 @@ function LiveFeed({ ticker }: { ticker: TickerItem[] }) {
           pulses only while there is actually activity to read. */}
       <InstrumentHeader
         label={<h3 className="contents">Live</h3>}
-        led={visible.length > 0 ? "lime" : undefined}
       />
       {/* Fills the tile and scrolls when shrunk — the same contract as every
           other block, so a resized tile never shows a dead band below rows. */}
@@ -1538,7 +1532,6 @@ function AgentsCard({ agents }: { agents: Overview["agents"] }) {
     <div className="flex h-full min-w-0 flex-col">
       <InstrumentHeader
         label={<h3 className="contents">Agents</h3>}
-        led={online > 0 ? "lime" : undefined}
         tag={agents.length > 0 ? `${online} online` : undefined}
       />
       {/* Own scroll region + bottom padding clearing the resize grip's
@@ -1566,13 +1559,19 @@ function AgentsCard({ agents }: { agents: Overview["agents"] }) {
                   href={`/dashboard/agents/${a.agentId}`}
                   className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-muted"
                 >
-                  <ActorGlyph seed={a.agentId} name={a.name} size="sm" isAgent />
+                  <ActorGlyph
+                    seed={a.agentId}
+                    admetosAgentId={a.admetosAgentId}
+                    state={a.working ? "working" : a.online ? "idle" : "offline"}
+                    name={a.name}
+                    size="sm"
+                    isAgent
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
                       <span className="truncate text-sm font-medium">
                         {a.name}
                       </span>
-                      <PresenceDot online={a.online} />
                     </span>
                     {a.statusText && (
                       <span className="block truncate text-xs italic text-muted-foreground">

@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# MCPJam (tests/mcp-check.test.ts) sends anonymous usage events unless told not to.
+env:
+  DO_NOT_TRACK: "1"
+  MCPJAM_TELEMETRY_DISABLED: "1"
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -18,6 +23,11 @@ jobs:
       # Typecheck first: it is the fastest way to fail, and a type error makes
       # everything after it noise.
       - run: npm run typecheck
+      - name: Design-system lint
+        # outtrue's rules through Oxlint. oxlint.config.mts applies the
+        # baseline of violations that predate the rules, so only new ones
+        # fail; it needs Node 22.18 or later, which setup-node's "22" gives.
+        run: npm run lint:ds
       # Build BEFORE test, which is the opposite of the obvious order and is
       # deliberate. Some gates measure what the app actually ships rather than
       # what a component returns in isolation — tests/ui/panel-fit.test.tsx
@@ -47,6 +57,15 @@ jobs:
       # no gate, because it reads as coverage.
       - run: npx playwright-core install --with-deps chromium
       - run: npm test
+      # Offline ChatGPT catalog pin: 174 work + 12 chat − 2 excluded = 184.
+      # A PR that drifts the advertised profile cannot merge. Live tools/list
+      # against www runs only when MCP_KEY is present; empty secret skips it.
+      # Apex https://operate.to/api/mcp is refused — it 308s POSTs.
+      - name: Certify ChatGPT MCP catalog
+        run: node scripts/smoke-mcp.mjs
+        env:
+          MCP_PROFILE: chatgpt
+          MCP_KEY: ${{ secrets.MCP_KEY }}
 
   # The browser harnesses, on every PR. The unit suite alone let the grid's
   # overlapping-tiles scramble ship with 3,143 tests green: jsdom cannot drag,

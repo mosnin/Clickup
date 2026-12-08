@@ -31,6 +31,7 @@ import {
 } from "@/lib/component-style";
 import { identityInk } from "@/lib/identity-color";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/dates";
 
 // The charts.
 //
@@ -194,7 +195,7 @@ function Legend({
         <li key={s.key} className="flex min-w-0 items-center gap-1.5">
           <span
             aria-hidden
-            className="h-2 w-2 flex-shrink-0 rounded-full"
+            className="size-2 flex-shrink-0 rounded-xs"
             style={{ background: seriesColor(style.palette, i) }}
           />
           <span className="truncate">{s.label}</span>
@@ -277,7 +278,7 @@ function categoryLabel(point: { key: string; label: string }): string {
   if (point.label) return point.label;
   const n = Number(point.key);
   if (!Number.isFinite(n)) return point.key;
-  return new Date(n).toLocaleDateString(undefined, {
+  return formatDate(n, {
     month: "short",
     day: "numeric",
   });
@@ -782,12 +783,12 @@ function Waterfall({
   const plotH = height - pad.top - pad.bottom;
   const points = series[0].points;
 
+  const steps: { point: (typeof points)[number]; from: number; to: number }[] = [];
   let running = 0;
-  const steps = points.map((p) => {
-    const from = running;
+  for (const p of points) {
+    steps.push({ point: p, from: running, to: running + p.value });
     running += p.value;
-    return { point: p, from, to: running };
-  });
+  }
 
   const bounds = steps.flatMap((s) => [s.from, s.to]);
   const axis = niceAxis(Math.min(0, ...bounds), Math.max(0, ...bounds));

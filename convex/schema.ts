@@ -41,9 +41,22 @@ export default defineSchema({
     // every authenticated operation (enforced in _authz.requireIdentity).
     suspendedAt: v.optional(v.number()),
     suspendedReason: v.optional(v.string()),
+    // The Admetos account behind this row was deleted (ADR 0020,
+    // accounts.person.erased): the row keeps only its id, so records that
+    // point at it read "Former member", and it is never filled in again.
+    erasedAt: v.optional(v.number()),
   })
     .index("by_clerk_id", ["clerkId"])
     .index("by_email", ["email"]),
+
+  // OIDC back-channel logout deny-list. Admetos sessions are encrypted
+  // cookies with no server row to delete, so ending one means remembering its
+  // `sid` until the cookie could no longer be alive (30 days).
+  admetosRevokedSessions: defineTable({
+    sid: v.string(),
+    sub: v.optional(v.string()),
+    revokedAt: v.number(),
+  }).index("by_sid", ["sid"]),
 
   workspaces: defineTable({
     name: v.string(),
@@ -70,9 +83,14 @@ export default defineSchema({
     // Platform-admin control: a suspended workspace's members lose access.
     suspendedAt: v.optional(v.number()),
     suspendedReason: v.optional(v.string()),
+    // Set when the workspace mirrors an Admetos organization (the `org` claim
+    // on an Admetos ID token). Membership follows the token; see
+    // users.ensureCurrent.
+    admetosOrgId: v.optional(v.string()),
   })
     .index("by_owner", ["ownerClerkId"])
-    .index("by_slug", ["slug"]),
+    .index("by_slug", ["slug"])
+    .index("by_admetos_org", ["admetosOrgId"]),
 
   memberships: defineTable({
     workspaceId: v.id("workspaces"),
@@ -83,6 +101,10 @@ export default defineSchema({
       v.literal("member"),
     ),
     joinedAt: v.number(),
+    // Admetos ADR 0042: the team ids Accounts last gave this person in the
+    // mirrored org (a footing event or their token, ordered by
+    // admetosMembershipMarks). Absent until Accounts has said.
+    admetosTeams: v.optional(v.array(v.string())),
   })
     .index("by_workspace", ["workspaceId"])
     .index("by_user", ["userClerkId"])
@@ -307,6 +329,8 @@ export default defineSchema({
         name: v.string(),
         // Optional phase target (local-midnight ms) for timeline framing.
         targetDate: v.optional(v.number()),
+        // The strategic goal this phase serves; see milestones.goalId.
+        goalId: v.optional(v.id("goals")),
       }),
     ),
     position: v.number(),
@@ -331,7 +355,13 @@ export default defineSchema({
     // clerkId (human) or agent document id — the actor pattern's id shape.
     createdByActorId: v.string(),
     createdAt: v.number(),
-  }).index("by_list", ["listId"]),
+    // The strategic goal this checkpoint serves (src/lib/plan-level.ts:
+    // tactical serves strategic). A link, not a copy: the goal reads its
+    // targets live, and deleting the goal clears it.
+    goalId: v.optional(v.id("goals")),
+  })
+    .index("by_list", ["listId"])
+    .index("by_goal", ["goalId"]),
 
   // Per-list custom workflow stages. Every list seeds 4 defaults
   // (To Do / In Progress / Complete / Closed) on creation; users can
@@ -353,6 +383,10 @@ export default defineSchema({
     // column over its limit rather than refusing the drop — matching the
     // task-claim philosophy (signal, don't block).
     wipLimit: v.optional(v.number()),
+    // What must be true before a task enters this column (src/lib/gate.ts).
+    // Stored as authored and read through normalizeGateTemplate on every
+    // use, so a malformed value is no gate rather than a weaker one.
+    gate: v.optional(v.any()),
     position: v.number(),
     createdAt: v.number(),
   }).index("by_list", ["listId"]),
@@ -546,6 +580,45 @@ export default defineSchema({
     requiresApproval: v.optional(v.boolean()),
     approvedByClerkId: v.optional(v.string()),
     approvedAt: v.optional(v.number()),
+    // How many different people must approve before the gate opens, when it
+    // is more than one (a held tool call Govern asked two people about,
+    // Admetos ADR 0026), and who has so far. Absent means one, as before.
+    approvalsRequired: v.optional(v.number()),
+    approverIds: v.optional(v.array(v.string())),
+    // Admetos ADR 0044: only people in this team (membership admetosTeams)
+    // may approve or complete it. Set from Govern's approverTeam.
+    approverTeamId: v.optional(v.string()),
+    // ADR 0044 decision 3d: the team could no longer reach its quorum and
+    // Govern handed the call to the org's admins; only an owner or admin of
+    // the workspace may approve or complete it now.
+    approverRole: v.optional(v.literal("admin")),
+    // Where the held tool call behind this task ended up, as Govern reported
+    // it (call_approval.decided, then .executed; src/lib/call-approval.ts).
+    // Absent while it waits, and for every task that is not a held call.
+    callApproval: v.optional(
+      v.union(
+        v.literal("approved"),
+        v.literal("denied"),
+        v.literal("expired"),
+        v.literal("executed"),
+        v.literal("failed"),
+        v.literal("refused"),
+      ),
+    ),
+    // The last change an agent made to the fields a person can put back
+    // (ADR 0056): what they were and what the agent made them. A person may
+    // revert it only while the task still shows exactly what the agent left
+    // (tasks.revertAgentChange); the first revert is stamped in
+    // `revertCorrectedAt` and published once as a refuted claim.
+    agentChange: v.optional(
+      v.object({
+        agentId: v.string(),
+        at: v.number(),
+        before: v.any(),
+        after: v.any(),
+      }),
+    ),
+    revertCorrectedAt: v.optional(v.number()),
     // Phase F — scrum planning:
     //   - estimatePoints: story-point estimate; sums drive sprint capacity
     //     bars, points-based velocity, and workload balancing.
@@ -589,7 +662,27 @@ export default defineSchema({
     position: v.number(),
     createdAt: v.number(),
     completedAt: v.optional(v.number()),
+    // ── Made from a record in another Admetos app ──
+    //
+    // The URN of the record this task was made from (a Podium action item:
+    // `urn:admetos:podium:action_item:<id>`). Indexed because it is the
+    // dedupe key: one record becomes at most one task per workspace, however
+    // many times the bus delivers it. `sourceLinks` are the shared-model
+    // links the task republishes on its own events (from the action item,
+    // from the call), so another app can walk back to where it started.
+    sourceUrn: v.optional(v.string()),
+    sourceLinks: v.optional(
+      v.array(
+        v.object({
+          rel: v.string(),
+          urn: v.string(),
+          is: v.optional(v.string()),
+          title: v.optional(v.string()),
+        }),
+      ),
+    ),
   })
+    .index("by_source_urn", ["sourceUrn"])
     // The held-task range. An absent optional field sorts before every number,
     // so `> 0` is exactly the set that has been held — the same trick the
     // claimed-tasks and due-tasks passes use, and the reason neither of them
@@ -1112,6 +1205,12 @@ export default defineSchema({
         }),
       ),
     ),
+    // A card an agent put under its words (src/lib/genui, Podium's docs/GENUI.md): the
+    // OpenUI Lang program alone, checked and rebuilt by createMessageCore.
+    // The body stays the message; old clients and search see only that.
+    ui: v.optional(
+      v.object({ type: v.literal("genui"), v: v.literal(1), program: v.string() }),
+    ),
     createdAt: v.number(),
   })
     .index("by_parent", ["parentType", "parentId"])
@@ -1263,6 +1362,21 @@ export default defineSchema({
   // pageAttachments, so the same architecture note can hang off the project,
   // the list it mostly concerns, and the three tasks that implement it,
   // without being copied.
+  // Page images kept in Admetos Drive (convex/drive.ts): which page each
+  // upload belongs to, so only that page's readers get a URL for it. The
+  // file id is filled in from Drive's own answer, never from the browser.
+  driveImages: defineTable({
+    uploadId: v.string(),
+    fileId: v.optional(v.string()),
+    pageId: v.id("pages"),
+    orgId: v.string(),
+    uploadedBy: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_upload", ["uploadId"])
+    .index("by_file", ["fileId"])
+    .index("by_page", ["pageId"]),
+
   pages: defineTable({
     title: v.string(),
     markdown: v.string(),
@@ -1838,6 +1952,12 @@ export default defineSchema({
     acceptedAt: v.optional(v.number()),
     acceptedByClerkId: v.optional(v.string()),
     acceptedByName: v.optional(v.string()),
+    /**
+     * Decisions an Admetos agent made: when a person first retracted it, the
+     * correction published as a refuted claim (Admetos ADR 0056). Set once,
+     * so retracting, restoring and retracting again is one correction.
+     */
+    correctedAt: v.optional(v.number()),
     /** A link back into the work this node is about. */
     ref: v.optional(v.object({ kind: v.string(), id: v.string() })),
     /**
@@ -1867,8 +1987,26 @@ export default defineSchema({
     expectationDueAt: v.optional(v.number()),
     retractedAt: v.optional(v.number()),
     retractedByName: v.optional(v.string()),
+    /**
+     * Questions only: strategic, tactical or operational (src/lib/plan-level.ts).
+     * Unset reads as operational. The level decides who settles the question and
+     * how far a claim on its decision may reach.
+     */
+    level: v.optional(
+      v.union(
+        v.literal("strategic"),
+        v.literal("tactical"),
+        v.literal("operational"),
+      ),
+    ),
+    /**
+     * Questions only: the decision one level up that this question serves.
+     * Any project in the same scope, because strategy outlives a project.
+     */
+    servesId: v.optional(v.id("planNodes")),
   })
     .index("by_project", ["projectId"])
+    .index("by_serves", ["servesId"])
     // What is due for grading, cheaply. Only decisions carrying a live
     // expectation land in this range.
     .index("by_expectation_due", ["expectationDueAt"])
@@ -1958,12 +2096,186 @@ export default defineSchema({
     lastHeartbeatAt: v.optional(v.number()),
     currentTaskId: v.optional(v.id("tasks")),
     statusText: v.optional(v.string()),
+    // The Govern agent id (`agt_…`) of an agent that arrived with an
+    // Admetos agent token rather than an Operate key. Provisioned on first
+    // use (convex/admetosAgents.ts); unset for every other agent.
+    admetosAgentId: v.optional(v.string()),
+    // A hold the Admetos agent registry put on this agent (ADR 0055), and the
+    // seq of the newest hold notice applied, so a redelivered or older notice
+    // changes nothing. A release lifts only what the hold did.
+    admetosHold: v.optional(v.union(v.literal("pause"), v.literal("stop"))),
+    admetosHoldSeq: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_parent", ["parentType", "parentId"])
     // Revoking a fleet is an index range over its members, not a scan of
     // every agent in the scope.
-    .index("by_grant", ["provisionedByGrantId"]),
+    .index("by_grant", ["provisionedByGrantId"])
+    .index("by_admetos_agent", ["admetosAgentId"]),
+
+  // Admetos agent tokens the MCP route has verified (ADR 0011). Convex
+  // cannot check the issuer's signature, so the Next route does, then
+  // registers the token's hash here behind a server-only secret; the token
+  // then works as the agent's `apiKey` until it expires (≤5 minutes), going
+  // through requireAgentByKey like any other credential. Rows past
+  // expiresAt are dead and swept on later registrations.
+  admetosAgentTokens: defineTable({
+    tokenHash: v.string(),
+    agentId: v.id("agents"),
+    // The token's scopes. Without the write scope the agent is read-only
+    // whatever its role says.
+    scopes: v.array(v.string()),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+    lastUsedAt: v.optional(v.number()),
+  })
+    .index("by_token_hash", ["tokenHash"])
+    .index("by_expires", ["expiresAt"])
+    .index("by_agent", ["agentId"]),
+
+  // Admetos PERSON access tokens on /api/mcp: a person's AI client connected
+  // through the Admetos MCP gateway. Registered by the MCP route after it
+  // verified the token offline (src/lib/admetos/person-token.ts), the way
+  // agent tokens are. The token then speaks for exactly this user in exactly
+  // this workspace, through the same _authz checks the app itself runs.
+  admetosPersonTokens: defineTable({
+    tokenHash: v.string(),
+    // users.clerkId: the Admetos subject, for people who sign in with Admetos.
+    userClerkId: v.string(),
+    workspaceId: v.id("workspaces"),
+    // Operate's share of the token's scopes. Without context:write it reads.
+    scopes: v.array(v.string()),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_token_hash", ["tokenHash"])
+    .index("by_expires", ["expiresAt"])
+    .index("by_user", ["userClerkId"])
+    .index("by_workspace", ["workspaceId"]),
+
+  // Admetos event bus webhook subscriptions Operate holds, one per (org,
+  // consumed type) (convex/admetosSubscriptions.ts). The signing secret the
+  // bus returns once is stored sealed (AES-256-GCM under
+  // ADMETOS_WEBHOOK_SECRET_KEY, bound to org and subscription id), and only
+  // the inbound route opens it.
+  admetosSubscriptions: defineTable({
+    orgId: v.string(),
+    subscriptionId: v.string(),
+    filter: v.string(),
+    endpoint: v.string(),
+    sealedSecret: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_org_filter", ["orgId", "filter"]),
+
+  // What Operate publishes to the bus, written by emitEvent in the mutation
+  // that made the change (Admetos ADR 0060; convex/admetosBus.ts, rules in
+  // convex/_admetosOutbox.ts). One row per event, drained under a lease until
+  // sent or dead. Dead rows are the dead letters an operator lists and
+  // redrives. Never the agent's token: that rides only the first attempt's
+  // scheduled arguments. `busEventId` and `subject` are filled in by the
+  // first attempt that builds the envelope.
+  admetosOutbox: defineTable({
+    eventId: v.id("events"),
+    orgId: v.string(),
+    /** The bus type, `com.admetos.operate.*`. */
+    type: v.string(),
+    /** The trace of the request from Admetos that caused the event; absent, each attempt starts its own. */
+    traceId: v.optional(v.string()),
+    status: v.union(v.literal("pending"), v.literal("sent"), v.literal("dead")),
+    attempts: v.number(),
+    nextAttemptAt: v.number(),
+    claimId: v.optional(v.string()),
+    lastError: v.optional(v.string()),
+    busEventId: v.optional(v.string()),
+    subject: v.optional(v.string()),
+    sentAt: v.optional(v.number()),
+    deadAt: v.optional(v.number()),
+    redrivenAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_event", ["eventId"])
+    .index("by_bus_event", ["busEventId"])
+    .index("by_status_due", ["status", "nextAttemptAt"])
+    .index("by_status_updated", ["status", "updatedAt"]),
+
+  // Bus events Operate has applied, keyed by (org, event id): the bus
+  // delivers at least once and consumers dedupe on id. Pruned after 30 days.
+  admetosInboundEvents: defineTable({
+    orgId: v.string(),
+    eventId: v.string(),
+    type: v.string(),
+    receivedAt: v.number(),
+  })
+    .index("by_org_event", ["orgId", "eventId"])
+    .index("by_received", ["receivedAt"]),
+
+  // A held call's outcome that arrived before the call itself: the bus does
+  // not promise order, so call_approval.decided or .executed can come before
+  // .requested. Kept per workspace and call approval URN, merged forward as
+  // the task's own record is (src/lib/call-approval.ts), and applied by the
+  // intake when the request arrives, then deleted (convex/_admetosIntake.ts).
+  // Pruned with admetosInboundEvents.
+  admetosHeldCallOutcomes: defineTable({
+    workspaceId: v.id("workspaces"),
+    sourceUrn: v.string(),
+    // Absent while only an escalation has come ahead of the request.
+    status: v.optional(v.union(
+      v.literal("approved"),
+      v.literal("denied"),
+      v.literal("expired"),
+      v.literal("executed"),
+      v.literal("failed"),
+      v.literal("refused"),
+    )),
+    /** Govern escalated the call away from this team before its request arrived. */
+    escalatedFrom: v.optional(v.string()),
+    receivedAt: v.number(),
+  })
+    .index("by_workspace_source", ["workspaceId", "sourceUrn"])
+    .index("by_received", ["receivedAt"]),
+
+  // The newest Accounts membership version Operate applied per (org, person):
+  // from a lifecycle event or a person's sign-in token. Kept apart from
+  // memberships because it has to outlive them: after member.removed, a
+  // token minted before it must not add the person back, and two role
+  // changes delivered out of order must leave the newer one
+  // (convex/_admetos.ts admitMembershipChange). Never deleted, erasure
+  // included: it holds an opaque id and a number, and dropping it would let
+  // an older event apply again.
+  // Teams of a mirrored org, by name (Admetos ADR 0042): team.updated names
+  // one, team.deleted marks it gone so a late rename cannot bring it back.
+  admetosTeams: defineTable({
+    workspaceId: v.id("workspaces"),
+    teamId: v.string(),
+    name: v.string(),
+    deletedAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  }).index("by_workspace_team", ["workspaceId", "teamId"]),
+
+  admetosMembershipMarks: defineTable({
+    admetosOrgId: v.string(),
+    userClerkId: v.string(),
+    version: v.number(),
+    updatedAt: v.number(),
+  }).index("by_org_user", ["admetosOrgId", "userClerkId"]),
+
+  // Govern agents a workspace removed. Without a row here, the next Admetos
+  // agent token for that Govern id would provision the agent again
+  // (convex/admetosAgents.ts), so deleting it would last five minutes.
+  // Written by agents.remove and by Govern's own agent.deleted event;
+  // registerAgentToken refuses a blocked id; an owner or admin lifts the
+  // block with agents.unblockAdmetosAgent.
+  admetosAgentBlocks: defineTable({
+    workspaceId: v.id("workspaces"),
+    admetosAgentId: v.string(),
+    // "removed": a person here deleted it. "govern_deleted": Govern did.
+    reason: v.union(v.literal("removed"), v.literal("govern_deleted")),
+    blockedBy: v.string(),
+    createdAt: v.number(),
+  }).index("by_workspace_agent", ["workspaceId", "admetosAgentId"]),
 
   // One row per (agent, UTC day) counting mutations, for the daily action
   // budget. Cheap: single indexed read + patch per agent mutation.
@@ -2046,6 +2358,11 @@ export default defineSchema({
     createdAt: v.number(),
     revokedAt: v.optional(v.number()),
     lastUsedAt: v.optional(v.number()),
+    // Device-grant keys expire. Human-minted keys leave this unset and
+    // stay valid until revoked — a person who copied a key into a runtime
+    // opted into that lifetime on the Agents page.
+    expiresAt: v.optional(v.number()),
+    source: v.optional(v.union(v.literal("human"), v.literal("device"))),
   })
     .index("by_agent", ["agentId"])
     .index("by_hash", ["keyHash"]),
@@ -2083,7 +2400,10 @@ export default defineSchema({
     expiresAt: v.number(),
     usedAt: v.optional(v.number()),
     createdAt: v.number(),
-  }).index("by_code_hash", ["codeHash"]),
+  })
+    .index("by_code_hash", ["codeHash"])
+    // Erasing a deleted account (ADR 0020) deletes every grant it approved.
+    .index("by_user", ["userClerkId"]),
 
   oauthAccessTokens: defineTable({
     tokenHash: v.string(),
@@ -2102,11 +2422,16 @@ export default defineSchema({
     createdAt: v.number(),
     lastUsedAt: v.optional(v.number()),
     revokedAt: v.optional(v.number()),
+    // Shared across rotated access/refresh pairs. Reuse of a spent refresh
+    // token revokes every row in the family (OAuth security BCP).
+    familyId: v.optional(v.string()),
   })
     .index("by_token_hash", ["tokenHash"])
     .index("by_refresh_hash", ["refreshTokenHash"])
     .index("by_grant", ["grantId"])
-    .index("by_agent", ["agentId"]),
+    .index("by_agent", ["agentId"])
+    .index("by_family", ["familyId"])
+    .index("by_user", ["userClerkId"]),
 
   // Fleet provisioning grants — one human approval, many agents.
   //
@@ -2349,7 +2674,11 @@ export default defineSchema({
     retrospective: v.optional(v.string()),
     createdByActorId: v.string(),
     createdAt: v.number(),
-  }).index("by_workspace", ["workspaceId"]),
+    // The strategic goal this sprint serves; see milestones.goalId.
+    goalId: v.optional(v.id("goals")),
+  })
+    .index("by_workspace", ["workspaceId"])
+    .index("by_goal", ["goalId"]),
 
   // Time-based recurring task definitions ("every Monday at 9am UTC"),
   // complementing the completion-triggered `tasks.recurrence`. An hourly
@@ -2637,7 +2966,10 @@ export default defineSchema({
     href: v.optional(v.string()),
     readAt: v.optional(v.number()),
     createdAt: v.number(),
-  }).index("by_user", ["userClerkId", "createdAt"]),
+  })
+    .index("by_user", ["userClerkId", "createdAt"])
+    // Finds the notices about one task, so a held call's can be withdrawn (askApprovers).
+    .index("by_href_type", ["href", "type"]),
 
   // Task file attachments. Bytes live in Convex file storage; rows are
   // metadata. Deleted with their task.
@@ -2848,4 +3180,53 @@ export default defineSchema({
   // whole of C12 is reads across the two sides, and the single fact neither
   // side can hold alone is the edge between them.
   ...buzzBridgeTables,
+  // A gate on one task's way into one status (src/lib/gate.ts). Created on
+  // the first write that needs it (a vote, evidence, a request, a verdict),
+  // never by a refusal, so a refused move leaves nothing behind. A row from
+  // a column's template has no `criteria` until it is decided: it reads the
+  // template live, and the verdict snapshots what it was decided against.
+  // Leaving the status supersedes the row; coming back is a new round.
+  gates: defineTable({
+    taskId: v.id("tasks"),
+    listId: v.id("lists"),
+    statusId: v.id("listStatuses"),
+    fromTemplate: v.boolean(),
+    title: v.optional(v.string()),
+    decider: v.optional(v.string()),
+    criteria: v.optional(v.any()),
+    decision: v.optional(v.any()),
+    history: v.optional(v.array(v.any())),
+    requestedByType: v.optional(v.string()),
+    requestedById: v.optional(v.string()),
+    supersededAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_task", ["taskId"])
+    .index("by_task_status", ["taskId", "statusId"]),
+
+  // Evidence for a gate. Append-only: nothing patches or deletes a row while
+  // its task exists. A changed fact is a new row (`verifies` a claim,
+  // `invalidates` an older one), so the record of what was believed when
+  // survives.
+  gateEvidence: defineTable({
+    gateId: v.id("gates"),
+    taskId: v.id("tasks"),
+    criterionId: v.string(),
+    kind: v.string(),
+    result: v.union(v.literal("pass"), v.literal("fail"), v.literal("neutral")),
+    byType: v.union(
+      v.literal("user"),
+      v.literal("agent"),
+      v.literal("system"),
+      v.literal("external"),
+    ),
+    byId: v.string(),
+    byName: v.optional(v.string()),
+    verifies: v.optional(v.id("gateEvidence")),
+    invalidates: v.optional(v.id("gateEvidence")),
+    url: v.optional(v.string()),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index("by_gate", ["gateId"]),
 });

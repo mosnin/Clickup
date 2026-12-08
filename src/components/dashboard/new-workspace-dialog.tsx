@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 import { useToast } from "@/components/toast";
 import { errorMessage } from "@/lib/errors";
+import { useIsClient } from "@/lib/use-client-value";
 
 // Creating a second workspace is one field, not a ceremony. (First-run
 // onboarding stays reserved for first-run.) Portaled to <body> because
@@ -28,8 +29,7 @@ export function NewWorkspaceDialog({
   const { toast } = useToast();
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useIsClient();
 
   useEffect(() => {
     if (!open) return;

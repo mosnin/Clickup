@@ -40,7 +40,7 @@
 // the same one subscription in both places.
 
 import { useMemo } from "react";
-import { PanelLeft } from "lucide-react";
+import { PanelLeft } from "@/components/jiggicons";
 import { ChatSearchLauncher } from "@/components/chat/search";
 import { useRoster } from "@/components/chat/presence";
 import { CapsuleCluster } from "@/components/dashboard/page-header";

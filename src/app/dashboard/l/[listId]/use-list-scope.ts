@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { userSpacesFromTree } from "@/lib/user-spaces";
@@ -15,22 +16,31 @@ export type ListScope = { scopeType: "user" | "workspace"; scopeId: string };
 // Returns undefined while loading or when the list isn't in the tree.
 export function useListScope(listId: Id<"lists">): ListScope | undefined {
   const tree = useQuery(api.sidebar.tree, {});
-  return useMemo(() => {
-    if (!tree) return undefined;
-    const containsList = (space: {
-      lists: { _id: Id<"lists"> }[];
-      projects: { lists: { _id: Id<"lists"> }[] }[];
-    }) =>
-      space.lists.some((l) => l._id === listId) ||
-      space.projects.some((f) => f.lists.some((l) => l._id === listId));
-    if (userSpacesFromTree(tree).some(containsList)) {
-      return { scopeType: "user", scopeId: tree.currentClerkId };
+  return useMemo(
+    () => (tree ? scopeOfList(tree, listId) : undefined),
+    [tree, listId],
+  );
+}
+
+type TreeSpace = {
+  lists: { _id: Id<"lists"> }[];
+  projects: { lists: { _id: Id<"lists"> }[] }[];
+};
+
+function scopeOfList(
+  tree: NonNullable<FunctionReturnType<typeof api.sidebar.tree>>,
+  listId: Id<"lists">,
+): ListScope | undefined {
+  const containsList = (space: TreeSpace) =>
+    space.lists.some((l) => l._id === listId) ||
+    space.projects.some((f) => f.lists.some((l) => l._id === listId));
+  if (userSpacesFromTree(tree).some(containsList)) {
+    return { scopeType: "user", scopeId: tree.currentClerkId };
+  }
+  for (const ws of tree.workspaces) {
+    if (ws.spaces.some(containsList)) {
+      return { scopeType: "workspace", scopeId: ws._id };
     }
-    for (const ws of tree.workspaces) {
-      if (ws.spaces.some(containsList)) {
-        return { scopeType: "workspace", scopeId: ws._id };
-      }
-    }
-    return undefined;
-  }, [tree, listId]);
+  }
+  return undefined;
 }

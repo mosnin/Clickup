@@ -3,11 +3,18 @@ import type { QueryCtx, MutationCtx, DatabaseWriter } from "./_generated/server"
 import type { Doc, Id } from "./_generated/dataModel";
 import { getSpaceForList } from "./_authz";
 import { buildPaymentRequired, paymentRequiredError, x402Config } from "./_x402";
+import { ADMETOS_AGENT_WRITE_SCOPE } from "./_admetos";
+import { noteReceipt, noteTrace, splitReceipt, splitTrace } from "./_admetosTrace";
+import { noteAdmetosAgentProof } from "./_admetosAgentProof";
 import {
   ADMIN_BURST_LIMIT_PER_MINUTE,
   ADMIN_DAILY_ACTION_LIMIT,
   isComplimentaryScope,
 } from "./_adminEntitlements";
+import {
+  isOfficialMcpResource,
+  sameMcpResource,
+} from "./_oauthResource";
 
 // Agent-side counterpart of _authz.ts. Human calls authenticate via Clerk
 // (ctx.auth); agent calls authenticate via an API key passed as an argument
@@ -124,13 +131,23 @@ function utcMinute(): string {
 //                can still report liveness and read its inbox.
 export async function requireAgentByKey(
   ctx: QueryCtx | MutationCtx,
-  apiKey: string,
+  rawKey: string,
   mode: "read" | "write" | "presence" = "read",
   expectedOAuthResource?: string,
 ): Promise<{
   agent: Doc<"agents">;
-  key: Doc<"agentKeys"> | Doc<"oauthAccessTokens">;
+  key:
+    | Doc<"agentKeys">
+    | Doc<"oauthAccessTokens">
+    | Doc<"admetosAgentTokens">;
 }> {
+  // The MCP route appends the request's trace, and the gateway's policy
+  // receipt inside it (convex/_admetosTrace.ts). Neither decides anything.
+  const { credential: traced, traceId } = splitTrace(rawKey);
+  noteTrace(ctx.db, traceId);
+  const { credential, receiptId } = splitReceipt(traced);
+  noteReceipt(ctx.db, receiptId);
+  const apiKey = credential;
   const keyHash = sha256Hex(apiKey);
   const agentKey = await ctx.db
     .query("agentKeys")
@@ -142,17 +159,54 @@ export async function requireAgentByKey(
         .query("oauthAccessTokens")
         .withIndex("by_token_hash", (q) => q.eq("tokenHash", keyHash))
         .unique();
-  const key = agentKey ?? oauthToken;
+  // An Admetos agent token the MCP route verified and registered
+  // (convex/admetosAgents.ts). From here on it is one more credential: same
+  // agent row, same role, pause, stop, budget, burst and metering checks.
+  const admetosToken =
+    agentKey || oauthToken
+      ? null
+      : await ctx.db
+          .query("admetosAgentTokens")
+          .withIndex("by_token_hash", (q) => q.eq("tokenHash", keyHash))
+          .unique();
+  const key = agentKey ?? oauthToken ?? admetosToken;
   if (
     !key ||
-    key.revokedAt !== undefined ||
-    (oauthToken !== null && oauthToken.expiresAt <= Date.now())
+    (oauthToken !== null &&
+      (oauthToken.revokedAt !== undefined ||
+        oauthToken.expiresAt <= Date.now())) ||
+    (admetosToken !== null && admetosToken.expiresAt <= Date.now()) ||
+    (agentKey !== null &&
+      (agentKey.revokedAt !== undefined ||
+        (agentKey.source === "device"
+          ? agentKey.expiresAt === undefined ||
+            agentKey.expiresAt <= Date.now()
+          : agentKey.expiresAt !== undefined &&
+            agentKey.expiresAt <= Date.now())))
   ) {
     throw new ConvexError("Invalid API key");
   }
   const agent = await ctx.db.get(key.agentId);
   if (!agent) throw new ConvexError("Invalid API key");
   if (agent.status !== "active") throw new ConvexError("Agent is paused");
+  // The token's scopes cap the agent's role: no write scope, no writes,
+  // whatever the row says. The effective permission is the lesser of the
+  // two (the role check below still applies to tokens that carry it).
+  if (
+    admetosToken &&
+    mode === "write" &&
+    !admetosToken.scopes.includes(ADMETOS_AGENT_WRITE_SCOPE)
+  ) {
+    throw new ConvexError(
+      `This agent token is read-only (no ${ADMETOS_AGENT_WRITE_SCOPE} scope)`,
+    );
+  }
+  // In a mutation, keep the token in memory for this mutation only, so an
+  // event this agent causes can go on the Admetos bus as the agent, with
+  // its own token as the proof (convex/_admetosAgentProof.ts).
+  if (admetosToken && "patch" in ctx.db) {
+    noteAdmetosAgentProof(ctx.db, agent, apiKey, admetosToken);
+  }
   if (oauthToken) {
     let stillAuthorized: boolean;
     if (agent.parentType === "user") {
@@ -175,9 +229,14 @@ export async function requireAgentByKey(
         membership !== null;
     }
     if (!stillAuthorized) throw new ConvexError("OAuth access was revoked");
+    const tokenResource = oauthToken.resource;
+    if (!tokenResource || !isOfficialMcpResource(tokenResource)) {
+      throw new ConvexError("OAuth token audience does not match this resource");
+    }
     if (
       expectedOAuthResource !== undefined &&
-      oauthToken.resource !== expectedOAuthResource
+      (!isOfficialMcpResource(expectedOAuthResource) ||
+        !sameMcpResource(tokenResource, expectedOAuthResource))
     ) {
       throw new ConvexError("OAuth token audience does not match this resource");
     }

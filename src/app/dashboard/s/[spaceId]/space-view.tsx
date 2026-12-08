@@ -1,23 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
-import {
-  Boxes,
-  ChevronDown,
-  ChevronRight,
-  ChevronUp,
-  FileText,
-  FolderInput,
-  LayoutGrid,
-  LayoutTemplate,
-  Lock,
-  MoreHorizontal,
-  Plus,
-  X,
-} from "lucide-react";
+import { Add, BoxMultiple, ChevronDown, ChevronRight, ChevronUp, Dismiss, DocumentText, FolderArrowRight, Grid, LayoutMasonry, Lock, More } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -138,14 +125,14 @@ export function SpaceView({ spaceId }: { spaceId: string }) {
       <PageHeader
         eyebrow={"Space"}
         description={space.description || "The projects, lists and pages inside this space."}
-        icon={Boxes}
+        icon={BoxMultiple}
         title={space.name}
         context={
           (space.private || space.archivedAt) && (
             <>
               {space.private && (
                 <Badge variant="outline" className="gap-1">
-                  <Lock className="h-3 w-3" /> Private
+                  <Lock animate="none" className="size-3" /> Private
                 </Badge>
               )}
               {space.archivedAt && (
@@ -169,7 +156,7 @@ export function SpaceView({ spaceId }: { spaceId: string }) {
                 variant="outline"
                 onClick={() => setTemplateOpen(true)}
               >
-                <LayoutTemplate className="h-4 w-4" />
+                <LayoutMasonry className="size-4" />
                 Use template
               </Button>
             </div>
@@ -371,18 +358,17 @@ function ListSection({
   // the override, drop it — otherwise a later reorder by someone else would
   // stay masked behind our stale local order forever.
   const serverKey = serverIds?.join(",") ?? null;
-  useEffect(() => {
-    if (serverKey === null) return;
-    setOverride((cur) => {
-      if (!cur) return cur;
+  const [seenKey, setSeenKey] = useState(serverKey);
+  if (serverKey !== seenKey) {
+    setSeenKey(serverKey);
+    if (serverKey !== null && override) {
       const ids = serverKey === "" ? [] : serverKey.split(",");
-      const curIds = cur.map((id) => id as string);
+      const curIds = override.map((id) => id as string);
       const sameSet =
         curIds.length === ids.length && ids.every((id) => curIds.includes(id));
-      if (!sameSet || curIds.join(",") === serverKey) return null;
-      return cur;
-    });
-  }, [serverKey]);
+      if (!sameSet || curIds.join(",") === serverKey) setOverride(null);
+    }
+  }
 
   // The override only holds while it's a permutation of the server's id
   // set; a list created/deleted elsewhere invalidates it automatically.
@@ -536,11 +522,11 @@ function ProjectSection({
           aria-label={expanded ? `Collapse ${project.name}` : `Expand ${project.name}`}
           aria-expanded={expanded}
           onClick={() => setExpanded()}
-          className="tap-target -ml-1 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="tap-target -ml-1 flex size-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <ChevronRight
             className={cn(
-              "h-3.5 w-3.5 transition-transform duration-200",
+              "size-3.5 transition-transform duration-200",
               expanded && "rotate-90",
             )}
           />
@@ -581,9 +567,9 @@ function ProjectSection({
                 <button
                   type="button"
                   aria-label={`Project actions for ${project.name}`}
-                  className="tap-target flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-100 transition-opacity hover:bg-muted hover:text-foreground sm:opacity-0 sm:group-focus-within/project:opacity-100 sm:group-hover/project:opacity-100 data-[state=open]:opacity-100"
+                  className="tap-target flex size-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-100 transition-opacity hover:bg-muted hover:text-foreground sm:opacity-0 sm:group-focus-within/project:opacity-100 sm:group-hover/project:opacity-100 data-[state=open]:opacity-100"
                 >
-                  <MoreHorizontal className="h-3.5 w-3.5" />
+                  <More className="size-3.5" />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-48">
@@ -663,7 +649,7 @@ function NewProjectControl({ spaceId }: { spaceId: Id<"spaces"> }) {
       onClick={() => setAdding(true)}
       className="inline-flex min-h-9 items-center gap-1 rounded-full border border-dashed border-border px-3 text-sm text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
     >
-      <Plus className="h-3.5 w-3.5" /> New project
+      <Add className="size-3.5" /> New project
     </button>
   );
 }
@@ -739,7 +725,7 @@ function ProjectCard({
                   }}
                   className="tap-target rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
-                  <FolderInput className="h-3.5 w-3.5" />
+                  <FolderArrowRight className="size-3.5" />
                 </button>
               )}
               <button
@@ -753,7 +739,7 @@ function ProjectCard({
                 }}
                 className="tap-target rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
               >
-                <ChevronUp className="h-3.5 w-3.5" />
+                <ChevronUp className="size-3.5" />
               </button>
               <button
                 type="button"
@@ -766,7 +752,7 @@ function ProjectCard({
                 }}
                 className="tap-target rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
               >
-                <ChevronDown className="h-3.5 w-3.5" />
+                <ChevronDown className="size-3.5" />
               </button>
             </span>
           )}
@@ -876,7 +862,7 @@ function NewListControl({
       onClick={() => setAdding(true)}
       className="inline-flex min-h-9 items-center gap-1 rounded-full bg-foreground px-4 text-sm font-medium text-background"
     >
-      <Plus className="h-3.5 w-3.5" /> New list
+      <Add className="size-3.5" /> New list
     </button>
   );
 }
@@ -895,7 +881,7 @@ function NewListCard({
 
   if (adding) {
     return (
-      <div className="flex h-full min-h-[152px] flex-col justify-center rounded-2xl panel p-5">
+      <div className="flex h-full min-h-38 flex-col justify-center rounded-2xl panel p-5">
         <InlineCreate
           placeholder="List name…"
           onCancel={() => setAdding(false)}
@@ -923,9 +909,9 @@ function NewListCard({
     <button
       type="button"
       onClick={() => setAdding(true)}
-      className="lift flex h-full min-h-[152px] w-full flex-col items-center justify-center gap-2 rounded-2xl bento-tile p-5 text-sm font-medium text-muted-foreground hover:text-foreground"
+      className="lift flex min-h-[152px] size-full flex-col items-center justify-center gap-2 rounded-2xl bento-tile p-5 text-sm font-medium text-muted-foreground hover:text-foreground"
     >
-      <Plus className="h-4 w-4" />
+      <Add className="size-4" />
       New list
     </button>
   );
@@ -959,8 +945,8 @@ function PageList({
               href={`/dashboard/pages/${d.pageId}`}
               className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted"
             >
-              <FileText
-                className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground"
+              <DocumentText animate="none"
+                className="size-3.5 flex-shrink-0 text-muted-foreground"
                 aria-hidden
               />
               <span className="truncate">{d.title}</span>
@@ -1009,7 +995,7 @@ function PageList({
           onClick={() => setAdding(true)}
           className="mt-1.5 flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <Plus className="h-3 w-3" /> New page
+          <Add className="size-3" /> New page
         </button>
       )}
     </div>
@@ -1040,8 +1026,8 @@ function WhiteboardList({
               href={`/dashboard/wb/${w.whiteboardId}`}
               className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted"
             >
-              <LayoutGrid
-                className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground"
+              <Grid animate="none"
+                className="size-3.5 flex-shrink-0 text-muted-foreground"
                 aria-hidden
               />
               <span className="truncate">{w.title}</span>
@@ -1082,7 +1068,7 @@ function WhiteboardList({
           onClick={() => setAdding(true)}
           className="mt-1.5 flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <Plus className="h-3 w-3" /> New whiteboard
+          <Add className="size-3" /> New whiteboard
         </button>
       )}
     </div>
@@ -1177,7 +1163,7 @@ function IdentityCard({
               onClick={() => commit({ color: hex }, () => {})}
               style={{ backgroundColor: hex }}
               className={cn(
-                "h-7 w-7 flex-shrink-0 rounded-full transition-transform",
+                "size-7 flex-shrink-0 rounded-full transition-transform",
                 (space.color ?? SWATCHES[0]) === hex
                   ? "ring-2 ring-foreground ring-offset-2 ring-offset-background"
                   : "hover:scale-110",
@@ -1264,11 +1250,7 @@ function DefaultStatusesCard({
               key={`${s.name}-${i}`}
               className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-sm"
             >
-              <span
-                aria-hidden
-                className="inline-block h-2.5 w-2.5 flex-shrink-0 rounded-full"
-                style={{ backgroundColor: s.color }}
-              />
+              
               <span className="flex-1 truncate">{s.name}</span>
               <span className="flex-shrink-0 text-micro uppercase tracking-wider text-muted-foreground">
                 {CATEGORY_LABEL[s.category]}
@@ -1279,7 +1261,7 @@ function DefaultStatusesCard({
                 onClick={() => removeAt(i)}
                 className="flex-shrink-0 text-muted-foreground hover:text-foreground"
               >
-                <X className="h-3.5 w-3.5" />
+                <Dismiss className="size-3.5" />
               </button>
             </li>
           ))}
@@ -1318,7 +1300,7 @@ function DefaultStatusesCard({
           disabled={!draftName.trim()}
           className="inline-flex h-9 flex-shrink-0 items-center justify-center gap-1 rounded-full bg-foreground px-3 text-sm font-medium text-background disabled:opacity-40"
         >
-          <Plus className="h-4 w-4" /> Add
+          <Add className="size-4" /> Add
         </button>
       </div>
 
@@ -1390,7 +1372,7 @@ function FeaturesCard({
               checked={features[row.key] !== false}
               onChange={(e) => toggle(row.key, e.currentTarget.checked)}
               aria-label={row.label}
-              className="h-4 w-4 flex-shrink-0 accent-[var(--color-foreground)]"
+              className="size-4 flex-shrink-0 accent-[var(--color-foreground)]"
             />
           </li>
         ))}
@@ -1452,7 +1434,7 @@ function PrivacyCard({
           checked={!!space.private}
           disabled={!canGovern}
           onChange={(e) => setPrivate(e.currentTarget.checked)}
-          className="h-4 w-4 accent-[var(--color-foreground)] disabled:opacity-50"
+          className="size-4 accent-[var(--color-foreground)] disabled:opacity-50"
         />
         Private Space
       </label>
@@ -1489,7 +1471,7 @@ function PrivacyCard({
                     }
                     className="flex-shrink-0 text-muted-foreground hover:text-foreground"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <Dismiss className="size-3.5" />
                   </button>
                 )}
               </li>

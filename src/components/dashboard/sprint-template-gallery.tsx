@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Picker } from "@/components/ui/picker";
 import { cn } from "@/lib/utils";
-import { fromDateInputValue, toDateInputValue } from "@/lib/dates";
+import { fromDateInputValue, toDateInputValue, formatDate } from "@/lib/dates";
 import { useToast } from "@/components/toast";
 import { errorMessage } from "@/lib/errors";
 import {
@@ -17,6 +17,7 @@ import {
   SPRING,
   motion,
 } from "@/components/motion";
+import { useNow } from "@/lib/use-now";
 
 // Sprint template gallery: the "start from a shape" surface for the
 // Sprints tab. The catalog lives in convex/sprintTemplates.ts and is
@@ -209,7 +210,7 @@ export function SprintTemplateGallery({
               <label className="soft-field flex min-w-0 items-center gap-2 px-3.5 py-2.5">
                 <Search
                   aria-hidden
-                  className="h-4 w-4 flex-shrink-0 text-muted-foreground"
+                  className="size-4 flex-shrink-0 text-muted-foreground"
                 />
                 <input
                   value={search}
@@ -374,7 +375,7 @@ function Carousel({
               }}
               exit={{ opacity: 0, scale: 0.94 }}
               transition={SPRING}
-              className="w-[19rem] max-w-[84vw] flex-shrink-0 snap-center"
+              className="w-76 max-w-[84vw] flex-shrink-0 snap-center"
             >
               <TemplateCard
                 template={t}
@@ -398,18 +399,18 @@ function Carousel({
             aria-label="Previous template"
             disabled={atStart}
             onClick={() => scrollToIndex(active - 1)}
-            className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+            className="tap-target inline-flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="size-4" />
           </button>
           <button
             type="button"
             aria-label="Next template"
             disabled={atEnd}
             onClick={() => scrollToIndex(active + 1)}
-            className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+            className="tap-target inline-flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="size-4" />
           </button>
         </div>
       </div>
@@ -502,6 +503,7 @@ function ConfirmStep({
 }) {
   const applyTemplate = useMutation(api.sprints.applyTemplate);
   const tree = useQuery(api.sidebar.tree, {});
+  const now = useNow(60_000);
   const { toast } = useToast();
   const [name, setName] = useState(template.name);
   const [start, setStart] = useState(() => toDateInputValue(Date.now()));
@@ -526,16 +528,14 @@ function ConfirmStep({
   }, [tree, workspaceId]);
 
   // Default to the first available list so the common path is one click.
-  useEffect(() => {
-    if (listId === null && listOptions.length > 0) {
-      setListId(listOptions[0].id as Id<"lists">);
-    }
-  }, [listOptions, listId]);
+  if (listId === null && listOptions.length > 0) {
+    setListId(listOptions[0].id as Id<"lists">);
+  }
 
-  const startMs = fromDateInputValue(start) ?? Date.now();
+  const startMs = fromDateInputValue(start) ?? now;
   const endMs = startMs + template.lengthDays * ONE_DAY_MS;
   const fmt = (ts: number) =>
-    new Date(ts).toLocaleDateString(undefined, {
+    formatDate(ts, {
       month: "short",
       day: "numeric",
     });

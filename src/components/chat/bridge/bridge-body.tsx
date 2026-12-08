@@ -107,7 +107,7 @@ export function BridgeBody({ body }: { body: string }) {
         }
         const resolved = others.get(`${part.refKind}:${part.id}`);
         if (!resolved) return <UnresolvedRef key={index} label={part.label} />;
-        return <RefChip key={index} ref={resolved} />;
+        return <RefChip key={index} resolved={resolved} />;
       })}
     </>
   );

@@ -333,7 +333,7 @@ function Bars({
     <BarChart
       aspectRatio="auto"
       barGap={BAR_GAP[style.barWidth]}
-      className="h-full w-full"
+      className="size-full"
       data={rows}
       margin={{ top: 6, right: 4, bottom: 4, left: 4 }}
       orientation={horizontal ? "horizontal" : "vertical"}
@@ -410,7 +410,7 @@ function Lines({
     <Plot height={height} measure={axis.measure} strip={axis.strip}>
       <LineChart
         aspectRatio="auto"
-        className="h-full w-full"
+        className="size-full"
         data={rows}
         margin={marginFor(style, false, bare)}
       >
@@ -451,7 +451,7 @@ function Areas({ series, style, height, x }: BodyProps) {
     <Plot height={height} measure={axis.measure} strip={axis.strip}>
       <AreaChart
         aspectRatio="auto"
-        className="h-full w-full"
+        className="size-full"
         data={rows}
         margin={marginFor(style, false)}
       >
@@ -488,7 +488,7 @@ function Dots({ series, style, height, x }: BodyProps) {
     <Plot height={height} measure={axis.measure} strip={axis.strip}>
       <ScatterChart
         aspectRatio="auto"
-        className="h-full w-full"
+        className="size-full"
         data={rows}
         margin={marginFor(style, false)}
       >
@@ -697,7 +697,7 @@ function Heat({ series, style, height }: BodyProps) {
   return (
     <Plot height={height}>
       <HeatmapChart
-        className="h-full w-full"
+        className="size-full"
         data={columns}
         layout="fill"
         levelColors={levels}
@@ -803,7 +803,7 @@ function SeriesLegend({
       items={items}
     >
       <LegendItem className="flex items-center gap-1.5 px-1.5 py-0.5">
-        <LegendMarker className="h-2 w-2" />
+        <LegendMarker className="size-2" />
         <LegendLabel className="text-micro text-muted-foreground" />
       </LegendItem>
     </Legend>

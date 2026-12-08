@@ -15,7 +15,7 @@
 // a pill that did not register.
 
 import { useState } from "react";
-import { ArrowBigUp } from "lucide-react";
+import { ArrowUp } from "@/components/jiggicons";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import {
@@ -115,7 +115,7 @@ export function NoteCard({
             !canUpvote && "cursor-not-allowed opacity-50",
           )}
         >
-          <ArrowBigUp aria-hidden className="size-3.5" />
+          <ArrowUp aria-hidden className="size-3.5" />
           <span>{state.count}</span>
         </button>
       </div>

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
-import { ChevronLeft, ChevronRight, LayoutTemplate, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, LayoutMasonry, Search } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -234,7 +234,7 @@ export function TemplateCenter() {
       <PageHeader
         eyebrow="Start from something"
         description="Ready-made lists, sprints and checklists. Pick one and it arrives with its statuses, fields and first tasks already in place."
-        icon={LayoutTemplate}
+        icon={LayoutMasonry}
         title="Templates"
         context={
           catalog === undefined
@@ -284,7 +284,7 @@ export function TemplateCenter() {
               <label className="soft-field flex min-w-0 items-center gap-2 px-3.5 py-2.5">
                 <Search
                   aria-hidden
-                  className="h-4 w-4 flex-shrink-0 text-muted-foreground"
+                  className="size-4 flex-shrink-0 text-muted-foreground"
                 />
                 <input
                   value={search}
@@ -366,7 +366,7 @@ export function TemplateCenter() {
                       {[0, 1, 2].map((j) => (
                         <div
                           key={j}
-                          className="h-72 w-[20rem] flex-shrink-0 animate-pulse rounded-2xl bg-muted/50"
+                          className="h-72 w-80 flex-shrink-0 animate-pulse rounded-2xl bg-muted/50"
                         />
                       ))}
                     </div>
@@ -501,9 +501,9 @@ function Shelf({
                 onActivate();
                 scrollToIndex(active - 1);
               }}
-              className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+              className="tap-target inline-flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="size-4" />
             </button>
             <button
               type="button"
@@ -513,9 +513,9 @@ function Shelf({
                 onActivate();
                 scrollToIndex(active + 1);
               }}
-              className="tap-target inline-flex h-8 w-8 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+              className="tap-target inline-flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="size-4" />
             </button>
           </div>
         </div>
@@ -556,7 +556,7 @@ function Shelf({
               }}
               exit={{ opacity: 0, scale: 0.94 }}
               transition={SPRING}
-              className="w-[20rem] max-w-[84vw] flex-shrink-0 snap-center"
+              className="w-80 max-w-[84vw] flex-shrink-0 snap-center"
             >
               <TemplateCard
                 template={t}

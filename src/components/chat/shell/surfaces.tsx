@@ -16,7 +16,7 @@
 // which is the only way that answer stays consistent.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { Dismiss } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { useChatShell } from "./chat-shell";
 import {
@@ -25,6 +25,7 @@ import {
   clampAuxWidth,
   SIDEBAR_DEFAULT_PX,
 } from "./layout";
+import { useClientValue } from "@/lib/use-client-value";
 
 export function ContentSurface({
   children,
@@ -59,6 +60,18 @@ export function ContentSurface({
  * already walks you home, and a pane you have dragged to 700px to read a
  * thread is one you want back at 380 in one gesture.
  */
+function readAuxWidth(): number {
+  try {
+    const stored = Number(localStorage.getItem(AUX_WIDTH_KEY));
+    if (Number.isFinite(stored) && stored > 0) {
+      return clampAuxWidth(stored, window.innerWidth);
+    }
+  } catch {
+    /* private mode */
+  }
+  return AUX_DEFAULT_PX;
+}
+
 export function AuxPane({
   title,
   onClose,
@@ -69,20 +82,13 @@ export function AuxPane({
   children: ReactNode;
 }) {
   const { auxIsOverlay } = useChatShell();
-  const [width, setWidth] = useState(AUX_DEFAULT_PX);
+  // Read on the client only, like every stored preference; a width set
+  // since wins over the stored one.
+  const storedWidth = useClientValue(readAuxWidth, AUX_DEFAULT_PX);
+  const [chosenWidth, setWidth] = useState<number | null>(null);
+  const width = chosenWidth ?? storedWidth;
   const [resizing, setResizing] = useState(false);
   const start = useRef({ x: 0, width: 0 });
-
-  useEffect(() => {
-    try {
-      const stored = Number(localStorage.getItem(AUX_WIDTH_KEY));
-      if (Number.isFinite(stored) && stored > 0) {
-        setWidth(clampAuxWidth(stored, window.innerWidth));
-      }
-    } catch {
-      /* private mode */
-    }
-  }, []);
 
   function commit(px: number) {
     const next = clampAuxWidth(px, window.innerWidth);
@@ -185,7 +191,7 @@ export function AuxPane({
             aria-label={`Close ${title}`}
             className="chat-icon-button tap-target"
           >
-            <X aria-hidden className="size-4" />
+            <Dismiss aria-hidden className="size-4" />
           </button>
         </header>
         <div className="chat-scroll min-h-0 flex-1 px-4 pb-4">{children}</div>

@@ -99,10 +99,10 @@ export function NotchMenuButton({
       // ring of their own.
       className="flex size-9 items-center justify-center rounded-full bg-card text-foreground"
     >
-      <span aria-hidden className="flex flex-col items-center gap-[3px]">
-        <span className="size-[3px] rounded-full bg-current" />
-        <span className="size-[3px] rounded-full bg-current" />
-        <span className="size-[3px] rounded-full bg-current" />
+      <span aria-hidden className="flex flex-col items-center gap-0.75">
+        <span className="size-0.75 rounded-full bg-current" />
+        <span className="size-0.75 rounded-full bg-current" />
+        <span className="size-0.75 rounded-full bg-current" />
       </span>
     </button>
   );

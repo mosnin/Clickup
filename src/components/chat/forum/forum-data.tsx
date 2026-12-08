@@ -118,9 +118,9 @@ export function useForumFeed(
   // A new room is a new forum. Keyed on the community too, because the same
   // channel id in two communities is two different rooms.
   const key = scope ? `${scope.scopeType}:${scope.scopeId}:${channelId}` : "none";
-  const lastKey = useRef(key);
-  if (lastKey.current !== key) {
-    lastKey.current = key;
+  const [lastKey, setLastKey] = useState(key);
+  if (lastKey !== key) {
+    setLastKey(key);
     // Render-phase reset: an effect would paint one frame of the previous
     // forum's cards under the new forum's header, which reads as the wrong
     // posts rather than as a load.
@@ -256,9 +256,9 @@ export function useForumThread(
   const [window, setWindow] = useState<ForumThreadWindow | undefined>();
   const [error, setError] = useState<string | null>(null);
   const key = `${channelId}:${postId ?? "none"}`;
-  const lastKey = useRef(key);
-  if (lastKey.current !== key) {
-    lastKey.current = key;
+  const [lastKey, setLastKey] = useState(key);
+  if (lastKey !== key) {
+    setLastKey(key);
     setWindow(undefined);
     setError(null);
   }

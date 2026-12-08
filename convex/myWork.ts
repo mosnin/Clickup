@@ -74,6 +74,7 @@ export const listForCurrent = query({
       statusColor: string;
       requiresApproval?: boolean;
       approvedAt?: number;
+      callApproval?: Doc<"tasks">["callApproval"];
     }[] = [];
 
     for (const space of spaces) {
@@ -111,6 +112,7 @@ export const listForCurrent = query({
             statusColor: status?.color ?? "#c9ccd4",
             requiresApproval: t.requiresApproval,
             approvedAt: t.approvedAt,
+            callApproval: t.callApproval,
           });
         }
       }

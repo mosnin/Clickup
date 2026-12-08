@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SendHorizontal } from "lucide-react";
+import { Send } from "@/components/jiggicons";
 import {
   SuggestionMenu,
   type MenuSection,
@@ -212,7 +212,7 @@ export function ChatComposer({
               void send();
             }
           }}
-          className="soft-field max-h-[200px] min-h-[2.5rem] w-full resize-none px-3 py-2 text-sm leading-relaxed"
+          className="soft-field max-h-50 min-h-10 w-full resize-none px-3 py-2 text-sm leading-relaxed"
         />
         <button
           type="button"
@@ -220,13 +220,13 @@ export function ChatComposer({
           disabled={disabled || !value.trim()}
           onClick={() => void send()}
           className={cn(
-            "tap-target mb-0.5 inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition-colors",
+            "tap-target mb-0.5 inline-flex size-9 flex-shrink-0 items-center justify-center rounded-full transition-colors",
             value.trim() && !disabled
               ? "bg-foreground text-background"
               : "bg-muted text-muted-foreground",
           )}
         >
-          <SendHorizontal className="h-4 w-4" />
+          <Send className="size-4" />
         </button>
       </div>
     </div>

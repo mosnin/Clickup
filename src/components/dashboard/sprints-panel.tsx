@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
-import { ChevronRight, Plus, Trash2 } from "lucide-react";
+import { Add, ChevronRight, Delete } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Picker } from "@/components/ui/picker";
 import { cn } from "@/lib/utils";
-import { fromDateInputValue, toDateInputValue } from "@/lib/dates";
+import { fromDateInputValue, toDateInputValue, formatDate } from "@/lib/dates";
 import { useToast } from "@/components/toast";
 import { ScrumBoard } from "@/components/dashboard/scrum-board";
 import { SprintPlanning } from "@/components/dashboard/sprint-planning";
@@ -26,6 +26,7 @@ import {
   StaggerItem,
 } from "@/components/motion";
 import { errorMessage } from "@/lib/errors";
+import { useNow } from "@/lib/use-now";
 
 // Sprints tab on the workspace page: create timeboxes, watch progress,
 // and drill into the per-task rollup. Tasks join a sprint from the task
@@ -79,7 +80,7 @@ export function SprintsPanel({ workspaceId }: { workspaceId: Id<"workspaces"> })
               setCreating(false);
             }}
           >
-            <Plus className="h-4 w-4" /> New sprint from template
+            <Add className="size-4" /> New sprint from template
           </Button>
           <Button
             size="sm"
@@ -133,7 +134,7 @@ export function SprintsPanel({ workspaceId }: { workspaceId: Id<"workspaces"> })
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
             <Button size="sm" onClick={() => setTemplating(true)}>
-              <Plus className="h-4 w-4" /> Browse templates
+              <Add className="size-4" /> Browse templates
             </Button>
             <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
               Blank sprint
@@ -171,13 +172,13 @@ function ActiveSprintHero({
   };
 }) {
   const summary = useQuery(api.sprints.summary, { sprintId: sprint._id });
+  const now = useNow(60_000);
   const totals = summary?.totals;
   const total = totals?.total ?? sprint.taskCount;
   const done = totals?.done ?? sprint.doneCount;
   const inProgress = totals?.inProgress ?? 0;
   const open = totals?.open ?? Math.max(0, total - done);
 
-  const now = Date.now();
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
   const span = Math.max(1, sprint.endDate - sprint.startDate);
   const elapsedPct = Math.min(
@@ -210,12 +211,12 @@ function ActiveSprintHero({
             {sprint.name}
           </p>
           <span className="ml-auto text-xs text-muted-foreground">
-            {new Date(sprint.startDate).toLocaleDateString(undefined, {
+            {formatDate(sprint.startDate, {
               month: "short",
               day: "numeric",
             })}{" "}
             –{" "}
-            {new Date(sprint.endDate).toLocaleDateString(undefined, {
+            {formatDate(sprint.endDate, {
               month: "short",
               day: "numeric",
             })}
@@ -416,7 +417,7 @@ function SprintCard({
     );
   }
   const fmt = (ts: number) =>
-    new Date(ts).toLocaleDateString(undefined, {
+    formatDate(ts, {
       month: "short",
       day: "numeric",
     });
@@ -428,14 +429,14 @@ function SprintCard({
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-label={open ? "Collapse" : "Expand"}
-          className="tap-target inline-flex h-5 w-5 items-center justify-center text-muted-foreground"
+          className="tap-target inline-flex size-5 items-center justify-center text-muted-foreground"
         >
           <motion.span
             animate={{ rotate: open ? 90 : 0 }}
             transition={{ duration: 0.25, ease: EASE }}
             className="inline-flex"
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="size-4" />
           </motion.span>
         </button>
         <span className="font-medium">{sprint.name}</span>
@@ -500,9 +501,9 @@ function SprintCard({
               onExpire: () => remove({ sprintId: sprint._id }),
             });
           }}
-          className="tap-target inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
+          className="tap-target inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-red-600"
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          <Delete className="size-3.5" />
         </button>
       </div>
 
@@ -584,18 +585,7 @@ function SprintCard({
                   )}
                   {summary.tasks.map((t) => (
                     <li key={t._id} className="flex items-center gap-2 text-sm">
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "h-1.5 w-1.5 flex-shrink-0 rounded-full",
-                          t.statusCategory === "complete" ||
-                            t.statusCategory === "closed"
-                            ? "bg-emerald-500"
-                            : t.statusCategory === "in_progress"
-                              ? "bg-blue-500"
-                              : "bg-muted-foreground",
-                        )}
-                      />
+                      
                       <Link
                         href={`/dashboard/l/${t.listId}/t/${t._id}`}
                         className="min-w-0 flex-1 truncate hover:underline"
@@ -656,7 +646,7 @@ function RetrospectiveField({
           update({ sprintId: sprint._id, retrospective: value });
           toast("Saved");
         }}
-        className="mt-2 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="mt-2 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       />
     </div>
   );
@@ -777,6 +767,7 @@ function BurndownCard({
   status: "planned" | "active" | "complete";
 }) {
   const burndown = useQuery(api.sprints.burndown, { sprintId });
+  const now = useNow(60_000);
 
   if (burndown === undefined) {
     return <Card className="h-28 animate-pulse bg-muted/30" />;
@@ -802,8 +793,8 @@ function BurndownCard({
     !!idealAtSame &&
     totalTasks > 0 &&
     (lastKnown.remaining! - idealAtSame.remaining) / totalTasks > 0.2;
-  const ended = status === "complete" || Date.now() > endDate;
-  const daysLeft = Math.max(0, Math.ceil((endDate - Date.now()) / ONE_DAY_MS));
+  const ended = status === "complete" || now > endDate;
+  const daysLeft = Math.max(0, Math.ceil((endDate - now) / ONE_DAY_MS));
 
   return (
     <Card className="gap-0 p-4">

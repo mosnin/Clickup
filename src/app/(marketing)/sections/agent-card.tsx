@@ -143,13 +143,7 @@ export function AgentCard() {
                       Agent
                     </div>
                     <div className="mt-1 flex items-center justify-end gap-1.5">
-                      <span
-                        aria-hidden
-                        className="h-2 w-2 animate-breathe rounded-full bg-emerald-400"
-                        style={{
-                          boxShadow: "0 0 6px rgba(16,185,129,0.45)",
-                        }}
-                      />
+                      
                       <span className="text-xs text-emerald-300">Working</span>
                     </div>
                   </div>
@@ -166,9 +160,9 @@ export function AgentCard() {
                   <div className="relative overflow-hidden rounded-lg bg-[linear-gradient(180deg,rgba(19,24,31,0.92),rgba(10,13,18,0.94))] ring-1 ring-white/10">
                     <div className="flex items-center justify-between gap-2 border-b border-white/5 bg-neutral-950/50 px-3 py-2">
                       <div className="flex items-center gap-2" aria-hidden>
-                        <span className="h-2 w-2 rounded-full bg-red-500/60" />
-                        <span className="h-2 w-2 rounded-full bg-amber-500/60" />
-                        <span className="h-2 w-2 rounded-full bg-emerald-500/60" />
+                        
+                        
+                        
                       </div>
                       <span className="truncate rounded-full border border-white/10 bg-neutral-900/60 px-2 py-1 text-tiny text-white/60">
                         run 4f2c · 12m ago
@@ -242,11 +236,7 @@ export function AgentCard() {
                   <div className="flex flex-col items-end gap-1">
                     <span className="flex items-center gap-2 text-sm">
                       Human sign-off
-                      <span
-                        aria-hidden
-                        className="h-2 w-2 rounded-full bg-blue-400"
-                        style={{ boxShadow: "0 0 6px rgba(59,130,246,0.5)" }}
-                      />
+                      
                     </span>
                     <span className="text-xs text-white/50">
                       Last approved by Dana

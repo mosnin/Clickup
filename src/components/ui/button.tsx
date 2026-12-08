@@ -17,7 +17,7 @@ const buttonVariants = cva(
   // lg 40), so on a coarse pointer each button carries the invisible halo that
   // brings its hit area up to the floor. Desktop is untouched — the halo only
   // exists under `pointer: coarse`.
-  "tap-target inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
+  "tap-target inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
   {
     variants: {
       variant: {
@@ -34,6 +34,19 @@ const buttonVariants = cva(
         ghost:
           "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
         link: "text-primary underline-offset-4 hover:underline",
+        // A control that reads as the line of text it sits in (a group's
+        // name, which folds it): no fill, the surrounding type and colour.
+        bare: "bg-transparent text-inherit [font:inherit]",
+        // A word in a muted line that does something (a hidden group's name,
+        // which shows it again).
+        "inline-link":
+          "text-inherit [font:inherit] underline-offset-4 hover:text-foreground hover:underline",
+        // A word that acts inside a quiet line of small type (a fact's
+        // action): the line's size, set apart by weight and ink.
+        "inline-action":
+          "text-[length:inherit] text-foreground underline-offset-2 hover:underline",
+        // A small glyph control that stays out of the way until wanted.
+        quiet: "text-muted-foreground hover:bg-muted hover:text-foreground",
       },
       size: {
         default: "h-9 px-4 py-2 has-[>svg]:px-3",
@@ -46,6 +59,8 @@ const buttonVariants = cva(
         "icon-xs": "size-6 tap-target [&_svg:not([class*='size-'])]:size-3",
         "icon-sm": "size-8 tap-target",
         "icon-lg": "size-10",
+        // No box of its own: as tall as its line, no padding.
+        inline: "h-auto gap-2.5 p-0",
       },
     },
     defaultVariants: {

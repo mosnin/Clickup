@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { LayoutTemplate, RefreshCw } from "lucide-react";
+import { ArrowSync, LayoutMasonry } from "@/components/jiggicons";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
@@ -19,13 +19,13 @@ export default function TemplatesError({
 
   return (
     <div className="min-w-0 space-y-6">
-      <PageHeader icon={LayoutTemplate} title="Templates" />
+      <PageHeader icon={LayoutMasonry} title="Templates" />
       <EmptyState
         title="Templates are taking a moment"
         message="Your workspace is safe. Try loading the catalog again."
         action={
           <Button type="button" variant="outline" onClick={reset}>
-            <RefreshCw aria-hidden />
+            <ArrowSync aria-hidden />
             Try again
           </Button>
         }

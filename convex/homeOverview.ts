@@ -273,9 +273,11 @@ export const get = query({
     // ── Agents: who's online / working right now ──
     const agentsWorking: {
       agentId: Id<"agents">;
+      admetosAgentId?: string;
       name: string;
       statusText?: string;
       online: boolean;
+      working: boolean;
     }[] = [];
     const seenScopes = new Set<string>();
     for (const sc of scopes) {
@@ -304,9 +306,11 @@ export const get = query({
           latestPresenceAt > 0 && now - latestPresenceAt < 5 * 60 * 1000;
         agentsWorking.push({
           agentId: a._id,
+          admetosAgentId: a.admetosAgentId,
           name: a.name,
           statusText: a.statusText,
           online,
+          working: online && a.currentTaskId !== undefined,
         });
       }
     }

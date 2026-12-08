@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/react";
-import { Bold, Code, Italic, Link2, Strikethrough } from "lucide-react";
+import { Code, Link, TextBold, TextItalic, TextStrikethrough } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 
 // The formatting bar that appears over a selection.
@@ -71,21 +71,21 @@ export function SelectionToolbar({ editor }: { editor: Editor }) {
         editor={editor}
         mark="bold"
         label="Bold"
-        icon={Bold}
+        icon={TextBold}
         onClick={() => editor.chain().focus().toggleBold().run()}
       />
       <MarkButton
         editor={editor}
         mark="italic"
         label="Italic"
-        icon={Italic}
+        icon={TextItalic}
         onClick={() => editor.chain().focus().toggleItalic().run()}
       />
       <MarkButton
         editor={editor}
         mark="strike"
         label="Strikethrough"
-        icon={Strikethrough}
+        icon={TextStrikethrough}
         onClick={() => editor.chain().focus().toggleStrike().run()}
       />
       <MarkButton
@@ -99,7 +99,7 @@ export function SelectionToolbar({ editor }: { editor: Editor }) {
         editor={editor}
         mark="link"
         label="Link"
-        icon={Link2}
+        icon={Link}
         onClick={() => {
           if (editor.isActive("link")) {
             editor.chain().focus().unsetLink().run();
@@ -130,7 +130,7 @@ function MarkButton({
   editor: Editor;
   mark: string;
   label: string;
-  icon: typeof Bold;
+  icon: typeof TextBold;
   onClick: () => void;
 }) {
   const active = editor.isActive(mark);
@@ -146,13 +146,13 @@ function MarkButton({
         onClick();
       }}
       className={cn(
-        "tap-target inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors",
+        "tap-target inline-flex size-7 items-center justify-center rounded-md transition-colors",
         active
           ? "bg-accent text-foreground"
           : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
       )}
     >
-      <Icon className="h-3.5 w-3.5" />
+      <Icon className="size-3.5" />
     </button>
   );
 }

@@ -13,7 +13,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, MotionConfig, motion, useDragControls } from "motion/react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 import { EASE, SPRING } from "@/components/motion";
 import {
@@ -89,6 +89,7 @@ import {
   type PanelDef,
   type PanelShape,
 } from "@/lib/panel";
+import { useClientValue } from "@/lib/use-client-value";
 
 // The studio, as an island that opens into a shelf.
 //
@@ -344,7 +345,7 @@ function StudioIsland() {
         <ExpandableScreenTrigger>
           <DynamicIsland id="style-island">
             <button
-              className="ui-inverted flex h-full w-full items-center justify-center gap-2.5 rounded-full px-4"
+              className="ui-inverted flex size-full items-center justify-center gap-2.5 rounded-full px-4"
               onClick={() => setSize(SIZE_PRESETS.COMPACT_LONG)}
               type="button"
             >
@@ -363,7 +364,7 @@ function StudioIsland() {
               <span className="whitespace-nowrap text-xs font-medium">
                 {selection ? `Style ${selection.label}` : "Style this screen"}
               </span>
-              <ChevronUp aria-hidden className="h-3.5 w-3.5 shrink-0 opacity-70" />
+              <ChevronUp aria-hidden className="size-3.5 shrink-0 opacity-70" />
             </button>
           </DynamicIsland>
         </ExpandableScreenTrigger>
@@ -514,8 +515,8 @@ function StudioSheet() {
               // means the sheet is exactly as tall as what it holds, right up
               // until it isn't — at which point the scroll region inside it
               // (not the sheet itself) is what gives.
-              "max-h-[58svh] min-h-[22rem] rounded-t-3xl shadow-[0_-14px_44px_-16px_rgb(0_0_0/0.32)]",
-              "sm:max-h-[min(34rem,72svh)] sm:max-w-[42rem] sm:rounded-3xl sm:shadow-[0_18px_54px_-18px_rgb(0_0_0/0.34)]",
+              "max-h-[58svh] min-h-88 rounded-t-3xl shadow-[0_-14px_44px_-16px_rgb(0_0_0/0.32)]",
+              "sm:max-h-[min(34rem,72svh)] sm:max-w-168 sm:rounded-3xl sm:shadow-[0_18px_54px_-18px_rgb(0_0_0/0.34)]",
             )}
             data-studio
             dragConstraints={{ top: 0, bottom: 0 }}
@@ -544,11 +545,11 @@ function StudioSheet() {
               />
               <button
                 aria-label="Back to the pill"
-                className="absolute right-1 top-0 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                className="absolute right-1 top-0 flex size-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                 onClick={collapse}
                 type="button"
               >
-                <ChevronDown className="h-5 w-5" />
+                <ChevronDown className="size-5" />
               </button>
             </div>
 
@@ -888,19 +889,22 @@ const ShelfHintContext = createContext<ShelfHint>({
   dismiss: () => {},
 });
 
+function hintUnseen(): boolean {
+  try {
+    return !window.localStorage.getItem(HINT_KEY);
+  } catch {
+    return true;
+  }
+}
+
 function useShelfHint(): ShelfHint {
-  const [show, setShow] = useState(false);
-  // Read after mount: `localStorage` on the server is a crash, and a hint
-  // rendered by the server and removed by the client is a flash.
-  useEffect(() => {
-    try {
-      if (!window.localStorage.getItem(HINT_KEY)) setShow(true);
-    } catch {
-      setShow(true);
-    }
-  }, []);
+  // Read on the client only: `localStorage` on the server is a crash, and a
+  // hint rendered by the server and removed by the client is a flash.
+  const unseen = useClientValue(hintUnseen, false);
+  const [dismissed, setDismissed] = useState(false);
+  const show = unseen && !dismissed;
   const dismiss = useCallback(() => {
-    setShow(false);
+    setDismissed(true);
     try {
       window.localStorage.setItem(HINT_KEY, "1");
     } catch {
@@ -1518,11 +1522,17 @@ function OnlyWhenChapter({
   const questions = questionsFor(panel);
 
   // Pointing the studio at a different panel starts a different sentence.
-  useEffect(() => {
+  // The generation is part of the seeding key, so a new panel is seeded
+  // afresh without writing the ref during render.
+  const selectionId = selection?.id;
+  const [seenSelectionId, setSeenSelectionId] = useState(selectionId);
+  const [generation, setGeneration] = useState(0);
+  if (selectionId !== seenSelectionId) {
+    setSeenSelectionId(selectionId);
     setDraft(null);
     setStep("question");
-    seeded.current = "";
-  }, [selection?.id]);
+    setGeneration((g) => g + 1);
+  }
 
   if (!selection || !screenKey || !panelId) {
     return (
@@ -1641,7 +1651,7 @@ function OnlyWhenChapter({
           onMeasured={(value) => {
             // Seeded once per question, and never after the number has been
             // touched — see `seedFor`.
-            const key = `${current.starterId}:${current.compare}`;
+            const key = `${generation}:${current.starterId}:${current.compare}`;
             if (seeded.current === key) return;
             const next = seedFor(current, value);
             if (next === null) return;

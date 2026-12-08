@@ -13,6 +13,10 @@ import { assertCanCreateAgent } from "./_adminEntitlements";
 import { validateWebhookUrl } from "./webhooks";
 import { releaseAgentClaims, stopNotice } from "./_agentStop";
 import { emitEvent } from "./events";
+import {
+  blockAdmetosAgent,
+  revokeAdmetosAgentTokens,
+} from "./_admetosAgentBlock";
 import { normalizeCapabilities } from "./capabilities";
 
 // Human-facing management of AI agent principals: create/pause/delete
@@ -141,7 +145,16 @@ export const fleetSpend = query({
     let cost30 = 0;
     let tokens7 = 0;
     let runs7 = 0;
-    const perAgent = new Map<string, { name: string; emoji?: string; cost: number }>();
+    const perAgent = new Map<
+      string,
+      {
+        agentId: string;
+        admetosAgentId?: string;
+        name: string;
+        emoji?: string;
+        cost: number;
+      }
+    >();
 
     for (const agent of agents) {
       const runs = await ctx.db
@@ -155,6 +168,8 @@ export const fleetSpend = query({
           tokens7 += r.tokensUsed ?? 0;
           runs7 += 1;
           const cur = perAgent.get(agent._id) ?? {
+            agentId: agent._id,
+            admetosAgentId: agent.admetosAgentId,
             name: agent.name,
             emoji: agent.emoji,
             cost: 0,
@@ -577,12 +592,22 @@ export const listKeys = query({
       .query("agentKeys")
       .withIndex("by_agent", (q) => q.eq("agentId", agentId))
       .collect();
+    const now = Date.now();
     return keys.map((k) => ({
       _id: k._id,
       keyPrefix: k.keyPrefix,
       createdAt: k.createdAt,
       revokedAt: k.revokedAt,
       lastUsedAt: k.lastUsedAt,
+      expiresAt: k.expiresAt,
+      source: k.source,
+      // Device-grant keys die at expiresAt even when revokedAt is unset.
+      // Surfacing that here is what stops the panel presenting a corpse
+      // as "never used" with a Revoke button.
+      expired:
+        k.source === "device"
+          ? k.expiresAt === undefined || k.expiresAt <= now
+          : k.expiresAt !== undefined && k.expiresAt <= now,
     }));
   },
 });
@@ -610,7 +635,7 @@ export const create = mutation({
       args.capabilities,
       "capabilities",
     );
-    return await ctx.db.insert("agents", {
+    const agentId = await ctx.db.insert("agents", {
       name: args.name.trim(),
       description: args.description,
       emoji: args.emoji,
@@ -621,6 +646,16 @@ export const create = mutation({
       createdByClerkId: identity.subject,
       createdAt: Date.now(),
     });
+    await emitEvent(ctx, {
+      scopeType: args.parentType,
+      scopeId: args.parentId,
+      type: "agent.created",
+      actor: { type: "user", id: identity.subject, name: "A teammate" },
+      entityType: "agent",
+      entityId: agentId,
+      entityTitle: args.name.trim(),
+    });
+    return agentId;
   },
 });
 
@@ -641,7 +676,8 @@ export const update = mutation({
     notifySecret: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
-    await requireAgentManageAccess(ctx, args.agentId);
+    const { subject } = await requireAgentManageAccess(ctx, args.agentId);
+    const before = await ctx.db.get(args.agentId);
     const patch: Record<string, unknown> = {};
     if (args.name !== undefined && args.name.trim()) {
       patch.name = args.name.trim();
@@ -706,6 +742,19 @@ export const update = mutation({
       patch.notifySecret = args.notifySecret || undefined;
     }
     await ctx.db.patch(args.agentId, patch);
+    // A pause or a resume is a fact others read (the activity feed, and the
+    // Admetos agent registry through the bus): say it happened.
+    if (before && args.status !== undefined && args.status !== before.status) {
+      await emitEvent(ctx, {
+        scopeType: before.parentType,
+        scopeId: before.parentId,
+        type: args.status === "paused" ? "agent.paused" : "agent.resumed",
+        actor: { type: "user", id: subject, name: "A teammate" },
+        entityType: "agent",
+        entityId: before._id,
+        entityTitle: (patch.name as string | undefined) ?? before.name,
+      });
+    }
   },
 });
 
@@ -714,7 +763,28 @@ export const remove = mutation({
   handler: async (ctx, { agentId }) => {
     const agent = await ctx.db.get(agentId);
     if (!agent) return;
-    await requireAgentManageAccess(ctx, agentId);
+    const { subject } = await requireAgentManageAccess(ctx, agentId);
+    // An agent Govern vouches for would be provisioned again by its next
+    // Admetos token; the block is what makes this removal stick.
+    if (agent.admetosAgentId && agent.parentType === "workspace") {
+      await blockAdmetosAgent(ctx, {
+        workspaceId: agent.parentId as Id<"workspaces">,
+        admetosAgentId: agent.admetosAgentId,
+        reason: "removed",
+        blockedBy: subject,
+      });
+    }
+    await revokeAdmetosAgentTokens(ctx, agentId);
+    // The registry's record of it ends too (ADR 0055): a tombstone, not a silence.
+    await emitEvent(ctx, {
+      scopeType: agent.parentType,
+      scopeId: agent.parentId,
+      type: "agent.removed",
+      actor: { type: "user", id: subject, name: "A teammate" },
+      entityType: "agent",
+      entityId: agent._id,
+      entityTitle: agent.name,
+    });
     const keys = await ctx.db
       .query("agentKeys")
       .withIndex("by_agent", (q) => q.eq("agentId", agentId))
@@ -801,6 +871,25 @@ export const remove = mutation({
   },
 });
 
+/**
+ * Let a removed Admetos agent back in: its next agent token provisions it
+ * again (read-only, like any first arrival). Owners and admins only.
+ */
+export const unblockAdmetosAgent = mutation({
+  args: { workspaceId: v.id("workspaces"), admetosAgentId: v.string() },
+  handler: async (ctx, { workspaceId, admetosAgentId }) => {
+    await requireScopeAccess(ctx, "workspace", workspaceId, "manage");
+    const rows = await ctx.db
+      .query("admetosAgentBlocks")
+      .withIndex("by_workspace_agent", (q) =>
+        q.eq("workspaceId", workspaceId).eq("admetosAgentId", admetosAgentId),
+      )
+      .collect();
+    for (const row of rows) await ctx.db.delete(row._id);
+    return { unblocked: rows.length > 0 };
+  },
+});
+
 export const revokeKey = mutation({
   args: { keyId: v.id("agentKeys") },
   handler: async (ctx, { keyId }) => {
@@ -833,6 +922,7 @@ export const _storeKey = internalMutation({
       keyHash: args.keyHash,
       keyPrefix: args.keyPrefix,
       createdAt: Date.now(),
+      source: "human",
     });
   },
 });

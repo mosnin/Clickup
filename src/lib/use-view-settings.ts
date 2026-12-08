@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useInsertionEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
@@ -14,6 +21,7 @@ import {
   writeViewSettingsToParams,
   type ViewSettings,
 } from "./view-settings";
+import { useClientValue } from "@/lib/use-client-value";
 
 // Per-list view customization state (see view-settings.ts for the contract).
 //
@@ -37,14 +45,22 @@ function storageKey(listId: string) {
   return `${STORAGE_PREFIX}${listId}`;
 }
 
-function readStored(listId: string): ViewSettings | null {
+function readStoredRaw(listId: string): string | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(storageKey(listId));
-    if (!raw) return null;
+    return window.localStorage.getItem(storageKey(listId));
+  } catch {
+    // Private mode or quota errors: fall back silently.
+    return null;
+  }
+}
+
+function parseStored(raw: string | null): ViewSettings | null {
+  if (!raw) return null;
+  try {
     return normalizeViewSettings(JSON.parse(raw));
   } catch {
-    // Private mode, quota errors, or a corrupt payload — fall back silently.
+    // A corrupt payload: fall back silently.
     return null;
   }
 }
@@ -86,10 +102,17 @@ export function useViewSettings(listId: string): UseViewSettings {
   const searchParams = useSearchParams();
   const { isAuthenticated } = useConvexAuth();
 
-  // localStorage can only be read after mount — reading it during render
-  // would desync the server-rendered HTML from the first client paint.
-  const [stored, setStored] = useState<ViewSettings | null>(null);
-  useEffect(() => setStored(readStored(listId)), [listId]);
+  // localStorage is read on the client only; reading it during hydration
+  // would desync the server-rendered HTML from the first client paint. A
+  // change made here since wins for the list it was made on.
+  const storedRaw = useClientValue(() => readStoredRaw(listId), null);
+  const fromStorage = useMemo(() => parseStored(storedRaw), [storedRaw]);
+  const [chosen, setStored] = useState<{
+    listId: string;
+    settings: ViewSettings;
+  } | null>(null);
+  const stored =
+    chosen && chosen.listId === listId ? chosen.settings : fromStorage;
 
   // `undefined` while the subscription is in flight, `null` when logged out
   // or when this user has no settings row yet. Both mean "don't know", never
@@ -119,7 +142,9 @@ export function useViewSettings(listId: string): UseViewSettings {
   const pending = useRef<{ listId: string; encoded: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const persistRef = useRef(persist);
-  persistRef.current = persist;
+  useInsertionEffect(() => {
+    persistRef.current = persist;
+  });
 
   const flush = useCallback(() => {
     if (timer.current) {
@@ -140,7 +165,7 @@ export function useViewSettings(listId: string): UseViewSettings {
 
   const commit = useCallback(
     (next: ViewSettings) => {
-      setStored(next);
+      setStored({ listId, settings: next });
       writeStored(listId, next);
       const params = writeViewSettingsToParams(
         new URLSearchParams(searchParams.toString()),

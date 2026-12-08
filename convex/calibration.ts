@@ -1,10 +1,13 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { requireIdentity, requireProjectAccess, requireScopeAccess } from "./_authz";
 import { resolveEnvelope } from "./dataStream";
 import { emitEvent } from "./events";
+import { checkClaimHorizon, levelOfNode } from "./_planLevels";
+import { readCascade, type GradedVerdict } from "../src/lib/plan-level";
+import { expectationVerdict, readClaim } from "./_admetosClaims";
 
 // Grading a decision against what it claimed.
 //
@@ -126,6 +129,7 @@ export const attach = mutation({
     if (args.dueAt <= Date.now()) {
       throw new ConvexError("A claim has to reach into the future");
     }
+    await checkClaimHorizon(ctx, decision, args.dueAt);
 
     const measured = await measure(ctx, decision.projectId, args.query);
     if (!measured) throw new ConvexError("That question can't be measured here");
@@ -156,6 +160,11 @@ export const detach = mutation({
       // Deleting a graded claim is how a team quietly stops being wrong. The
       // record of having been wrong is the entire point of the feature.
       throw new ConvexError("A claim that has been checked stays on the record");
+    }
+    if (readClaim((decision.expectation as { claim?: unknown } | undefined)?.claim)) {
+      // An agent's claim already went out as claim.made: taking it back here
+      // would leave it open in Admetos with no verdict ever coming.
+      throw new ConvexError("An agent's claim stays on the record until it is checked");
     }
     await ctx.db.patch(decisionId, {
       expectation: undefined,
@@ -213,6 +222,24 @@ export const gradeDue = internalMutation({
         // Out of the range for good.
         expectationDueAt: undefined,
       });
+
+      // An agent's claim gets its verdict on the bus, unevaluable included:
+      // a check that could not run is part of the record too. Graded by
+      // this measurement, never by the agent (convex/_admetosClaims.ts).
+      const claim = readClaim((decision.expectation as { claim?: unknown }).claim);
+      if (claim) {
+        const graded = expectationVerdict(claim, verdict, measured?.value, now);
+        await emitEvent(ctx, {
+          scopeType: decision.scopeType,
+          scopeId: decision.scopeId,
+          type: "claim.graded",
+          actor: { type: "system", id: "system", name: "operate" },
+          entityType: "project",
+          entityId: decision.projectId,
+          entityTitle: decision.body.slice(0, 120),
+          payload: { decisionId: decision._id, claim, verdict: graded },
+        });
+      }
 
       if (measured && verdict !== "unevaluable") {
         await emitEvent(ctx, {
@@ -298,6 +325,8 @@ export const forScope = query({
       decidedByName: string;
       expectation: unknown;
       outcome: { verdict: string; value: number; checkedAt: number } | null;
+      level: string;
+      cascade: Awaited<ReturnType<typeof cascadeFor>>;
     }[] = [];
 
     for (const row of rows) {
@@ -312,10 +341,64 @@ export const forScope = query({
         decidedByName: row.acceptedByName ?? row.authorName,
         expectation: row.expectation as unknown,
         outcome: row.outcome ?? null,
+        level: await levelOfNode(ctx, row),
+        cascade: await cascadeFor(ctx, row),
       });
       if (out.length >= limit) break;
     }
     return out;
+  },
+});
+
+/**
+ * A decision's claim read with the claims that served it (src/lib/plan-level.ts
+ * `readCascade`): did a missed strategy miss because the bet was wrong while
+ * the tactics under it held, or because the tactics missed too?
+ *
+ * The children are the live decisions on live questions whose `servesId` names
+ * this decision, in the same scope. Null when nothing serves it, which is
+ * every operational decision and most others: a reading with nothing under it
+ * would be a sentence about an absence.
+ */
+export async function cascadeFor(
+  ctx: QueryCtx,
+  decision: Doc<"planNodes">,
+): Promise<ReturnType<typeof readCascade> | null> {
+  const questions = (
+    await ctx.db
+      .query("planNodes")
+      .withIndex("by_serves", (q) => q.eq("servesId", decision._id))
+      .collect()
+  ).filter(
+    (q) => q.kind === "question" && q.retractedAt === undefined && q.scopeId === decision.scopeId,
+  );
+  if (questions.length === 0) return null;
+  const children: GradedVerdict[] = [];
+  for (const question of questions) {
+    const decisions = await ctx.db
+      .query("planNodes")
+      .withIndex("by_parent", (q) => q.eq("parentId", question._id))
+      .collect();
+    for (const d of decisions) {
+      if (d.kind !== "decision" || d.retractedAt !== undefined || d.expectation === undefined) continue;
+      children.push(d.outcome?.verdict ?? "pending");
+    }
+  }
+  return readCascade(decision.outcome?.verdict ?? "pending", children);
+}
+
+/** The cascade reading for one decision, access-checked like the plan. */
+export const cascade = query({
+  args: { decisionId: v.id("planNodes") },
+  handler: async (ctx, { decisionId }) => {
+    const decision = await ctx.db.get(decisionId);
+    if (!decision || decision.kind !== "decision" || !decision.projectId) return null;
+    try {
+      await requireProjectAccess(ctx, decision.projectId);
+    } catch {
+      return null;
+    }
+    return await cascadeFor(ctx, decision);
   },
 });
 

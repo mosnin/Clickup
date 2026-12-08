@@ -817,7 +817,7 @@ function Table({
                   cell would stop the title inside it from wrapping, and
                   `line-clamp` clips a wrapped line rather than an unwrapped
                   one. The title owns its own ending. */}
-              <td className="max-w-[14rem] py-1.5 pr-3">
+              <td className="max-w-56 py-1.5 pr-3">
                 {row.href ? (
                   <Link
                     className="tap-row group flex min-w-0 items-center"

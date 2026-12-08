@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useInsertionEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useMutation, useQuery } from "convex/react";
 import { AnimatePresence, motion } from "motion/react";
 import { api } from "@convex/_generated/api";
@@ -11,6 +18,7 @@ import { EASE, SPRING } from "@/components/motion";
 import { createAnimatable, scaled, type AnimatableObject } from "@/lib/anime";
 import { hoveredIndex, normalizeLayout } from "@/lib/screen-layout";
 import { cn } from "@/lib/utils";
+import { ReOrderDotsVertical } from "@/components/jiggicons";
 
 // The dock.
 //
@@ -83,7 +91,9 @@ export function AppDock() {
   }, [stored]);
 
   const orderRef = useRef(order);
-  orderRef.current = order;
+  useInsertionEffect(() => {
+    orderRef.current = order;
+  });
 
   const persist = useCallback(
     (next: string[]) => {
@@ -252,14 +262,7 @@ export function AppDock() {
             title="Drag to move the navigation"
             className="mb-0.5 flex h-10 w-5 flex-shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-muted-foreground/50 transition-colors hover:bg-muted hover:text-foreground active:cursor-grabbing"
           >
-            <svg viewBox="0 0 6 16" className="h-4 w-1.5" aria-hidden>
-              {[2, 8, 14].map((y) => (
-                <g key={y}>
-                  <circle cx="1" cy={y} r="1" fill="currentColor" />
-                  <circle cx="5" cy={y} r="1" fill="currentColor" />
-                </g>
-              ))}
-            </svg>
+            <ReOrderDotsVertical animate="none" aria-hidden className="size-4" />
           </span>
           {order.map((id) => {
             const item = ITEM_BY_ID.get(id);
@@ -273,17 +276,11 @@ export function AppDock() {
 
             const body = (
               <>
-                <Icon className="h-5 w-5" />
+                <Icon animate="none" variant={active ? "solid" : "outline"} className="size-5" />
                 {badge > 0 && (
                   <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-micro font-medium text-background">
                     {badge > 9 ? "9+" : badge}
                   </span>
-                )}
-                {active && (
-                  <span
-                    aria-hidden
-                    className="absolute -bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-foreground"
-                  />
                 )}
               </>
             );
@@ -309,7 +306,7 @@ export function AppDock() {
                 hold.current.timer = null;
               },
               className: cn(
-                "relative flex h-11 w-11 items-center justify-center rounded-xl transition-colors",
+                "relative flex size-11 items-center justify-center rounded-xl transition-colors",
                 active
                   ? "bg-accent text-foreground"
                   : "text-muted-foreground hover:text-foreground",
@@ -413,15 +410,6 @@ function AgentsPanel({ onClose }: { onClose: () => void }) {
         <ul className="mt-3 space-y-2">
           {all.slice(0, 10).map((a) => (
             <li key={a._id} className="flex items-center gap-2 text-xs">
-              <span
-                aria-hidden
-                className={cn(
-                  "h-1.5 w-1.5 flex-shrink-0 rounded-full",
-                  a.lastSeenAt && Date.now() - a.lastSeenAt < 120_000
-                    ? "bg-foreground"
-                    : "bg-muted-foreground/40",
-                )}
-              />
               <Link
                 href={`/dashboard/agents/${a._id}`}
                 onClick={onClose}
