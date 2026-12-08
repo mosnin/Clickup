@@ -4,47 +4,34 @@ import Link from "next/link";
 import { Bell, Menu, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useQuery } from "convex/react";
-import { motion } from "motion/react";
-import { SPRING } from "@/components/motion";
 import { api } from "@convex/_generated/api";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "@/components/ui/sidebar";
 import { UserAvatar } from "@/components/identity/user-avatar";
-import { PageTitle } from "@/components/dashboard/page-title";
+import { InViewHeader } from "@/components/dashboard/shell-frame";
 
-// Shell fusion (Phase H): the sticky contextual header every dashboard
-// surface mounts at its top — the Square-style shell's grammar expressed
-// in our tokens. Left: an optional glyph + the surface's name + quiet
-// context (counts, place). Right: the surface's actions (buttons, theme
-// toggle, avatar stacks). Sticks under the app's top edge inside the
-// scrolling main column.
-//
-// This intentionally replaces the old `title-rule` page headings on shell
-// surfaces — pages keep their own <h1> semantics via the `title` prop.
-//
 // Every dashboard route renders this as its top element (inside the single
 // SidebarProvider from dashboard/layout.tsx), so the mobile "open
 // navigation" trigger lives here rather than as a floating button — it
-// scrolls (and sticks) with the header instead of permanently overlapping
-// whatever the page put at its own top edge (M6).
+// sticks with the header instead of permanently overlapping whatever the
+// page put at its own top edge (M6).
 
-// ── The big title, and why it is a default rather than a prop ──────────────
+// ── The view header ─────────────────────────────────────────────────────
 //
-// Every inner page had chrome and no headline. All three design references
-// open a screen the same way — a quiet eyebrow, a large title, then the
-// content — and we had built the small half only, which is most of why Home
-// looked designed and the other twenty screens looked like a document. The
-// large half existed as `PageTitle` and had been adopted on seven pages in
-// four months, which is how you can tell that "add it to each page" was never
-// going to happen.
+// Adapted from yoji (Apache-2.0); see THIRD_PARTY_NOTICES.md.
 //
-// So it is on by default here: every surface that mounts a header gets a
-// headline, and the ones that genuinely should not — full-bleed editors, where
-// the document IS the title — say `headline={false}` once.
+// 52px on the window, above the card every signed-in screen lives in
+// (ShellFrame portals it there). Left, the screen's name (the page's one
+// <h1>) and a quiet line of context; right, the screen's controls and the
+// Inbox (search stays in the nav, beside ⌘K). It never scrolls, because it
+// is not in the scroll container. It replaced the floating capsule and the large headline under
+// it, and the old capsule's controls all live here.
 //
-// The `<h1>` moves with it. Two of them on one page is worse than a small
-// title, so the sticky bar's copy drops to a `<p>` exactly when the headline
-// is rendering the real one.
+// What used to be the headline's sentence (`description`) is kept as one
+// muted line under the header, because on several screens it is the
+// record's own description (a project's, an agent's) rather than copy about
+// the screen. `eyebrow` is accepted and not drawn: the nav's current row
+// already says where you are.
 
 export function PageHeader({
   icon: Icon,
@@ -54,7 +41,6 @@ export function PageHeader({
   className,
   children,
   headline = true,
-  eyebrow,
   description,
   headlineActions,
 }: {
@@ -65,118 +51,110 @@ export function PageHeader({
   /** Right-aligned action cluster. */
   actions?: ReactNode;
   className?: string;
-  /** Optional second row (tab strips, filter bars) inside the sticky area. */
+  /** A second row (tab strips, filter bars) under the header. It scrolls. */
   children?: ReactNode;
   /**
-   * The large title block under the sticky bar.
-   *
-   * `true` (the default) renders `title` at headline size. A node replaces the
-   * text — a rename affordance, a name beside a status chip. `false` is for
-   * full-bleed editors only.
+   * `false` is for full-bleed editors, which draw their own document title
+   * and take no description band. A node is drawn in the header in place of
+   * the title text.
    */
   headline?: boolean | ReactNode;
-  /** What this screen is FOR. Omit rather than restating the title. */
+  /** Kept for callers; the nav says where you are, so it is not drawn. */
   eyebrow?: ReactNode;
-  /** One line under the headline. */
+  /** One line under the header. */
   description?: ReactNode;
-  /**
-   * Actions that belong beside the headline rather than in the sticky bar.
-   *
-   * Most do not: an action that scrolls away is an action you have to scroll
-   * back for. This is for the ones that are about the title itself.
-   */
+  /** Actions about the title itself, drawn with the description. */
   headlineActions?: ReactNode;
 }) {
   const { toggleSidebar } = useSidebar();
-  const Heading = headline === false ? "h1" : "p";
+  const band =
+    headline !== false && (description || headlineActions) ? (
+      <div className="flex items-start justify-between gap-3">
+        {description ? (
+          <p className="min-w-0 max-w-2xl text-sm text-muted-foreground">
+            {description}
+          </p>
+        ) : null}
+        {headlineActions ? (
+          <div className="flex flex-shrink-0 items-center gap-2">
+            {headlineActions}
+          </div>
+        ) : null}
+      </div>
+    ) : null;
 
   return (
     <>
-    {/* ── The capsule ──────────────────────────────────────────────────────
-        The reference's welcome bar: one rounded-full capsule holding the
-        page's name on the left and its controls on the right, floating over
-        the content, WHITE even when the app is dark. That last part is the
-        whole trick — a light island on a dark window is what makes the bar
-        read as chrome that belongs to the product rather than to the page —
-        and `.ui-light-island` re-declares the light theme's tokens inside it
-        so everything a page passes in (buttons, chips, counts) is drawn with
-        values that work on white. In light mode the island is a no-op and the
-        capsule separates by hairline and shadow.
-
-        The sticky wrapper is OPAQUE. It was bg-background/80 + blur, and a
-        card scrolling under an 80% band doesn't read as "behind the chrome" —
-        it reads as two components overlapping, which is exactly the defect
-        report it earned. Chrome either owns its band completely or it isn't
-        chrome. */}
-    <div
-      className={cn(
-        "sticky top-0 z-20 -mx-4 -mt-6 bg-background px-4 pb-2 pt-3 sm:-mx-6 sm:px-6",
-        className,
-      )}
-    >
-      {/* Surface tokens, not a light island. The white-in-dark capsule was
-          taken from the reference and it read as a defect — "a massive light
-          strip at the top" — because unlike the reference we are not
-          pitch-black everywhere else: against our charcoal panels and lime
-          backdrop a huge white bar is a third loud thing, and Apple would
-          never open a dark surface with one. The capsule is chrome; chrome
-          wears the theme. */}
-      {/* Arrives from above and settles on the spring every other moving
-          thing in the app uses. It replays on route changes, which is the
-          point: the chrome greets each screen instead of being furniture. */}
-      <motion.div
-        initial={{ y: -14, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={SPRING}
-        className="flex min-h-12 items-center justify-between gap-x-3 rounded-full bg-card py-1.5 pl-4 pr-2 shadow-[var(--ui-shadow-md)]"
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <button
-            type="button"
-            aria-label="Open navigation"
-            onClick={toggleSidebar}
-            // The only way to the sidebar below `md`, so it keeps a real
-            // 44px-class target — drawn as one of the capsule's circular
-            // controls rather than as an invisible halo.
-            className="tap-target -ml-2 flex size-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-foreground md:hidden"
-          >
-            <Menu className="size-4" aria-hidden />
-          </button>
-          {Icon && (
-            <Icon
-              aria-hidden
-              className="size-4 flex-shrink-0 text-muted-foreground"
-            />
-          )}
-          <Heading className="truncate text-sm font-bold tracking-tight">
-            {title}
-          </Heading>
-          {context && (
-            <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-              {context}
-            </div>
-          )}
-        </div>
-        <div className="flex flex-shrink-0 items-center gap-2 min-w-0">
+      <InViewHeader>
+      <div data-view-header className={cn("ui-view-header", className)}>
+        <button
+          type="button"
+          aria-label="Open navigation"
+          onClick={toggleSidebar}
+          // The only way to the nav below `md`, so it keeps a real target.
+          className="tap-target -ml-1.5 flex size-8 flex-shrink-0 items-center justify-center rounded-full text-foreground hover:bg-muted md:hidden"
+        >
+          <Menu className="size-4" aria-hidden />
+        </button>
+        {Icon && (
+          <Icon
+            aria-hidden
+            className="size-4 flex-shrink-0 text-muted-foreground"
+          />
+        )}
+        <h1 className="min-w-0 truncate text-sm font-semibold tracking-tight">
+          {typeof headline === "boolean" ? title : headline}
+        </h1>
+        {context && (
+          <div className="hidden min-w-0 items-center gap-2 truncate text-sm text-muted-foreground sm:flex">
+            {context}
+          </div>
+        )}
+        <div className="ml-auto flex min-w-0 flex-shrink-0 items-center gap-1.5">
           {actions}
-          <CapsuleCluster />
+          <InboxBell />
         </div>
-      </motion.div>
-      {children && <div className="pt-2">{children}</div>}
-    </div>
-    {headline !== false && (
-      // Outside the sticky element on purpose: chrome sticks and stays small,
-      // the headline scrolls away and is allowed to be large. `mt-6` restores
-      // the gutter the header's own `-mt-6` cancelled.
-      <PageTitle
-        className="mt-6"
-        eyebrow={eyebrow}
-        title={headline === true ? title : headline}
-        description={description}
-        actions={headlineActions}
-      />
-    )}
+      </div>
+      </InViewHeader>
+      {children && (
+        <div className="ui-view-band -mx-4 -mt-6 mb-6 sm:-mx-6">{children}</div>
+      )}
+      {band}
     </>
+  );
+}
+
+/**
+ * The Inbox, from any screen: a bell with the number waiting on you.
+ *
+ * A count, never a dot: a dot says "something" and makes you go and look,
+ * the number says how much.
+ */
+export function InboxBell() {
+  const unreadMentions = useQuery(api.mentions.unreadCountForCurrent, {});
+  const unreadUpdates = useQuery(api.notificationCenter.unreadCount, {});
+  // Obligations count too. A badge that showed only mentions taught people
+  // that a quiet Inbox meant nothing was waiting — while four kinds of
+  // "your turn" sat behind it unread.
+  const waitingOnYou = useQuery(api.obligations.countForCurrentUser, {});
+  const unread =
+    (unreadMentions ?? 0) + (unreadUpdates ?? 0) + (waitingOnYou ?? 0);
+  return (
+    <Link
+      href="/dashboard/inbox"
+      aria-label={unread > 0 ? `Inbox, ${unread} unread` : "Inbox"}
+      className="tap-target relative flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-full px-2 text-foreground transition-colors hover:bg-muted"
+    >
+      <Bell aria-hidden className="size-4" />
+      {unread > 0 && (
+        <span
+          aria-hidden
+          className="ui-figure text-xs font-medium text-muted-foreground"
+        >
+          {unread > 99 ? "99+" : unread}
+        </span>
+      )}
+    </Link>
   );
 }
 
@@ -195,28 +173,9 @@ export function PageHeader({
  */
 export function CapsuleCluster() {
   const me = useQuery(api.users.current, {});
-  const unreadMentions = useQuery(api.mentions.unreadCountForCurrent, {});
-  const unreadUpdates = useQuery(api.notificationCenter.unreadCount, {});
-  // Obligations count too. A badge that showed only mentions taught people
-  // that a quiet Inbox meant nothing was waiting — while four kinds of
-  // "your turn" sat behind it unread.
-  const waitingOnYou = useQuery(api.obligations.countForCurrentUser, {});
-  const unread =
-    (unreadMentions ?? 0) + (unreadUpdates ?? 0) + (waitingOnYou ?? 0);
   return (
     <div className="flex items-center gap-1.5 pl-1">
-      <Link
-        href="/dashboard/inbox"
-        aria-label={unread > 0 ? `Inbox, ${unread} unread` : "Inbox"}
-        className="tap-target relative flex size-9 items-center justify-center rounded-full bg-background text-foreground transition-colors hover:bg-muted"
-      >
-        <Bell aria-hidden className="size-4" />
-        {unread > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-foreground px-1 text-center text-micro font-semibold leading-4 tabular-nums text-background">
-            {unread > 99 ? "99+" : unread}
-          </span>
-        )}
-      </Link>
+      <InboxBell />
       {/* A name can lag the row (webhook sync), and a cluster missing its
           avatar reads as broken chrome — fall back rather than vanish. */}
       {me ? (

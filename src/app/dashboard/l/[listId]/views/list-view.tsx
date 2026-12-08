@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { ChevronRight, Plus, X } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
@@ -23,6 +23,12 @@ import { TaskBadges } from "@/components/dashboard/task-badges";
 import { ChecklistChip } from "@/components/dashboard/checklist";
 import { Monogram } from "@/components/dashboard/monogram";
 import { taskPeekHref } from "@/components/dashboard/task-peek";
+import { GroupHeader, HiddenGroups } from "@/components/dashboard/list-group";
+import {
+  DateCell,
+  PriorityCell,
+  StatusCell,
+} from "@/components/dashboard/task-cells";
 import {
   PRIORITY_LABEL,
   PRIORITY_ORDER,
@@ -30,7 +36,7 @@ import {
 } from "@/components/dashboard/priority";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/errors";
-import { fromDateInputValue, toDateInputValue } from "@/lib/dates";
+import { toDateInputValue } from "@/lib/dates";
 import { parseQuickAdd } from "@/lib/quick-add";
 import { QuickAddChips } from "@/components/dashboard/quick-add-chips";
 import { useToast } from "@/components/toast";
@@ -181,52 +187,69 @@ export function ListView({
     );
   }
 
+  // Which groups are folded, hidden, or taking a new row. Local, like the
+  // fold of a section in any list: it is how this reader is looking right
+  // now, not a setting of the list.
+  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const [hiddenGroups, setHiddenGroups] = useState<Set<string>>(new Set());
+  const [addingTo, setAddingTo] = useState<string | null>(null);
+  const flip = (set: Set<string>, key: string) => {
+    const next = new Set(set);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  };
+
   return (
     <>
-      {/* @container so column visibility below answers "does THIS card have
-          room", never the viewport — a narrow group card on a wide screen
-          behaves the same as a phone, and vice versa. */}
-      <Card className="@container gap-0 overflow-hidden rounded-2xl py-0">
-        <CardContent className="px-0 py-0">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead scope="col" className="w-10">
-                  <Checkbox
-                    aria-label="Select all tasks"
-                    checked={
-                      shown.length > 0 && selectedVisible.length === shown.length
-                    }
-                    onCheckedChange={toggleAll}
-                  />
-                </TableHead>
-                <TableHead scope="col" className="w-10" />
-                {/* The row language's catalogue-number column — a header
-                    label would repeat what the numbers already say. */}
-                <TableHead scope="col" className="w-8" />
-                <TableHead
-                  scope="col"
-                  className="text-tiny font-semibold uppercase tracking-wider text-muted-foreground"
-                >
-                  Title
-                </TableHead>
-                {columns.map((c, i) => (
+      {/* The list draws straight on the card: no card inside a card. It runs
+          edge to edge, so its rows and group headers share the view header's
+          24px inset. @container so column visibility answers "does THIS list
+          have room", never the viewport. */}
+      <div className="ui-grouped @container -mx-4 sm:-mx-6">
+          <Table containerClassName="overflow-visible">
+            {/* An empty list has no columns to name: the empty line stands
+                alone. */}
+            {shown.length > 0 && (
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead scope="col" className="w-10">
+                    <Checkbox
+                      aria-label="Select all tasks"
+                      checked={
+                        shown.length > 0 && selectedVisible.length === shown.length
+                      }
+                      onCheckedChange={toggleAll}
+                    />
+                  </TableHead>
+                  <TableHead scope="col" className="w-10" />
+                  {/* The row language's catalogue-number column — a header
+                      label would repeat what the numbers already say. */}
+                  <TableHead scope="col" className="w-8" />
                   <TableHead
                     scope="col"
-                    key={c.key}
-                    className={cn(
-                      "truncate text-tiny font-semibold uppercase tracking-wider text-muted-foreground",
-                      i < 2 ? "hidden @sm:table-cell" : "hidden @md:table-cell",
-                    )}
+                    className="text-xs font-medium text-muted-foreground"
                   >
-                    {c.label}
+                    Title
                   </TableHead>
-                ))}
-                <TableHead scope="col" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.length === 0 && (
+                  {columns.map((c, i) => (
+                    <TableHead
+                      scope="col"
+                      key={c.key}
+                      className={cn(
+                        "truncate text-xs font-medium text-muted-foreground",
+                        i < 2 ? "hidden @sm:table-cell" : "hidden @md:table-cell",
+                      )}
+                    >
+                      {c.label}
+                    </TableHead>
+                  ))}
+                  <TableHead scope="col" />
+                </TableRow>
+              </TableHeader>
+            )}
+            {shown.length === 0 && (
+              <TableBody>
                 <TableRow className="hover:bg-transparent">
                   <TableCell
                     colSpan={columnCount}
@@ -237,40 +260,97 @@ export function ListView({
                       : "Nothing here yet. Add the first task below."}
                   </TableCell>
                 </TableRow>
-              )}
-              {shown.length > 0 &&
-                (groups === null
-                  ? shown.map((task, i) => renderRow(task, i))
-                  : groups.map((group) => {
-                    let cursor = 0;
-                    return (
-                      <Fragment key={group.key}>
-                        <GroupHeaderRow
-                          label={group.label}
-                          count={group.tasks.length}
-                          color={group.color}
-                          columnCount={columnCount}
-                        />
-                        {group.tasks.length === 0 ? (
-                          <TableRow className="hover:bg-transparent">
-                            <TableCell
-                              colSpan={columnCount}
-                              className="whitespace-normal py-3 pl-10 text-xs text-muted-foreground"
-                            >
+              </TableBody>
+            )}
+            {shown.length > 0 && groups === null && (
+              <TableBody>{shown.map((task, i) => renderRow(task, i))}</TableBody>
+            )}
+            {shown.length > 0 &&
+              groups !== null &&
+              groups
+                .filter((group) => !hiddenGroups.has(group.key))
+                .map((group) => {
+                  let cursor = 0;
+                  const open = !folded.has(group.key);
+                  // A new row can only be given a group the list can express
+                  // on create: a status.
+                  const canAdd =
+                    settings.group === "status" && !group.key.startsWith("__");
+                  return (
+                    <tbody
+                      key={group.key}
+                      className="ui-group"
+                      data-open={open}
+                    >
+                      <tr>
+                        <th
+                          scope="colgroup"
+                          colSpan={columnCount}
+                          className="ui-group-head"
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <GroupHeader
+                              label={group.label}
+                              count={group.tasks.length}
+                              open={open}
+                              onToggle={() =>
+                                setFolded((prev) => flip(prev, group.key))
+                              }
+                              onAdd={
+                                canAdd
+                                  ? () => {
+                                      setFolded((prev) => {
+                                        const next = new Set(prev);
+                                        next.delete(group.key);
+                                        return next;
+                                      });
+                                      setAddingTo(group.key);
+                                    }
+                                  : undefined
+                              }
+                              onHide={() =>
+                                setHiddenGroups((prev) => flip(prev, group.key))
+                              }
+                            />
+                          </span>
+                        </th>
+                      </tr>
+                      {open &&
+                        (group.tasks.length === 0 ? (
+                          <tr>
+                            <td colSpan={columnCount} className="ui-group-empty">
                               Nothing in {group.label.toLowerCase()}.
-                            </TableCell>
-                          </TableRow>
+                            </td>
+                          </tr>
                         ) : (
                           group.tasks.map((task) => renderRow(task, cursor++))
-                        )}
-                      </Fragment>
-                    );
-                    }))}
-            </TableBody>
+                        ))}
+                      {open && addingTo === group.key && (
+                        <tr>
+                          <td colSpan={columnCount} className="p-0">
+                            <NewTaskRow
+                              listId={listId}
+                              statusId={group.key as Id<"listStatuses">}
+                              autoFocus
+                              onDone={() => setAddingTo(null)}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  );
+                })}
           </Table>
+          {groups !== null && (
+            <HiddenGroups
+              names={groups
+                .filter((g) => hiddenGroups.has(g.key))
+                .map((g) => ({ key: g.key, label: g.label }))}
+              onShow={(key) => setHiddenGroups((prev) => flip(prev, key))}
+            />
+          )}
           <NewTaskRow listId={listId} />
-        </CardContent>
-      </Card>
+      </div>
 
       <BulkBar
         statuses={statuses}
@@ -414,39 +494,6 @@ function buildGroups(
     });
   }
   return groups;
-}
-
-function GroupHeaderRow({
-  label,
-  count,
-  color,
-  columnCount,
-}: {
-  label: string;
-  count: number;
-  color?: string;
-  columnCount: number;
-}) {
-  return (
-    // The same header-band language as a card's own header: a hairline
-    // underneath, breathing room on all sides, a micro-label rather than a
-    // headline — this band sits INSIDE the card, between rows, not atop it.
-    <TableRow className="hover:bg-transparent">
-      <TableCell
-        colSpan={columnCount}
-        className="whitespace-normal border-b border-border bg-muted/40 px-5 py-3.5"
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-tiny font-semibold uppercase tracking-wider text-muted-foreground">
-            {label}
-          </span>
-          <span className="ui-chip ui-figure flex-shrink-0 rounded-full px-2 py-0.5 text-tiny text-muted-foreground">
-            {count}
-          </span>
-        </span>
-      </TableCell>
-    </TableRow>
-  );
 }
 
 // Floating bulk-action bar: appears when tasks are selected. Complete, set
@@ -731,13 +778,12 @@ function TaskRow({
   function renderCell(key: string) {
     if (key === "status") {
       return (
-        <select
-          aria-label="Status"
-          value={task.statusId}
-          onChange={async (e) => {
-            const nextStatusId = e.currentTarget.value as Id<"listStatuses">;
+        <StatusCell
+          status={status}
+          statuses={statuses}
+          onChange={async (statusId) => {
             try {
-              await update({ taskId: task._id, statusId: nextStatusId });
+              await update({ taskId: task._id, statusId });
             } catch (err) {
               const raw = err instanceof Error ? err.message : String(err);
               const msg = raw
@@ -748,73 +794,32 @@ function TaskRow({
               toast(msg || "Couldn't update status", { kind: "error" });
             }
           }}
-          className="soft-field px-2 py-1 text-xs"
-          style={{
-            backgroundColor: status ? `${status.color}33` : undefined,
-          }}
-        >
-          {statuses.map((s) => (
-            <option key={s._id} value={s._id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
+        />
       );
     }
     if (key === "priority") {
       return (
-        <select
-          aria-label="Priority"
-          value={task.priority ?? ""}
-          onChange={(e) => {
-            const value = e.currentTarget.value;
-            // Explicit null clears the priority — undefined would be
-            // dropped from the wire and the clear silently ignored.
-            update({
-              taskId: task._id,
-              priority: (value || null) as TaskPriority | null,
-            });
-          }}
-          className="soft-field px-2 py-1 text-xs"
-        >
-          <option value="">None</option>
-          {PRIORITY_ORDER.map((p) => (
-            <option key={p} value={p}>
-              {PRIORITY_LABEL[p]}
-            </option>
-          ))}
-        </select>
+        <PriorityCell
+          priority={task.priority as TaskPriority | undefined}
+          onChange={(priority) => update({ taskId: task._id, priority })}
+        />
       );
     }
     if (key === "start") {
       return (
-        <input
-          type="date"
-          aria-label="Start date"
-          value={task.startDate ? toDateInputValue(task.startDate) : ""}
-          onChange={(e) =>
-            update({
-              taskId: task._id,
-              startDate: fromDateInputValue(e.currentTarget.value) ?? null,
-            })
-          }
-          className="soft-field px-2 py-1 text-xs"
+        <DateCell
+          label="Start date"
+          value={task.startDate}
+          onChange={(startDate) => update({ taskId: task._id, startDate })}
         />
       );
     }
     if (key === "due") {
       return (
-        <input
-          type="date"
-          aria-label="Due date"
-          value={task.dueDate ? toDateInputValue(task.dueDate) : ""}
-          onChange={(e) =>
-            update({
-              taskId: task._id,
-              dueDate: fromDateInputValue(e.currentTarget.value) ?? null,
-            })
-          }
-          className="soft-field px-2 py-1 text-xs"
+        <DateCell
+          label="Due date"
+          value={task.dueDate}
+          onChange={(dueDate) => update({ taskId: task._id, dueDate })}
         />
       );
     }
@@ -884,7 +889,7 @@ function TaskRow({
         }}
         data-slot="table-row"
         className={cn(
-          "border-b align-middle transition-colors hover:bg-muted/50",
+          "ui-group-row align-middle transition-colors",
           selected && "bg-accent hover:bg-accent",
         )}
       >
@@ -1132,7 +1137,7 @@ function ChildTaskRow({
       exit={{ opacity: 0, height: 0 }}
       transition={{ duration: 0.25, ease: EASE }}
       data-slot="table-row"
-      className="border-b bg-muted/20 align-middle"
+      className="ui-group-row bg-muted/20 align-middle"
     >
       <TableCell />
       {/* Placeholder matching the parent row's index column, so a subtask's
@@ -1217,7 +1222,19 @@ function ChildTaskRow({
   );
 }
 
-function NewTaskRow({ listId }: { listId: Id<"lists"> }) {
+function NewTaskRow({
+  listId,
+  statusId,
+  autoFocus,
+  onDone,
+}: {
+  listId: Id<"lists">;
+  /** Create it in this status: the group it was asked for from. */
+  statusId?: Id<"listStatuses">;
+  autoFocus?: boolean;
+  /** Called after a create, and on Escape. */
+  onDone?: () => void;
+}) {
   const [title, setTitle] = useState("");
   const create = useMutation(api.tasks.create);
   const { toast } = useToast();
@@ -1236,8 +1253,10 @@ function NewTaskRow({ listId }: { listId: Id<"lists"> }) {
         title: parsed.title,
         dueDate: parsed.dueDate,
         priority: parsed.priority,
+        statusId,
       });
       setTitle("");
+      onDone?.();
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
       const msg = raw.split("Uncaught Error:").pop()?.split("\n")[0]?.trim();
@@ -1248,7 +1267,13 @@ function NewTaskRow({ listId }: { listId: Id<"lists"> }) {
   }
 
   return (
-    <form onSubmit={submit} className="border-t border-border px-5 py-3">
+    <form
+      onSubmit={submit}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onDone?.();
+      }}
+      className={cn(statusId ? "py-1.5 pl-6 pr-3.5" : "px-6 py-3")}
+    >
       <div className="flex items-center gap-2">
         <Plus className="size-4 text-muted-foreground" aria-hidden />
         <input
@@ -1257,6 +1282,8 @@ function NewTaskRow({ listId }: { listId: Id<"lists"> }) {
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Add a task… try “ship the deck tomorrow !high”"
           disabled={pending}
+          autoFocus={autoFocus}
+          aria-label={statusId ? "New task title" : undefined}
           className="flex-1 bg-transparent text-sm focus:outline-none disabled:opacity-50"
         />
         <Button

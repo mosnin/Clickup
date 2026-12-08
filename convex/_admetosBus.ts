@@ -9,7 +9,7 @@ import {
   type Link,
   type ObjectCard,
 } from "./_admetosObjects";
-import { readClaim, type OperateClaim, type OperateVerdict } from "./_admetosClaims";
+import { readClaim, readCorrection, type CorrectionClaim, type CorrectionVerdict, type OperateClaim, type OperateVerdict } from "./_admetosClaims";
 
 // Publishing to the Admetos event bus. Pure: no Convex context, every network
 // call goes through an injected fetch, so the whole path runs offline in a
@@ -395,8 +395,9 @@ export function busObject(
           ...(c.verdict ? { state: "graded", outcome: c.verdict.outcome } : { state: "open" }),
         },
         links: [
-          { rel: "about", ...operateRef("decision", c.decisionId) },
-          { rel: "part_of", ...operateRef("project", row.entityId) },
+          { rel: "about", ...operateRef(c.about.kind, c.about.id) },
+          // A decision's claim is filed under its project (the event's entity); a task's is about the task alone.
+          ...(c.about.kind === "decision" ? [{ rel: "part_of" as const, ...operateRef("project", row.entityId) }] : []),
         ],
       };
     }
@@ -408,18 +409,24 @@ export function busObject(
 /** A claim event's stored payload, or null when it is not one this app wrote. */
 function claimPayload(
   row: BusEventRow,
-): { decisionId: string; claim: OperateClaim; verdict?: OperateVerdict } | null {
+): { about: { kind: "decision" | "task"; id: string }; claim: OperateClaim | CorrectionClaim; verdict?: OperateVerdict | CorrectionVerdict } | null {
   const p =
     row.payload && typeof row.payload === "object"
       ? (row.payload as Record<string, unknown>)
       : {};
+  // A correction (ADR 0056): about the agent's own work, a decision or a task.
+  const work = p.work as { kind?: unknown; id?: unknown } | undefined;
+  if (row.type === "claim.graded" && work && (work.kind === "decision" || work.kind === "task") && str(work.id)) {
+    const c = readCorrection(p.claim, p.verdict);
+    return c ? { about: { kind: work.kind, id: str(work.id)! }, ...c } : null;
+  }
   const decisionId = str(p.decisionId);
   const claim = readClaim(p.claim);
   if (!decisionId || !claim) return null;
-  if (row.type === "claim.made") return { decisionId, claim };
+  if (row.type === "claim.made") return { about: { kind: "decision", id: decisionId }, claim };
   const verdict = p.verdict as OperateVerdict | undefined;
   if (!verdict || typeof verdict !== "object" || verdict.claim !== claim.id) return null;
-  return { decisionId, claim, verdict };
+  return { about: { kind: "decision", id: decisionId }, claim, verdict };
 }
 
 /**

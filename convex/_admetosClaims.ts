@@ -185,3 +185,85 @@ export function readClaim(raw: unknown): OperateClaim | null {
   if (typeof c.madeAt !== "string" || typeof c.dueAt !== "string") return null;
   return c as OperateClaim;
 }
+
+// ── Corrections (Admetos ADR 0056) ──────────────────────────────────────
+//
+// A person undoing an Admetos agent's work grades it: a `claim.graded` whose
+// verdict is `refuted`, about the claim every agent write implicitly makes
+// ("this stands"). Copied from `correctionClaim` in @admetos/contracts
+// (corrections.ts). Operate has two:
+// - `reject`: a person retracts a plan decision an agent made.
+// - `revert`: a person puts a task back to what it was before an agent's
+//   change, when nothing else changed it since (tasks.revertAgentChange).
+// The claim id comes from the kind and the work only, so correcting the same
+// work the same way twice is one correction; the record also stamps the first
+// correction (`correctedAt`), so it is published once.
+
+export type CorrectionKind = "reject" | "revert";
+/** `CORRECTION_WINDOW_DAYS` in @admetos/contracts. */
+export const CORRECTION_WINDOW_MS = 30 * 86_400_000;
+
+export type CorrectionClaim = Omit<OperateClaim, "check" | "capability"> & {
+  check: { kind: "attest"; attester: { kind: "person"; role: "reviewer" } };
+};
+export type CorrectionVerdict = {
+  version: 1;
+  claim: string;
+  outcome: "refuted";
+  grader: { kind: "person"; id: string };
+  observed: false;
+  evidence: [];
+  at: string;
+};
+
+const STATEMENTS: Record<CorrectionKind, string> = {
+  revert: "The agent's change stands",
+  reject: "The agent's decision is kept",
+};
+
+/**
+ * The claim and refuting verdict of a correction, or null when it is not one
+ * Operate may publish: an agent Admetos does not know, a work id too long to
+ * name, or a correction outside the window. `by` is the person's identity
+ * subject (their Admetos `sub` when they signed in with Admetos): never a
+ * name or an address.
+ */
+export function correctionClaim(c: {
+  kind: CorrectionKind;
+  work: { kind: "decision" | "task"; id: string };
+  agent: string;
+  workAt: number;
+  at: number;
+  by: string;
+}): { claim: CorrectionClaim; verdict: CorrectionVerdict } | null {
+  if (!AGENT_ID.test(c.agent)) return null;
+  if (c.at < c.workAt || c.at > c.workAt + CORRECTION_WINDOW_MS) return null;
+  const localId = `correction.${c.kind}.${c.work.kind}.${c.work.id}`;
+  if (!APP_IDENTIFIER.test(localId)) return null;
+  const id = operateUrn("claim", localId);
+  return {
+    claim: {
+      version: CLAIM_VERSION,
+      id,
+      subject: operateUrn(c.work.kind, c.work.id),
+      claimant: { kind: "agent", id: c.agent },
+      delegation: [],
+      statement: STATEMENTS[c.kind],
+      check: { kind: "attest", attester: { kind: "person", role: "reviewer" } },
+      madeAt: new Date(c.workAt).toISOString(),
+      dueAt: new Date(c.workAt + CORRECTION_WINDOW_MS).toISOString(),
+    },
+    verdict: { version: CLAIM_VERSION, claim: id, outcome: "refuted", grader: { kind: "person", id: c.by }, observed: false, evidence: [], at: new Date(c.at).toISOString() },
+  };
+}
+
+/** A stored correction read back, or null: only what `correctionClaim` wrote passes. */
+export function readCorrection(raw: unknown, verdict: unknown): { claim: CorrectionClaim; verdict: CorrectionVerdict } | null {
+  if (!raw || typeof raw !== "object" || !verdict || typeof verdict !== "object") return null;
+  const c = raw as Partial<CorrectionClaim>;
+  const v = verdict as Partial<CorrectionVerdict>;
+  if (c.version !== CLAIM_VERSION || typeof c.id !== "string" || !/^urn:admetos:operate:claim:correction\.(reject|revert)\./.test(c.id)) return null;
+  if (!c.claimant || c.claimant.kind !== "agent" || !AGENT_ID.test(c.claimant.id)) return null;
+  if (c.check?.kind !== "attest" || v.outcome !== "refuted" || v.claim !== c.id || v.grader?.kind !== "person") return null;
+  return { claim: c as CorrectionClaim, verdict: v as CorrectionVerdict };
+}

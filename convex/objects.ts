@@ -102,10 +102,15 @@ export const locate = query({
         case "question":
         case "decision":
           return await locatePlanNode(ctx, id, kind);
-        case "claim":
+        case "claim": {
+          // A correction (ADR 0056): `correction.<kind>.<decision|task>.<id>`,
+          // opened where the corrected work is.
+          const corr = /^correction\.(?:reject|revert)\.(decision|task)\.(.+)$/.exec(id);
+          if (corr) return corr[1] === "task" ? await locateTask(ctx, corr[2]!) : await locatePlanNode(ctx, corr[2]!, "decision");
           // `<decisionId>.<madeAt>` (convex/_admetosClaims.ts): a claim is
           // read on the plan of the decision it was made about.
           return await locatePlanNode(ctx, id.split(".")[0] ?? "", "decision");
+        }
         default:
           return null;
       }

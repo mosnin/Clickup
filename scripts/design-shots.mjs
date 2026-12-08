@@ -186,7 +186,7 @@ async function shootHome(width, label, query = "") {
   await p.goto(`http://127.0.0.1:4599/home.html${query}`);
   await p.waitForTimeout(2500);
   const h = await p.evaluate(() => {
-    const el = document.querySelector('[data-slot="sidebar-inset"]');
+    const el = document.querySelector('[data-shell-card]') ?? document.querySelector('[data-slot="sidebar-inset"]');
     return Math.ceil(el ? el.scrollHeight : document.body.scrollHeight);
   });
   const height = Math.max(h + 32, 900);
@@ -426,7 +426,7 @@ async function shootOnlyWhenList(width, label) {
     await p.waitForTimeout(850);
     await p.mouse.up();
   } else {
-    await p.getByRole("button", { name: "Customise", exact: true }).last().click();
+    await p.getByRole("button", { name: "Customize", exact: true }).last().click();
   }
   await p.waitForTimeout(900);
   const list = p.getByText("Only here sometimes");

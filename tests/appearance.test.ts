@@ -47,7 +47,7 @@ describe("defaults", () => {
     expect(tokens["--ui-font-scale"]).toBe("1.000");
     expect(tokens["--ui-motion-scale"]).toBe("1.000");
     expect(tokens["--ui-pad"]).toBe("1.25rem");
-    expect(tokens["--ui-sidebar-width"]).toBe("16.00rem");
+    expect(tokens["--ui-sidebar-width"]).toBe("14.75rem");
     // Shadows are written against tokens the stylesheet owns per theme, not
     // against literal rgb: a near-black shadow on a near-black surface is
     // invisible, and this function cannot know which theme is on.
