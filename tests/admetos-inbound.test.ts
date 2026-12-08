@@ -2254,14 +2254,17 @@ describe("Admetos teams (ADR 0042, 0044)", () => {
         .sort(),
     );
 
-  it("asks the team when a call is held, and the admins when it is escalated to them", async () => {
+  it("asks the team when a call is held, and when it is escalated withdraws that and asks the admins", async () => {
     const { ws, task } = await heldForDesign(1);
     // Held for Design: Bob and Cat are asked, Ada (not in Design) is not.
     expect(await asked()).toEqual([BOB, CAT].sort());
     await t.run(async (ctx) => {
       const ada = (await ctx.db.query("memberships").collect()).find((m) => m.workspaceId === ws && m.userClerkId === ADA)!;
       await ctx.db.patch(ada._id, { role: "admin" });
-      for (const n of await ctx.db.query("notifications").collect()) await ctx.db.delete(n._id);
+      // Bob has read his; an unrelated notice of his must survive the escalation.
+      const bobs = (await ctx.db.query("notifications").collect()).find((n) => n.userClerkId === BOB)!;
+      await ctx.db.patch(bobs._id, { readAt: Date.now() });
+      await ctx.db.insert("notifications", { userClerkId: BOB, type: "assignment", title: "Someone assigned you a task", href: bobs.href, createdAt: Date.now() });
     });
     const escalated = (id: string) => ({
       ...envelope(GOVERN_CALL_APPROVAL_ESCALATED, { handle: HANDLE, team: DESIGN, reason: "team_unreachable", needs: [{ count: 1, approvers: ["person"], role: "admin" }] }),
@@ -2269,9 +2272,12 @@ describe("Admetos teams (ADR 0042, 0044)", () => {
       subject: CALL_URN,
     });
     expect((await deliver(escalated("evt_esc_a"))).status).toBe(204);
-    // The admins who must now decide get the notice a held call gives; the team does not again.
+    // The admins who must now decide get the notice a held call gives; the team's notices,
+    // read or not, are withdrawn, since none of them can give the approval any more.
     expect(await asked()).toEqual([ADA]);
-    const notice = await t.run(async (ctx) => (await ctx.db.query("notifications").collect())[0]!);
+    const bobsLeft = await t.run(async (ctx) => (await ctx.db.query("notifications").collect()).filter((n) => n.userClerkId === BOB).map((n) => n.type));
+    expect(bobsLeft).toEqual(["assignment"]);
+    const notice = await t.run(async (ctx) => (await ctx.db.query("notifications").collect()).find((n) => n.type === "approval")!);
     expect(notice).toMatchObject({ title: "Govern needs your approval", body: task.title });
     // A redelivery asks nobody again.
     await deliver(escalated("evt_esc_b"));

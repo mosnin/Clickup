@@ -2922,7 +2922,10 @@ export default defineSchema({
     href: v.optional(v.string()),
     readAt: v.optional(v.number()),
     createdAt: v.number(),
-  }).index("by_user", ["userClerkId", "createdAt"]),
+  })
+    .index("by_user", ["userClerkId", "createdAt"])
+    // Finds the notices about one task, so a held call's can be withdrawn (askApprovers).
+    .index("by_href_type", ["href", "type"]),
 
   // Task file attachments. Bytes live in Convex file storage; rows are
   // metadata. Deleted with their task.
