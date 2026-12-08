@@ -12,7 +12,8 @@ import {
 import type { JiggiconHandle } from "jiggicons-react";
 import { playIcon } from "@/lib/icon-play";
 import { CheckmarkCircle, Delete, Dismiss, DismissCircle, Info } from "@/components/jiggicons";
-import { AnimatePresence, motion, SPRING } from "@/components/motion";
+import { AnimatePresence, EASE, motion } from "@/components/motion";
+import { scaled } from "@/lib/anime";
 import { iconSound } from "@/lib/sound";
 
 // App-wide toast system. One stack, bottom-center, popover-surface pills —
@@ -130,20 +131,29 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <motion.div
               key={t.id}
               layout
-              initial={{ opacity: 0, y: 16, scale: 0.96 }}
+              // Transitions.dev toast timing on Operate's EASE: it rises,
+              // sharpens and settles over 350ms, and leaves over 250ms,
+              // both scaled by the person's motion setting.
+              initial={{ opacity: 0, y: 16, scale: 0.97, filter: "blur(2px)" }}
               // The Amicro error shake: a refusal arrives and SHAKES ITS
               // HEAD, which reads across the room where a red icon needs a
               // second look. Successes keep the plain rise.
               animate={
                 t.kind === "error"
-                  ? { opacity: 1, y: 0, scale: 1, x: [0, -10, 10, -8, 8, -4, 4, 0] }
-                  : { opacity: 1, y: 0, scale: 1 }
+                  ? { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", x: [0, -10, 10, -8, 8, -4, 4, 0] }
+                  : { opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }
               }
-              exit={{ opacity: 0, y: 8, scale: 0.97 }}
+              exit={{
+                opacity: 0,
+                y: 8,
+                scale: 0.97,
+                filter: "blur(2px)",
+                transition: { duration: scaled(250) / 1000, ease: EASE },
+              }}
               transition={
                 t.kind === "error"
-                  ? { ...SPRING, x: { duration: 0.5 } }
-                  : SPRING
+                  ? { duration: scaled(350) / 1000, ease: EASE, x: { duration: scaled(500) / 1000 } }
+                  : { duration: scaled(350) / 1000, ease: EASE }
               }
               className="pointer-events-auto flex max-w-md items-center gap-2.5 rounded-lg border border-border bg-popover py-2 pl-4 pr-2 text-sm text-popover-foreground shadow-lg"
             >

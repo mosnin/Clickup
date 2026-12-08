@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Checkmark, Copy } from "@/components/jiggicons";
+import { CopyButton } from "@/components/dashboard/copy-button";
 import {
   snippetFor,
   type AgentRuntime,
@@ -38,7 +38,6 @@ export function ConnectSnippet({
   className?: string;
 }) {
   const [runtime, setRuntime] = useState<AgentRuntime>("claude");
-  const [copied, setCopied] = useState(false);
   // Apex 308s POSTs. A snippet copied on the apex host must still
   // point the runtime at www.
   const url = useClientValue(
@@ -72,22 +71,12 @@ export function ConnectSnippet({
         <pre className="overflow-x-auto overscroll-x-contain rounded-xl bg-muted p-3.5 text-xs leading-relaxed">
           <code>{snippet}</code>
         </pre>
-        <button
-          type="button"
-          aria-label="Copy configuration"
-          onClick={async () => {
-            await navigator.clipboard.writeText(snippet);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-          }}
+        <CopyButton
+          value={snippet}
+          name="Copy configuration"
+          iconClassName="size-3.5"
           className="absolute right-2 top-2 inline-flex size-7 items-center justify-center rounded-lg bg-background/80 text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground"
-        >
-          {copied ? (
-            <Checkmark className="size-3.5 text-positive" />
-          ) : (
-            <Copy className="size-3.5" />
-          )}
-        </button>
+        />
       </div>
 
       <p className="text-xs leading-relaxed text-muted-foreground">
