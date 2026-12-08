@@ -7,7 +7,12 @@ import { normalizeOfficialMcpResource } from "./_oauthResource";
 import { validRedirectUri } from "./_oauthRedirect";
 import {
   consumeRateLimit,
+  CREDENTIAL_FAILURE_RULE,
   DCR_REGISTRATION_RULE,
+  peekRateLimit,
+  proxiedSubject,
+  noteTripped,
+  takeRateLimit,
 } from "./_rateLimit";
 
 const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
@@ -196,6 +201,35 @@ async function canUseAgent(
   // letting any member select the agent would be a privilege escalation.
   return workspace?.ownerClerkId === subject && membership !== null;
 }
+
+// Refused grants at /oauth/token, per address (ADR 0062), in the same bucket
+// as unknown bearers at /api/mcp: one address, one budget for failing
+// credentials. The gate refuses before the grant only for an address our
+// own route vouched for (proxiedSubject); the count answers how long to wait
+// once a failure spent it, so the route can answer 429 instead of 400.
+const failureSourceArgs = {
+  clientIp: v.optional(v.string()),
+  proxySecret: v.optional(v.string()),
+};
+
+export const credentialGate = query({
+  args: failureSourceArgs,
+  handler: async (ctx, { clientIp, proxySecret }): Promise<number | null> => {
+    const { subject, verified } = proxiedSubject(clientIp, proxySecret);
+    if (!verified) return null;
+    return peekRateLimit(ctx, CREDENTIAL_FAILURE_RULE, subject);
+  },
+});
+
+export const countCredentialFailure = mutation({
+  args: failureSourceArgs,
+  handler: async (ctx, { clientIp, proxySecret }): Promise<number | null> => {
+    const { subject } = proxiedSubject(clientIp, proxySecret);
+    const taken = await takeRateLimit(ctx, CREDENTIAL_FAILURE_RULE, subject);
+    noteTripped(taken, CREDENTIAL_FAILURE_RULE, "oauth_token");
+    return taken.ok ? null : taken.retryAfterSeconds;
+  },
+});
 
 export const registerClient = mutation({
   args: {

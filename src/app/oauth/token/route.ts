@@ -6,6 +6,7 @@ import {
   deviceErrorCode,
   oauthBasicClientId,
   oauthConvexClient,
+  oauthCorsHeaders,
   oauthError,
   oauthFields,
   oauthOptions,
@@ -16,6 +17,13 @@ import {
   servingMcpUrl,
 } from "@/lib/oauth-server";
 import { validateMcpResource } from "@/lib/oauth-resource";
+import {
+  bodyTooLarge,
+  cappedRequest,
+  failureSource,
+  OAUTH_BODY_CAP,
+  rateLimited,
+} from "@/lib/rate-limit";
 
 // What to tell the agent alongside each RFC error code. The code is what a
 // runtime branches on; this is what a person reads in a log when their agent
@@ -110,7 +118,40 @@ async function deviceGrant(deviceCode: string, request: Request) {
   );
 }
 
-export async function POST(request: Request) {
+// Every grant through one gate (ADR 0062): a body over 16 KiB is never
+// read, an address that has spent its failing credentials is turned away
+// before the grant runs, and a grant refused as invalid counts against it.
+export async function POST(original: Request) {
+  const request = await cappedRequest(original, OAUTH_BODY_CAP);
+  if (!request) return bodyTooLarge(oauthCorsHeaders(original));
+  const source = failureSource(request);
+  const client = oauthConvexClient();
+  const wait = await client
+    .query(api.oauth.credentialGate, source)
+    .catch(() => null);
+  if (wait) return rateLimited(wait, { headers: oauthCorsHeaders(request) });
+  const response = await grant(request);
+  if (!(await refusedCredential(response))) return response;
+  const spent = await client
+    .mutation(api.oauth.countCredentialFailure, source)
+    .catch(() => null);
+  return spent
+    ? rateLimited(spent, { headers: oauthCorsHeaders(request) })
+    : response;
+}
+
+/** A grant refused for its credential: an unknown, used or expired code, token or device code, or no client. */
+async function refusedCredential(response: Response): Promise<boolean> {
+  if (response.status === 401) return true;
+  if (response.status !== 400) return false;
+  const body = (await response
+    .clone()
+    .json()
+    .catch(() => null)) as { error?: unknown } | null;
+  return body?.error === "invalid_grant";
+}
+
+async function grant(request: Request) {
   // RFC 8628 posts form-encoded; an agent hand-rolling this with curl will
   // reach for JSON. Accept both — see /oauth/device for the same reasoning.
   const field = await oauthFields(request);

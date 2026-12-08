@@ -20,6 +20,13 @@ import { STYLE_ENUMS } from "@/lib/component-style";
 import { mcpWwwAuthenticate, oauthResource } from "@/lib/oauth-server";
 import { applyMcpCors, applyOperateAuthorization } from "@/lib/oauth-slash";
 import { admetosTokenGate, type AdmetosGate } from "@/lib/admetos/agent-token";
+import {
+  bodyTooLarge,
+  cappedRequest,
+  failureSource,
+  MCP_BODY_CAP,
+  rateLimited,
+} from "@/lib/rate-limit";
 import { continueTrace, logAdmetosRequest } from "@convex/_admetosBus";
 import {
   isReceiptId,
@@ -3204,7 +3211,7 @@ const admetosHandler = createOperateMcpHandler("admetos");
 // an Admetos agent's call, only in the contract's shape, and only as a
 // reference a claim names, never as anything that decides access.
 function withAgentAuth(mcpHandler: (req: Request) => Promise<Response>) {
-  return withMcpAuth(
+  const authenticated = withMcpAuth(
     mcpHandler,
     async (req, bearerToken) => {
       if (!bearerToken) return undefined;
@@ -3213,16 +3220,23 @@ function withAgentAuth(mcpHandler: (req: Request) => Promise<Response>) {
         continueTrace(req.headers.get("traceparent")).traceId,
       );
       try {
-        const me = await convexClient().mutation(
-          asMutation(api.agentApi.connect),
+        const me = (await convexClient().mutation(
+          asMutation(api.agentApi.connectFrom),
           {
             apiKey,
             resource: oauthResource(),
+            ...failureSource(req),
           },
-        );
+        )) as
+          | { agentId: string }
+          | { refused: true; retryAfterSeconds?: number };
+        if ("refused" in me) {
+          if (me.retryAfterSeconds) limited.set(req, me.retryAfterSeconds);
+          return undefined;
+        }
         return {
           token: apiKey,
-          clientId: (me as { agentId: string }).agentId,
+          clientId: me.agentId,
           scopes: [],
         };
       } catch {
@@ -3231,7 +3245,18 @@ function withAgentAuth(mcpHandler: (req: Request) => Promise<Response>) {
     },
     { required: true },
   );
+  // An address that has spent its failing credentials (ADR 0062) is told how
+  // long to wait, instead of another 401 it would retry at once.
+  return async (req: Request) => {
+    const response = await authenticated(req);
+    const wait = limited.get(req);
+    if (!wait || response.status !== 401) return response;
+    return rateLimited(wait, { rpcId: null });
+  };
 }
+
+// Requests the credential gate turned away, with the wait to report.
+const limited = new WeakMap<Request, number>();
 const authHandler = withAgentAuth(handler);
 const anthropicAuthHandler = withAgentAuth(anthropicHandler);
 const chatgptAuthHandler = withAgentAuth(chatgptHandler);
@@ -3246,11 +3271,17 @@ function withCors(req: Request, response: Response) {
   return applyMcpCors(req, response);
 }
 
-async function guarded(req: Request): Promise<Response> {
-  const { pathname, searchParams } = new URL(req.url);
+async function guarded(original: Request): Promise<Response> {
+  const { pathname, searchParams } = new URL(original.url);
   if (pathname !== "/api/mcp") {
     return new Response("Not found", { status: 404 });
   }
+  // One JSON-RPC message is small; a body over 1 MiB is never read (ADR 0062).
+  const req =
+    original.method === "POST"
+      ? await cappedRequest(original, MCP_BODY_CAP)
+      : original;
+  if (!req) return withCors(original, bodyTooLarge());
   // An Admetos access token (a JWT bearer) is verified here, offline, and
   // registered with Convex. An agent's token is then the agent's credential
   // like a `cua_` key and every tool below takes the same path; a person's

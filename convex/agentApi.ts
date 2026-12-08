@@ -5,6 +5,13 @@ import {
   query,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
+import {
+  CREDENTIAL_FAILURE_RULE,
+  peekRateLimit,
+  proxiedSubject,
+  noteTripped,
+  takeRateLimit,
+} from "./_rateLimit";
 import { notify } from "./notificationCenter";
 import {
   neighbourhood,
@@ -682,36 +689,84 @@ export const whoami = query({
 // explicit heartbeats, so Mission Control should reflect it immediately.
 export const connect = mutation({
   args: { apiKey: v.string(), resource: v.optional(v.string()) },
-  handler: async (ctx, { apiKey, resource }) => {
-    const { agent } = await requireAgentByKey(ctx, apiKey, "read", resource);
-    const firstConnection = agent.lastSeenAt === undefined;
-    const now = Date.now();
-    // Authentication runs for every MCP request. Keep presence responsive
-    // without turning a busy tool session into a write per tool call.
-    if (
-      firstConnection ||
-      agent.lastConnectedAt === undefined ||
-      now - agent.lastConnectedAt >= 30_000
-    ) {
-      await ctx.db.patch(agent._id, {
-        lastSeenAt: now,
-        lastConnectedAt: now,
-      });
+  handler: async (ctx, { apiKey, resource }) =>
+    connectAgent(ctx, apiKey, resource),
+});
+
+// /api/mcp's way in (ADR 0062): connect, and count a credential that fails
+// against the address the route read. A failure is answered, not thrown, so
+// its count commits; nothing before the key lookup writes, so catching
+// "Invalid API key" leaves no half-done work behind. A verified address that
+// has spent its failures is refused before the lookup (one indexed read);
+// an unverified one only has its failures refused, so nobody can lock a
+// stranger out by naming their address (proxiedSubject).
+export const connectFrom = mutation({
+  args: {
+    apiKey: v.string(),
+    resource: v.optional(v.string()),
+    clientIp: v.optional(v.string()),
+    proxySecret: v.optional(v.string()),
+  },
+  handler: async (
+    ctx,
+    { apiKey, resource, clientIp, proxySecret },
+  ): Promise<
+    | { agentId: Id<"agents">; name: string }
+    | { refused: true; retryAfterSeconds?: number }
+  > => {
+    const { subject, verified } = proxiedSubject(clientIp, proxySecret);
+    if (verified) {
+      const wait = await peekRateLimit(ctx, CREDENTIAL_FAILURE_RULE, subject);
+      if (wait !== null) return { refused: true, retryAfterSeconds: wait };
     }
-    if (firstConnection) {
-      await emitEvent(ctx, {
-        scopeType: agent.parentType,
-        scopeId: agent.parentId,
-        type: "agent.connected",
-        actor: agentActor(agent),
-        entityType: "agent",
-        entityId: agent._id,
-        entityTitle: agent.name,
-      });
+    try {
+      return await connectAgent(ctx, apiKey, resource);
+    } catch (error) {
+      if (!(error instanceof ConvexError) || error.data !== "Invalid API key") {
+        throw error;
+      }
+      const taken = await takeRateLimit(ctx, CREDENTIAL_FAILURE_RULE, subject);
+      noteTripped(taken, CREDENTIAL_FAILURE_RULE, "mcp");
+      return taken.ok
+        ? { refused: true }
+        : { refused: true, retryAfterSeconds: taken.retryAfterSeconds };
     }
-    return { agentId: agent._id, name: agent.name };
   },
 });
+
+async function connectAgent(
+  ctx: MutationCtx,
+  apiKey: string,
+  resource: string | undefined,
+): Promise<{ agentId: Id<"agents">; name: string }> {
+  const { agent } = await requireAgentByKey(ctx, apiKey, "read", resource);
+  const firstConnection = agent.lastSeenAt === undefined;
+  const now = Date.now();
+  // Authentication runs for every MCP request. Keep presence responsive
+  // without turning a busy tool session into a write per tool call.
+  if (
+    firstConnection ||
+    agent.lastConnectedAt === undefined ||
+    now - agent.lastConnectedAt >= 30_000
+  ) {
+    await ctx.db.patch(agent._id, {
+      lastSeenAt: now,
+      lastConnectedAt: now,
+    });
+  }
+  if (firstConnection) {
+    await emitEvent(ctx, {
+      scopeType: agent.parentType,
+      scopeId: agent.parentId,
+      type: "agent.connected",
+      actor: agentActor(agent),
+      entityType: "agent",
+      entityId: agent._id,
+      entityTitle: agent.name,
+    });
+  }
+  return { agentId: agent._id, name: agent.name };
+}
 
 // Presence ping. Call every few minutes while working: bumps lastSeenAt,
 // optionally sets the "now working on" line shown in Mission Control.

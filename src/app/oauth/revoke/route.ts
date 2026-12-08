@@ -7,6 +7,7 @@ import {
   oauthPostOnly,
   operateRequestCredential,
 } from "@/lib/oauth-server";
+import { bodyTooLarge, cappedRequest, OAUTH_BODY_CAP } from "@/lib/rate-limit";
 
 // RFC 7009 §2.2: the answer is 200 with an empty body whether or not the
 // token existed, and the same for a token that was already dead. An
@@ -17,7 +18,10 @@ import {
 // already thrown its copy of the token away, and a non-200 would leave it
 // stuck retrying a disconnect it cannot complete. Whatever went wrong is our
 // problem to see in logs, not the client's to handle.
-export async function POST(request: Request) {
+export async function POST(original: Request) {
+  // A few form fields at most (ADR 0062): a larger body is never read.
+  const request = await cappedRequest(original, OAUTH_BODY_CAP);
+  if (!request) return bodyTooLarge(oauthCorsHeaders(original));
   const field = await oauthFields(request);
   const token = operateRequestCredential(request, [
     field("token"),

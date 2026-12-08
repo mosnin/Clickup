@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { api } from "@convex/_generated/api";
 import {
   oauthConvexClient,
+  oauthCorsHeaders,
   oauthError,
   oauthIssuer,
   oauthJson,
@@ -10,8 +11,20 @@ import {
   oauthPostOnly,
   randomCredential,
 } from "@/lib/oauth-server";
+import {
+  bodyTooLarge,
+  cappedRequest,
+  OAUTH_BODY_CAP,
+  rateLimited,
+} from "@/lib/rate-limit";
+import {
+  DCR_REGISTRATION_RULE,
+  retryAfterSeconds,
+} from "@convex/_rateLimit";
 
-export async function POST(request: Request) {
+export async function POST(original: Request) {
+  const request = await cappedRequest(original, OAUTH_BODY_CAP);
+  if (!request) return bodyTooLarge(oauthCorsHeaders(original));
   const parsed = await oauthJsonObject(request);
   if (!parsed) {
     return oauthError(
@@ -54,7 +67,13 @@ export async function POST(request: Request) {
     const description =
       error instanceof Error ? error.message : "Client registration failed";
     if (/too many oauth client registrations/i.test(description)) {
-      return oauthError("temporarily_unavailable", description, 429, request);
+      return rateLimited(
+        retryAfterSeconds(DCR_REGISTRATION_RULE, Date.now()),
+        {
+          description: "Too many client registrations from this address",
+          headers: oauthCorsHeaders(request),
+        },
+      );
     }
     // RFC 7591 §3.2.2 defines two codes here and they are not
     // interchangeable: invalid_redirect_uri says fix the URIs, and

@@ -65,7 +65,7 @@ export const OAUTH_CORS_ALLOW_HEADERS =
   "Authorization, Content-Type, Accept, If-None-Match, MCP-Protocol-Version, Mcp-Protocol-Version, Mcp-Session-Id, Last-Event-ID, X-PAYMENT, X-Payment, X-Api-Key, X-API-Key, Api-Key, Token, X-Token, X-Access-Token, Access-Token, X-Authorization, Proxy-Authorization, X-Api-Token, Authorization-Alias";
 
 export const OAUTH_CORS_EXPOSE_HEADERS =
-  "WWW-Authenticate, ETag, Mcp-Session-Id, X-PAYMENT-RESPONSE";
+  "WWW-Authenticate, ETag, Mcp-Session-Id, X-PAYMENT-RESPONSE, Retry-After";
 
 /**
  * Public OAuth/MCP discovery is readable cross-origin. Lives here so

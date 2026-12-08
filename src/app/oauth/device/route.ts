@@ -8,7 +8,9 @@ import {
   oauthJson,
   oauthOptions,
   randomCredential,
+  oauthCorsHeaders,
 } from "@/lib/oauth-server";
+import { bodyTooLarge, cappedRequest, OAUTH_BODY_CAP } from "@/lib/rate-limit";
 
 // RFC 8628 §3.1 — the device authorization endpoint.
 //
@@ -34,7 +36,10 @@ function userCode() {
   return `${out.slice(0, 4)}-${out.slice(4)}`;
 }
 
-export async function POST(request: Request) {
+export async function POST(original: Request) {
+  // A few form fields at most (ADR 0062): a larger body is never read.
+  const request = await cappedRequest(original, OAUTH_BODY_CAP);
+  if (!request) return bodyTooLarge(oauthCorsHeaders(original));
   // RFC 8628 posts form-encoded; an agent hand-rolling curl sends JSON,
   // often with no Content-Type. Same reader as /oauth/token and /oauth/revoke.
   const field = await oauthFields(request);
