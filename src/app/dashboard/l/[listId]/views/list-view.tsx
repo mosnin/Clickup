@@ -203,42 +203,46 @@ export function ListView({
           have room", never the viewport. */}
       <div className="ui-grouped @container -mx-4 sm:-mx-6">
           <Table containerClassName="overflow-visible">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead scope="col" className="w-10">
-                  <Checkbox
-                    aria-label="Select all tasks"
-                    checked={
-                      shown.length > 0 && selectedVisible.length === shown.length
-                    }
-                    onCheckedChange={toggleAll}
-                  />
-                </TableHead>
-                <TableHead scope="col" className="w-10" />
-                {/* The row language's catalogue-number column — a header
-                    label would repeat what the numbers already say. */}
-                <TableHead scope="col" className="w-8" />
-                <TableHead
-                  scope="col"
-                  className="text-xs font-medium text-muted-foreground"
-                >
-                  Title
-                </TableHead>
-                {columns.map((c, i) => (
+            {/* An empty list has no columns to name: the empty line stands
+                alone. */}
+            {shown.length > 0 && (
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead scope="col" className="w-10">
+                    <Checkbox
+                      aria-label="Select all tasks"
+                      checked={
+                        shown.length > 0 && selectedVisible.length === shown.length
+                      }
+                      onCheckedChange={toggleAll}
+                    />
+                  </TableHead>
+                  <TableHead scope="col" className="w-10" />
+                  {/* The row language's catalogue-number column — a header
+                      label would repeat what the numbers already say. */}
+                  <TableHead scope="col" className="w-8" />
                   <TableHead
                     scope="col"
-                    key={c.key}
-                    className={cn(
-                      "truncate text-xs font-medium text-muted-foreground",
-                      i < 2 ? "hidden @sm:table-cell" : "hidden @md:table-cell",
-                    )}
+                    className="text-xs font-medium text-muted-foreground"
                   >
-                    {c.label}
+                    Title
                   </TableHead>
-                ))}
-                <TableHead scope="col" />
-              </TableRow>
-            </TableHeader>
+                  {columns.map((c, i) => (
+                    <TableHead
+                      scope="col"
+                      key={c.key}
+                      className={cn(
+                        "truncate text-xs font-medium text-muted-foreground",
+                        i < 2 ? "hidden @sm:table-cell" : "hidden @md:table-cell",
+                      )}
+                    >
+                      {c.label}
+                    </TableHead>
+                  ))}
+                  <TableHead scope="col" />
+                </TableRow>
+              </TableHeader>
+            )}
             {shown.length === 0 && (
               <TableBody>
                 <TableRow className="hover:bg-transparent">

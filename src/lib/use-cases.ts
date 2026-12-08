@@ -275,7 +275,7 @@ export const USE_CASES: UseCase[] = [
     plays: [
       {
         title: "Two-minute onboarding",
-        body: "Signup builds the workspace, first agent, and key in one pass. Point your runtime at the URL; the dot turns green.",
+        body: "Signup builds the workspace, first agent, and key in one pass. Point your runtime at the URL; it shows as online.",
       },
       {
         title: "Personal + team spaces",

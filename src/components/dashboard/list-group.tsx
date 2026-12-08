@@ -13,6 +13,7 @@
 // - `GroupHeader` alone, for a table, where the header is a `<th>` spanning the
 //   columns and the caller hides the group's rows.
 
+import { Button } from "@/components/ui/button";
 import { ChevronDown, EyeOff, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
@@ -46,37 +47,41 @@ export function GroupHeader({
   const named = name ?? (typeof label === "string" ? label : "group");
   return (
     <>
-      <button
+      <Button
         type="button"
+        variant="bare"
+        size="inline"
         aria-expanded={open}
         onClick={onToggle}
-        className="ui-group-toggle"
+        className="-ml-3.5 min-w-0 shrink justify-start"
       >
         <ChevronDown aria-hidden className="ui-group-chevron" />
         <span className="min-w-0 truncate">{label}</span>
         <span className="ui-group-count">{count}</span>
-      </button>
+      </Button>
       {(onAdd || onHide) && (
         <span className="ui-group-actions">
           {onAdd && (
-            <button
+            <Button
               type="button"
+              variant="quiet"
+              size="icon-xs"
               aria-label={`Add to ${named}`}
               onClick={onAdd}
-              className="ui-group-action"
             >
               <Plus aria-hidden className="size-3.5" />
-            </button>
+            </Button>
           )}
           {onHide && (
-            <button
+            <Button
               type="button"
+              variant="quiet"
+              size="icon-xs"
               aria-label={`Hide ${named}`}
               onClick={onHide}
-              className="ui-group-action"
             >
               <EyeOff aria-hidden className="size-3.5" />
-            </button>
+            </Button>
           )}
         </span>
       )}
@@ -154,14 +159,15 @@ export function HiddenGroups({
     <p className="ui-group-empty flex flex-wrap items-center gap-x-3 gap-y-1">
       <span>Hidden</span>
       {names.map((g) => (
-        <button
+        <Button
           key={g.key}
           type="button"
+          variant="inline-link"
+          size="inline"
           onClick={() => onShow(g.key)}
-          className="rounded-full underline-offset-4 hover:text-foreground hover:underline"
         >
           {g.label}
-        </button>
+        </Button>
       ))}
     </p>
   );

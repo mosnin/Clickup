@@ -605,8 +605,8 @@ export default function DashboardHome() {
                   {waiting[0].name} is waiting to connect
                 </span>
                 <span className="block text-sm text-muted-foreground">
-                  Copy its ready-made setup from the Agents page. The dot turns
-                  green the moment it checks in.
+                  Copy its ready-made setup from the Agents page. It shows as
+                  Online the moment it checks in.
                 </span>
               </span>
               <ArrowRight className="size-4 flex-shrink-0 text-muted-foreground" />
