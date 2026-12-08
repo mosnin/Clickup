@@ -223,7 +223,19 @@ export function drawPaint(w: number, h: number, radii: Four, paint: Paint, smoot
 const url = (svg: string) =>
   `url("data:image/svg+xml,${svg.replace(/%/g, "%25").replace(/#/g, "%23").replace(/</g, "%3C").replace(/>/g, "%3E").replace(/"/g, "%22")}")`;
 
-export function startSquircles(root: Document | Element = document): () => void {
+export type SquircleOptions = {
+  /** Whether the engine may draw on an element yet. A server-rendered React app passes one that waits for hydration:
+   *  corners written onto server HTML that React has not hydrated (streamed parts arrive and hydrate after the engine
+   *  starts) read to React as a hydration mismatch. An element that is not ready is checked again every 100ms, and
+   *  drawn anyway after ten seconds, so markup that never hydrates still gets its corners. */
+  ready?: (el: HTMLElement) => boolean;
+};
+
+const READY_POLL_MS = 100;
+const READY_MAX_MS = 10_000;
+
+export function startSquircles(root: Document | Element = document, options: SquircleOptions = {}): () => void {
+  const { ready } = options;
   const html = document.documentElement;
   const vars = getComputedStyle(html);
   const number = (name: string, fallback: number) => {
@@ -454,15 +466,39 @@ export function startSquircles(root: Document | Element = document): () => void 
   });
 
   const watched = new WeakSet<Element>();
+  const observe = (el: HTMLElement) => {
+    resize.observe(el, { box: "border-box" });
+    sight?.observe(el);
+  };
+  // Elements seen before they are ready, with when they were first seen.
+  const waiting = new Map<HTMLElement, number>();
+  let waitTimer: ReturnType<typeof setTimeout> | undefined;
+  const recheck = () => {
+    waitTimer = undefined;
+    const now = performance.now();
+    for (const [el, since] of waiting) {
+      if (!el.isConnected) waiting.delete(el);
+      else if (ready!(el) || now - since > READY_MAX_MS) {
+        waiting.delete(el);
+        observe(el);
+      }
+    }
+    if (waiting.size) waitTimer = setTimeout(recheck, READY_POLL_MS);
+  };
   const watch = (el: Element) => {
     if (watched.has(el) || !(el instanceof HTMLElement)) return;
     watched.add(el);
-    resize.observe(el, { box: "border-box" });
-    sight?.observe(el);
+    if (ready && !ready(el)) {
+      waiting.set(el, performance.now());
+      waitTimer ??= setTimeout(recheck, READY_POLL_MS);
+      return;
+    }
+    observe(el);
   };
   const unwatch = (el: Element) => {
     if (!watched.has(el)) return;
     watched.delete(el);
+    waiting.delete(el as HTMLElement);
     resize.unobserve(el);
     sight?.unobserve(el);
   };
@@ -563,6 +599,7 @@ export function startSquircles(root: Document | Element = document): () => void 
     resize.disconnect();
     sight?.disconnect();
     mutations.disconnect();
+    clearTimeout(waitTimer);
     window.removeEventListener("resize", onViewport);
     stateEvents.forEach((type) => document.removeEventListener(type, onState, { capture: true }));
     transitionEvents.forEach((type) => document.removeEventListener(type, onTransition, { capture: true }));
