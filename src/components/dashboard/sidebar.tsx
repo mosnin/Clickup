@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatedBadge } from "@/components/beui/animated-badge";
 import { useEffect, useMemo, useState } from "react";
-import { AccountButton } from "@/lib/identity";
+import { AccountButton, useIdentity } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
 import {
   Bot,
@@ -84,6 +84,8 @@ import { useProjectExpanded } from "@/lib/project-collapse";
 import { useNav } from "@/lib/use-nav";
 import { userSpacesFromTree } from "@/lib/user-spaces";
 import { useClientValue } from "@/lib/use-client-value";
+import { useMediaQuery } from "usehooks-ts";
+import { useAppearance } from "@/components/appearance/appearance-provider";
 
 type SidebarTree = NonNullable<ReturnType<typeof useTreeQuery>>;
 type SpaceNode = SidebarTree["workspaces"][number]["spaces"][number];
@@ -113,7 +115,20 @@ function useTreeQuery() {
 
 export function DashboardSidebar() {
   const pathname = usePathname();
-  const { setOpenMobile } = useSidebar();
+  const { setOpenMobile, setRailLock } = useSidebar();
+  const { appearance } = useAppearance();
+
+  // The narrow-desktop floor: between the phone drawer and 980px the nav is an
+  // icon rail, so the content card keeps the width it needs. Only for a nav
+  // in the flow (left or right); a floating panel or the dock has its own
+  // answer to a small window, and locking either closed would hide it.
+  const narrow = useMediaQuery("(min-width: 768px) and (max-width: 979px)");
+  const inFlow =
+    appearance.sidebarPosition === "left" ||
+    appearance.sidebarPosition === "right";
+  useEffect(() => {
+    setRailLock(narrow && inFlow);
+  }, [narrow, inFlow, setRailLock]);
 
   // Close the mobile drawer on every navigation — covers every link in the
   // tree (nav items, favorites, spaces/projects/lists, docs, whiteboards,
@@ -1394,14 +1409,15 @@ function SidebarFooterBody() {
   // Collapsed icon rail: fall back to ThemeToggle's own compact single-
   // button variant instead of hiding the control outright (mobile always
   // renders the full sheet, so it never reports "collapsed").
-  const { state, isMobile } = useSidebar();
+  const { state, isMobile, railLock } = useSidebar();
   const collapsed = !isMobile && state === "collapsed";
+  const { user } = useIdentity();
+  const accountName = user?.fullName || user?.firstName || "Account";
 
   return (
-    // The hairline closes the rail the way the capsule opens the page: the
-    // utility cluster is chrome about the app, not part of the tree, and a
-    // rule above it is what keeps it from reading as four more nav rows.
-    <SidebarFooter className="border-t border-sidebar-border pt-2">
+    // No rule above it: the rail sits on the window, not on a card, and the
+    // account row at the very bottom is what closes it.
+    <SidebarFooter className="pt-2">
       <div className="group-data-[collapsible=icon]:hidden">
         <RunningTimerChip />
       </div>
@@ -1410,17 +1426,21 @@ function SidebarFooterBody() {
       <div className="px-1">
         <ThemeToggle collapsed={collapsed} />
       </div>
-      <div className="flex items-center gap-2 rounded-full px-1 py-0.5 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-1 group-data-[collapsible=icon]:px-0">
+      {/* The account row: who you are, at the foot of the nav, one 44px row. */}
+      <div className="ui-account-row group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-1 group-data-[collapsible=icon]:px-0">
         <AccountButton />
-        <span className="flex-1 truncate text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
-          Account
+        <span className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground group-data-[collapsible=icon]:hidden">
+          {accountName}
         </span>
         {/* Desktop collapse/expand affordance — stays visible on the icon
             rail too, otherwise a collapsed sidebar has no obvious way back.
             Mobile gets its own trigger inside PageHeader. */}
         <SidebarTrigger
           aria-label="Toggle sidebar"
-          className="hidden shrink-0 text-muted-foreground md:inline-flex"
+          className={cn(
+            "hidden shrink-0 text-muted-foreground md:inline-flex",
+            railLock && "md:hidden",
+          )}
         />
       </div>
     </SidebarFooter>

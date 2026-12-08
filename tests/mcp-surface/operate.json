@@ -1222,7 +1222,7 @@
       "name": "operate-agents",
       "version": "1.0.0"
     },
-    "transport": "streamable-http"
+    "transport": "stdio"
   },
   "instructions": {
     "length": 4441,
@@ -1390,6 +1390,11 @@
               "task",
               "workspace"
             ],
+            "type": "string"
+          },
+          "ui": {
+            "description": "Optional small interactive card under your words (channel messages only), written in openui-lang:\none statement per line, root = Card([...]) first, arguments positional. The body must still answer on its own.\nOnly values from the conversation or a tool result; never invent figures, ids or links. Components:\nCard(children: (Text | Callout | Status | Table | Chart | Diff | Code | Link | Metrics | Fields | Checklist | Timeline | Replies | Form | Task)[], title?: string)\nText(text: string, tone?: \"default\" | \"muted\")\nCallout(text: string, tone?: \"info\" | \"success\" | \"warning\" | \"danger\", title?: string)\nStatus(title: string, state: \"done\" | \"working\" | \"waiting\" | \"blocked\" | \"failed\", detail?: string)\nTable(columns: string[], rows: (string | number | any)[][], caption?: string)\nChart(kind: \"bar\" | \"line\" | \"donut\", labels: string[], values: number[], unit?: string)\nDiff(before: string, after: string, label?: string)\nCode(code: string, language?: string)\nLink(title: string, url: string, description?: string)\nMetrics(items: Metric[])\nFields(items: Field[])\nChecklist(items: Check[])\nTimeline(items: Event[])\nReplies(items: Reply[])\nForm(fields: Input[], submit: string)\nTask(id: string)\nMetric(label: string, value: string, change?: string, trend?: \"up\" | \"down\" | \"flat\")\nField(label: string, value: string)\nCheck(text: string, done: boolean, owner?: string)\nEvent(title: string, at?: string, detail?: string, state?: \"done\" | \"current\" | \"upcoming\")\nInput(name: string, label: string, kind?: \"text\" | \"longtext\" | \"number\" | \"email\" | \"date\" | \"choice\", options?: string[], required?: boolean)\nReply(label: string, message?: string)",
+            "maxLength": 12000,
             "type": "string"
           }
         },

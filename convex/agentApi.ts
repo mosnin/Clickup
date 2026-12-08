@@ -2858,6 +2858,7 @@ export const addComment = mutation({
     body: v.string(),
     parentMessageId: v.optional(v.id("messages")),
     mentionIds: v.optional(v.array(v.string())),
+    ui: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { agent } = await requireAgentByKey(ctx, args.apiKey, "write");
@@ -2880,6 +2881,7 @@ export const addComment = mutation({
         body: args.body,
         parentMessageId: args.parentMessageId,
         mentionIds: args.mentionIds,
+        ui: args.ui,
       },
       agentActor(agent),
       workspaceId,

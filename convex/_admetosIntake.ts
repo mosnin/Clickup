@@ -3,7 +3,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { Actor } from "./_agentAuth";
 import { createTaskCore, updateTaskCore } from "./tasks";
 import { seedDefaultStatuses } from "./listStatuses";
-import { heldDescription, type ActionItem } from "./_admetosInbound";
+import { adminsDescription, heldDescription, type ActionItem, type CallApprovalEscalation } from "./_admetosInbound";
 import { teamName, workspaceOfTask } from "./_admetosTeams";
 import {
   callApprovalGranted,
@@ -179,25 +179,57 @@ async function earlyOutcome(
  * blocker, an impact review), the record still stands and the gate still
  * stops asking.
  */
+/** The task held for this call in the workspace, found by its `from` link. */
+async function heldTask(ctx: MutationCtx, workspaceId: Id<"workspaces">, sourceUrn: string): Promise<Doc<"tasks"> | null> {
+  const same = await ctx.db
+    .query("tasks")
+    .withIndex("by_source_urn", (q) => q.eq("sourceUrn", sourceUrn))
+    .collect();
+  for (const candidate of same) {
+    const linked = (candidate.sourceLinks ?? []).some((l) => l.rel === "from" && l.urn === sourceUrn);
+    if (linked && (await workspaceOfTask(ctx, candidate)) === workspaceId) return candidate;
+  }
+  return null;
+}
+
+/**
+ * Govern handed a held call's team obligation to the org's admins (ADR 0044
+ * decision 3d): the task stops waiting on the team and waits on an owner or
+ * admin. Approvals already given by someone who is not one are taken back,
+ * as Govern no longer counts them; an admin's stays. Only a task still held
+ * for that team moves, so a redelivery, or an escalation of a task already
+ * decided, changes nothing.
+ */
+export async function escalateHeldCall(
+  ctx: MutationCtx,
+  workspaceId: Id<"workspaces">,
+  update: CallApprovalEscalation,
+): Promise<boolean> {
+  const task = await heldTask(ctx, workspaceId, update.sourceUrn);
+  if (!task || task.approverTeamId !== update.team || task.callApproval !== undefined || task.approvedAt !== undefined) return false;
+  const kept: string[] = [];
+  for (const id of task.approverIds ?? []) {
+    const membership = await ctx.db
+      .query("memberships")
+      .withIndex("by_user_and_workspace", (q) => q.eq("userClerkId", id).eq("workspaceId", workspaceId))
+      .first();
+    if (membership && (membership.role === "owner" || membership.role === "admin")) kept.push(id);
+  }
+  await ctx.db.patch(task._id, {
+    approverTeamId: undefined,
+    approverRole: "admin",
+    approverIds: kept.length ? kept : undefined,
+    description: adminsDescription(task.approvalsRequired ?? 1, update.sourceUrn),
+  });
+  return true;
+}
+
 export async function settleHeldCall(
   ctx: MutationCtx,
   workspaceId: Id<"workspaces">,
   update: { sourceUrn: string; status: CallApprovalStatus },
 ): Promise<void> {
-  const same = await ctx.db
-    .query("tasks")
-    .withIndex("by_source_urn", (q) => q.eq("sourceUrn", update.sourceUrn))
-    .collect();
-  let task: Doc<"tasks"> | null = null;
-  for (const candidate of same) {
-    const linked = (candidate.sourceLinks ?? []).some(
-      (l) => l.rel === "from" && l.urn === update.sourceUrn,
-    );
-    if (linked && (await workspaceOfTask(ctx, candidate)) === workspaceId) {
-      task = candidate;
-      break;
-    }
-  }
+  const task = await heldTask(ctx, workspaceId, update.sourceUrn);
   if (!task) {
     const early = await earlyOutcome(ctx, workspaceId, update.sourceUrn);
     if (!early) {
