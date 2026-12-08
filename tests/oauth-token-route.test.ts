@@ -136,6 +136,25 @@ describe("POST /oauth/token", () => {
     expect(body.expires_in).toBeLessThanOrEqual(86400);
   });
 
+  it("serves a valid grant from an address that spent its refused grants (ADR 0062)", async () => {
+    // One address shared by many clients (an office, a carrier NAT, our own proxy): one loops on a dead token.
+    process.env.DEVICE_PROXY_SECRET = "route-secret";
+    try {
+      await seed("opc_route_shared");
+      const from = (fields: Record<string, string>) =>
+        token(new Request("https://operate.to/oauth/token", { method: "POST", headers: { "x-forwarded-for": "203.0.113.40" }, body: new URLSearchParams(fields) }));
+      const dead = (i: number) => from({ grant_type: "refresh_token", refresh_token: `opr_dead_${i}`, client_id: CLIENT_ID });
+      for (let i = 0; i < 60; i++) expect((await dead(i)).status).toBe(400);
+      const refused = await dead(60);
+      expect(refused.status).toBe(429);
+      expect(Number(refused.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+      const valid = await from({ grant_type: "authorization_code", code: "opc_route_shared", client_id: CLIENT_ID, redirect_uri: REDIRECT_URI, code_verifier: VERIFIER, resource: RESOURCE });
+      expect(valid.status).toBe(200);
+    } finally {
+      delete process.env.DEVICE_PROXY_SECRET;
+    }
+  });
+
   it("answers a replayed authorization code with 400 invalid_grant", async () => {
     await seed("opc_route_replay");
     const first = await exchange("opc_route_replay");

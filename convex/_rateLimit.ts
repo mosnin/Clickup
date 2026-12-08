@@ -1,5 +1,5 @@
 import { ConvexError } from "convex/values";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 
 // Fixed-window rate limiting, keyed by an opaque string.
 //
@@ -61,25 +61,6 @@ export function retryAfterSeconds(rule: RateLimitRule, now: number): number {
 }
 
 /**
- * Whether `subject` has spent `rule` in the current window, without counting
- * anything: the seconds to wait when it has, null when there is room. One
- * indexed read, so a mutation can ask before doing the expensive part.
- */
-export async function peekRateLimit(
-  ctx: QueryCtx | MutationCtx,
-  rule: RateLimitRule,
-  subject: string,
-): Promise<number | null> {
-  const now = Date.now();
-  const row = await ctx.db
-    .query("rateLimits")
-    .withIndex("by_key", (q) => q.eq("key", `${rule.name}:${subject}`))
-    .unique();
-  if (!row || row.window !== windowId(now, rule.windowMs)) return null;
-  return row.count >= rule.limit ? retryAfterSeconds(rule, now) : null;
-}
-
-/**
  * Count one hit, or refuse it: the non-throwing form, for a caller that
  * must commit the count and still answer the refusal (a throw would roll
  * the count back with everything else).
@@ -131,21 +112,18 @@ export async function takeRateLimit(
  * The subject a failure is counted under, from the address our own route
  * read. Public mutations take that address as an argument, so anyone can
  * claim any address; with DEVICE_PROXY_SECRET set on both sides, only our
- * route's word is taken (`verified`) and everyone else shares one bucket.
- * Without it the address is trusted, so a refusal that would also turn
- * away a valid credential is applied only to a verified subject: otherwise
- * anyone could lock a stranger's address out by claiming it.
+ * route's word is taken and everyone else shares one bucket. Only failing
+ * credentials are ever refused under it, so claiming a stranger's address
+ * cannot lock them out of anything.
  */
 export function proxiedSubject(
   clientIp?: string,
   proxySecret?: string,
-): { subject: string; verified: boolean } {
+): { subject: string } {
   const expected = process.env.DEVICE_PROXY_SECRET;
-  if (expected && proxySecret !== expected) {
-    return { subject: "unverified", verified: false };
-  }
+  if (expected && proxySecret !== expected) return { subject: "unverified" };
   const ip = (clientIp ?? "").trim().slice(0, 64);
-  return { subject: ip ? `ip:${ip}` : "unknown", verified: Boolean(expected) };
+  return { subject: ip ? `ip:${ip}` : "unknown" };
 }
 
 // ── The rules ──────────────────────────────────────────────────────────

@@ -7,7 +7,6 @@ import {
 import { internal } from "./_generated/api";
 import {
   CREDENTIAL_FAILURE_RULE,
-  peekRateLimit,
   proxiedSubject,
   noteTripped,
   takeRateLimit,
@@ -696,9 +695,8 @@ export const connect = mutation({
 // /api/mcp's way in (ADR 0062): connect, and count a credential that fails
 // against the address the route read. A failure is answered, not thrown, so
 // its count commits; nothing before the key lookup writes, so catching
-// "Invalid API key" leaves no half-done work behind. A verified address that
-// has spent its failures is refused before the lookup (one indexed read);
-// an unverified one only has its failures refused, so nobody can lock a
+// "Invalid API key" leaves no half-done work behind. Only failures are ever
+// refused, so a valid key connects from any address, and nobody can lock a
 // stranger out by naming their address (proxiedSubject).
 export const connectFrom = mutation({
   args: {
@@ -714,11 +712,11 @@ export const connectFrom = mutation({
     | { agentId: Id<"agents">; name: string }
     | { refused: true; retryAfterSeconds?: number }
   > => {
-    const { subject, verified } = proxiedSubject(clientIp, proxySecret);
-    if (verified) {
-      const wait = await peekRateLimit(ctx, CREDENTIAL_FAILURE_RULE, subject);
-      if (wait !== null) return { refused: true, retryAfterSeconds: wait };
-    }
+    // Every key is looked up and a valid one always connects, whatever its
+    // address has spent: an address is often shared (an office, a carrier
+    // NAT, a proxy), and one client looping on a revoked key must not lock
+    // out every agent behind it (ADR 0062). Only failures are counted.
+    const { subject } = proxiedSubject(clientIp, proxySecret);
     try {
       return await connectAgent(ctx, apiKey, resource);
     } catch (error) {

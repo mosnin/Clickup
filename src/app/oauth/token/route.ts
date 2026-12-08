@@ -119,17 +119,16 @@ async function deviceGrant(deviceCode: string, request: Request) {
 }
 
 // Every grant through one gate (ADR 0062): a body over 16 KiB is never
-// read, an address that has spent its failing credentials is turned away
-// before the grant runs, and a grant refused as invalid counts against it.
+// read, every grant runs, and a grant refused as invalid counts against its
+// address; past the limit a refused grant gets 429 instead of its error. A
+// valid grant is always served: an address is often shared (an office, a
+// carrier NAT, a proxy), and one client looping on a dead refresh token must
+// not lock out everyone behind it.
 export async function POST(original: Request) {
   const request = await cappedRequest(original, OAUTH_BODY_CAP);
   if (!request) return bodyTooLarge(oauthCorsHeaders(original));
   const source = failureSource(request);
   const client = oauthConvexClient();
-  const wait = await client
-    .query(api.oauth.credentialGate, source)
-    .catch(() => null);
-  if (wait) return rateLimited(wait, { headers: oauthCorsHeaders(request) });
   const response = await grant(request);
   if (!(await refusedCredential(response))) return response;
   const spent = await client

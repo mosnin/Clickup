@@ -157,13 +157,15 @@ describe("failing credentials on /api/mcp", () => {
     expect(await t.mutation(api.agentApi.connectFrom, { apiKey: KEY, clientIp: "198.51.100.4" })).toMatchObject({ name: "Limited Agent" });
   });
 
-  it("refuses everything from a verified address that spent its failures, before the lookup", async () => {
+  it("connects a valid key from a verified address that spent its failures", async () => {
+    // One address shared by many agents (an office, a carrier NAT): one of them loops on a revoked key.
     process.env.DEVICE_PROXY_SECRET = "route-secret";
     const t = await setup();
     await spend(t, "198.51.100.5", "route-secret");
-    expect(await t.mutation(api.agentApi.connectFrom, { apiKey: KEY, clientIp: "198.51.100.5", proxySecret: "route-secret" })).toEqual({ refused: true, retryAfterSeconds: 50 });
+    expect(await t.mutation(api.agentApi.connectFrom, { apiKey: "cua_still_wrong", clientIp: "198.51.100.5", proxySecret: "route-secret" })).toEqual({ refused: true, retryAfterSeconds: 50 });
+    expect(await t.mutation(api.agentApi.connectFrom, { apiKey: KEY, clientIp: "198.51.100.5", proxySecret: "route-secret" })).toMatchObject({ name: "Limited Agent" });
     // Someone claiming that address without the secret counts in the shared unverified bucket instead.
-    expect(await t.mutation(api.agentApi.connectFrom, { apiKey: KEY, clientIp: "198.51.100.5" })).toMatchObject({ name: "Limited Agent" });
+    expect(await t.mutation(api.agentApi.connectFrom, { apiKey: "cua_claimed", clientIp: "198.51.100.5" })).toEqual({ refused: true });
   });
 });
 
