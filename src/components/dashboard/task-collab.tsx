@@ -305,7 +305,9 @@ export function TaskBanners({
             {claimant ? claimant.name : "Someone"} is on it,{" "}
             {task.claimedAt ? timeAgo(task.claimedAt) : "recently"}
           </Fact>
-        ) : (
+        ) : task.callApproval === undefined ? (
+          // A held call Govern has settled is closed or done: there is no
+          // work left for anyone to pick up.
           <Button
             size="sm"
             variant="outline"
@@ -318,7 +320,7 @@ export function TaskBanners({
           >
             <Hand className="size-3.5" /> I&apos;m on it
           </Button>
-        )}
+        ) : null}
         {!task.requiresApproval && (
           <Button
             size="sm"
