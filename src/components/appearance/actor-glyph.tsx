@@ -1,9 +1,10 @@
 "use client";
 
-import { Bot } from "@/components/jiggicons";
 import { useAppearance } from "@/components/appearance/appearance-provider";
 import { Monogram } from "@/components/dashboard/monogram";
 import { Orb } from "@/components/dashboard/orb";
+import { AgentMark } from "@/components/agent-orb/agent-mark";
+import type { OrbState } from "@/components/agent-orb/palette";
 import { identityFill } from "@/lib/identity-color";
 import { cn } from "@/lib/utils";
 
@@ -20,12 +21,17 @@ import { cn } from "@/lib/utils";
 // `dot` is a coloured pip and nothing else, for people who want the names to
 // carry the screen, and `glyph` marks agents as machines rather than as people
 // with initials, which some teams want to be able to see at a glance.
+//
+// Agents are the exception now: an agent is always the Admetos agent orb
+// (`agent-orb/agent-mark.tsx`), so the style reaches people only, and `glyph`
+// draws a person the way `monogram` does.
 
 const DOT_SIZE = { xs: "h-2 w-2", sm: "h-2.5 w-2.5", md: "h-3 w-3", lg: "h-3.5 w-3.5" };
 const BOX_SIZE = { xs: "h-6 w-6", sm: "h-8 w-8", md: "h-10 w-10", lg: "h-12 w-12" };
-const GLYPH_SIZE = { xs: "h-3 w-3", sm: "h-4 w-4", md: "h-5 w-5", lg: "h-6 w-6" };
 /** Orb and Monogram size their own boxes; these map our scale onto theirs. */
 const MONOGRAM_SIZE = { xs: "sm", sm: "sm", md: "md", lg: "lg" } as const;
+/** The same boxes in px, for the agent orb (rounded down to a kit size). */
+const BOX_PX = { xs: 24, sm: 32, md: 40, lg: 48 };
 
 export type GlyphSize = "xs" | "sm" | "md" | "lg";
 
@@ -35,17 +41,38 @@ export function ActorGlyph({
   size = "sm",
   /** Agents can be marked as machines; people never are. */
   isAgent = false,
+  admetosAgentId,
+  state,
   className,
 }: {
   name: string;
   seed?: string;
   size?: GlyphSize;
   isAgent?: boolean;
+  /** An agent's Admetos id, so it is the same orb in every Admetos product. */
+  admetosAgentId?: string | null;
+  /** An agent's state from its record (see `agentOrbState`). */
+  state?: OrbState;
   className?: string;
 }) {
   const { appearance } = useAppearance();
   const style = appearance.agentIcon;
   const key = seed ?? name;
+
+  // An agent is always its orb, whatever the teammate style: the orb is the
+  // agent's face in every Admetos product, so a room's style choice reaches
+  // people and never repaints an agent into a letter or a pip.
+  if (isAgent) {
+    return (
+      <AgentMark
+        id={key}
+        admetosAgentId={admetosAgentId}
+        px={BOX_PX[size]}
+        state={state}
+        className={className}
+      />
+    );
+  }
 
   if (style === "dot") {
     return (
@@ -55,26 +82,6 @@ export function ActorGlyph({
         style={identityFill(key)}
         className={cn("inline-block flex-shrink-0 rounded-full", DOT_SIZE[size], className)}
       />
-    );
-  }
-
-  // The machine mark only means anything if people don't get it too — an icon
-  // every row wears says nothing. A human under this setting falls back to the
-  // initial, which is the closest neutral answer.
-  if (style === "glyph" && isAgent) {
-    return (
-      <span
-        aria-hidden
-        title={name}
-        style={identityFill(key)}
-        className={cn(
-          "inline-flex flex-shrink-0 items-center justify-center rounded-full text-white",
-          BOX_SIZE[size],
-          className,
-        )}
-      >
-        <Bot animate="none" className={GLYPH_SIZE[size]} />
-      </span>
     );
   }
 

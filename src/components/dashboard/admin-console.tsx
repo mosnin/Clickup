@@ -781,7 +781,14 @@ function AgentsTab({ isSuper }: { isSuper: boolean }) {
             <TableRow key={a._id}>
               <TableCell className="whitespace-normal">
                 <div className="flex items-center gap-3">
-                  <ActorGlyph seed={a._id} name={a.name} size="sm" isAgent />
+                  <ActorGlyph
+                    seed={a._id}
+                    admetosAgentId={a.admetosAgentId}
+                    state={a.status === "paused" ? "paused" : a.online ? "idle" : "offline"}
+                    name={a.name}
+                    size="sm"
+                    isAgent
+                  />
                   <div className="min-w-0">
                     <p className="flex flex-wrap items-center gap-1.5 truncate text-sm font-medium">
                       {a.name}

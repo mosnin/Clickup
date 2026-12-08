@@ -1,5 +1,6 @@
 "use client";
 
+import { AgentMark } from "@/components/agent-orb/agent-mark";
 import { useMemo, useRef, useState } from "react";
 import { useIdentity } from "@/lib/identity";
 import { useMutation, useQuery } from "convex/react";
@@ -32,6 +33,7 @@ type Member = {
   email: string;
   imageUrl?: string;
   isAgent?: boolean;
+  admetosAgentId?: string;
 };
 
 export function Comments({
@@ -442,6 +444,16 @@ function Avatar({
   clerkId: string;
   small?: boolean;
 }) {
+  // An agent author is its orb (seeded by the agent's id, as everywhere).
+  if (user?.isAgent) {
+    return (
+      <AgentMark
+        id={clerkId}
+        admetosAgentId={user.admetosAgentId}
+        px={small ? 24 : 32}
+      />
+    );
+  }
   return (
     <UserAvatar
       name={user?.name ?? clerkId.slice(-2) ?? "?"}

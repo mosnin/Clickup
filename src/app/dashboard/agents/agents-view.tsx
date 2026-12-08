@@ -22,7 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Orb } from "@/components/dashboard/orb";
+import { AgentMark } from "@/components/agent-orb/agent-mark";
 import { BillingTab } from "@/components/dashboard/billing-panel";
 import { ConnectSnippet } from "@/components/dashboard/connect-snippet";
 import { Tabs } from "@/components/interior/tabs";
@@ -476,10 +476,16 @@ function AgentsStatBento({
           </span>
           {spend.topSpenders.map((a) => (
             <span
-              key={a.name}
+              key={a.agentId}
               className="ui-chip inline-flex items-center gap-1.5 whitespace-nowrap px-2 py-0.5 text-xs text-muted-foreground"
             >
-              <ActorGlyph seed={a.name} name={a.name} size="xs" isAgent />
+              <ActorGlyph
+                seed={a.agentId}
+                admetosAgentId={a.admetosAgentId}
+                name={a.name}
+                size="xs"
+                isAgent
+              />
               <span className="text-foreground">{a.name}</span>
               <span className="tabular-nums">${a.cost.toFixed(2)}</span>
             </span>
@@ -582,7 +588,7 @@ function TemplateGallery({
                 className="lift flex size-full flex-col rounded-2xl bento-tile p-4 text-left disabled:opacity-60"
               >
                 <span className="flex items-center gap-2">
-                  <Orb seed={t.slug} label={t.name} size="sm" />
+                  <AgentMark id={t.slug} px={32} />
                   <span className="font-medium">{t.name}</span>
                   {pendingSlug === t.slug && (
                     <span className="ml-auto text-xs text-muted-foreground">

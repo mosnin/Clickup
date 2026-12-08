@@ -594,7 +594,14 @@ export default function DashboardHome() {
               className="lift relative flex items-center gap-4 rounded-2xl panel p-5"
             >
               <span className="relative inline-flex size-12 flex-shrink-0" aria-hidden>
-                <ActorGlyph seed={waiting[0]._id} name={waiting[0].name} size="lg" isAgent />
+                <ActorGlyph
+                  seed={waiting[0]._id}
+                  admetosAgentId={waiting[0].admetosAgentId}
+                  state="offline"
+                  name={waiting[0].name}
+                  size="lg"
+                  isAgent
+                />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">
@@ -1552,7 +1559,14 @@ function AgentsCard({ agents }: { agents: Overview["agents"] }) {
                   href={`/dashboard/agents/${a.agentId}`}
                   className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-muted"
                 >
-                  <ActorGlyph seed={a.agentId} name={a.name} size="sm" isAgent />
+                  <ActorGlyph
+                    seed={a.agentId}
+                    admetosAgentId={a.admetosAgentId}
+                    state={a.working ? "working" : a.online ? "idle" : "offline"}
+                    name={a.name}
+                    size="sm"
+                    isAgent
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
                       <span className="truncate text-sm font-medium">

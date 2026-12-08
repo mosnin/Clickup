@@ -128,6 +128,7 @@ export const listMentionableUsers = query({
       email: string;
       imageUrl?: string;
       isAgent?: boolean;
+      admetosAgentId?: string;
     }[] = [];
 
     if (workspaceId === null) {
@@ -167,6 +168,7 @@ export const listMentionableUsers = query({
         name: a.name,
         email: "",
         isAgent: true,
+        admetosAgentId: a.admetosAgentId,
       });
     }
     return people;

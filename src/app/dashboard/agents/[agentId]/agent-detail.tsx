@@ -34,6 +34,7 @@ import {
   StaggerItem,
 } from "@/components/motion";
 import { ActorGlyph } from "@/components/appearance/actor-glyph";
+import { agentOrbState } from "@/components/agent-orb/agent-mark";
 import { AgentRooms } from "@/components/chat/bridge";
 
 // Per-agent drill-down: live status, governance controls (role, budget,
@@ -144,7 +145,14 @@ export function AgentDetail({ agentId }: { agentId: string }) {
       />
 
       <header className="flex items-start gap-3">
-        <ActorGlyph seed={agent._id} name={agent.name} size="lg" isAgent />
+        <ActorGlyph
+          seed={agent._id}
+          admetosAgentId={agent.admetosAgentId}
+          state={agentOrbState(agent)}
+          name={agent.name}
+          size="lg"
+          isAgent
+        />
         <div className="min-w-0 flex-1">
           {agent.description && (
             <p className="text-sm text-muted-foreground">

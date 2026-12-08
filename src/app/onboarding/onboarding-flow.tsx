@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
-import { Orb } from "@/components/dashboard/orb";
+import { AgentMark } from "@/components/agent-orb/agent-mark";
 import { cn } from "@/lib/utils";
 import GradientText from "@/components/gradient-text";
 import { BorderBeam } from "@/components/ui/beam";
@@ -450,10 +450,9 @@ function LivePreview({
           >
             <BeamWhen active={stage === "live"}>
             <div className="flex items-center gap-2.5 rounded-xl bg-background px-3 py-2.5">
-              <Orb
-                seed={agentName.trim() || "Your agent"}
-                label={agentName.trim() || "Your agent"}
-                size="sm"
+              <AgentMark
+                id={agentName.trim() || "Your agent"}
+                px={32}
               />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">

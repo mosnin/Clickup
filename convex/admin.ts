@@ -326,6 +326,7 @@ export const listAgents = query({
     return agents
       .map((a) => ({
         _id: a._id,
+        admetosAgentId: a.admetosAgentId,
         name: a.name,
         emoji: a.emoji,
         parentType: a.parentType,
