@@ -1,6 +1,7 @@
 import { MarketingNav } from "@/components/marketing/nav";
 import { MarketingFooter } from "@/components/marketing/footer";
 import { ChatbaseWidget } from "@/components/marketing/chatbase";
+import { ProgressiveBlur } from "@/components/progressive-blur/ProgressiveBlur";
 
 // Logged-out shell (marketing v3): dark charcoal canvas with vibrant
 // gradient accents + gradient text (see .marketing-shell in globals.css),
@@ -35,6 +36,11 @@ export default function MarketingLayout({
       <MarketingNav />
       <main className="flex-1">{children}</main>
       <MarketingFooter />
+      {/* The kit's edge blur, once per shell: content softens as it passes
+          under the fixed nav and off the bottom edge. Above the page (z 10)
+          and below the nav (z 50), and outside the page transition's
+          wrapper so nothing transformed changes what it is fixed to. */}
+      <ProgressiveBlur zIndex={40} />
       {/* Chatbase support launcher, bottom-right — logged-out pages only. */}
       <ChatbaseWidget />
     </div>
