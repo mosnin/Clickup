@@ -640,7 +640,6 @@ function Column({
     >
       <header className="flex items-center justify-between gap-2 px-3 py-2">
         <span className="inline-flex min-w-0 items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          
           <span className="truncate">{status.name}</span>
         </span>
         <span className="flex flex-shrink-0 items-center gap-1.5">
