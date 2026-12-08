@@ -1,6 +1,6 @@
 "use client";
 
-import { defaultHorizon, horizonsFor, type PlanLevel } from "@/lib/plan-level";
+import { defaultHorizon, describeCascade, horizonsFor, type PlanLevel } from "@/lib/plan-level";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
@@ -81,6 +81,15 @@ export function ExpectationControl({
   const outcome = decision.outcome as
     | { verdict: "met" | "missed" | "unevaluable"; value: number; checkedAt: number }
     | undefined;
+  // A missed strategy or tactic is read with the claims that served it: the
+  // bet or the work. Only asked for when there is a miss to explain.
+  const explainMiss =
+    outcome?.verdict === "missed" && level !== null && level !== "operational";
+  const cascade = useQuery(
+    api.calibration.cascade,
+    explainMiss ? { decisionId: decision.id as Id<"planNodes"> } : "skip",
+  );
+  const cascadeLine = cascade ? describeCascade(cascade) : null;
 
   // ── Already claimed ──
   if (stored) {
@@ -111,6 +120,11 @@ export function ExpectationControl({
           {describeOutcome(stored, verdict)}
           {outcome ? ` Checked ${timeAgo(outcome.checkedAt)}.` : ""}
         </p>
+        {cascadeLine && (
+          <p className="mt-1 text-tiny leading-relaxed text-muted-foreground">
+            {cascadeLine}
+          </p>
+        )}
 
         {/* Only before it has been graded. Deleting a checked claim is how a
             team quietly stops being wrong. */}

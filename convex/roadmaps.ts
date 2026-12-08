@@ -213,7 +213,7 @@ async function workspaceOfProject(
 
 // A project's progress is the sum of its lists' rollups. Roadmap rows show
 // "12 of 30 done" for the project as a whole, not for one board inside it.
-async function progressForProject(
+export async function progressForProject(
   ctx: QueryCtx | MutationCtx,
   projectId: Id<"projects">,
 ): Promise<{ total: number; done: number }> {

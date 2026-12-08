@@ -11,8 +11,10 @@
         background: var(--color-background, #f6f6f7);
         color: var(--color-foreground, #111);
       }
-      h1 { font-size: 20px; margin: 0 0 4px; }
-      h2 {
+      /* Scoped to the page's own headings: a bare h2 rule reached the gate
+         titles inside the rail and drew 36px above each one. */
+      #root > h1 { font-size: 20px; margin: 0 0 4px; }
+      #root > h2 {
         font-size: 13px;
         letter-spacing: 0.08em;
         text-transform: uppercase;

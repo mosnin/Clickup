@@ -329,6 +329,8 @@ export default defineSchema({
         name: v.string(),
         // Optional phase target (local-midnight ms) for timeline framing.
         targetDate: v.optional(v.number()),
+        // The strategic goal this phase serves; see milestones.goalId.
+        goalId: v.optional(v.id("goals")),
       }),
     ),
     position: v.number(),
@@ -353,7 +355,13 @@ export default defineSchema({
     // clerkId (human) or agent document id — the actor pattern's id shape.
     createdByActorId: v.string(),
     createdAt: v.number(),
-  }).index("by_list", ["listId"]),
+    // The strategic goal this checkpoint serves (src/lib/plan-level.ts:
+    // tactical serves strategic). A link, not a copy: the goal reads its
+    // targets live, and deleting the goal clears it.
+    goalId: v.optional(v.id("goals")),
+  })
+    .index("by_list", ["listId"])
+    .index("by_goal", ["goalId"]),
 
   // Per-list custom workflow stages. Every list seeds 4 defaults
   // (To Do / In Progress / Complete / Closed) on creation; users can
@@ -2634,7 +2642,11 @@ export default defineSchema({
     retrospective: v.optional(v.string()),
     createdByActorId: v.string(),
     createdAt: v.number(),
-  }).index("by_workspace", ["workspaceId"]),
+    // The strategic goal this sprint serves; see milestones.goalId.
+    goalId: v.optional(v.id("goals")),
+  })
+    .index("by_workspace", ["workspaceId"])
+    .index("by_goal", ["goalId"]),
 
   // Time-based recurring task definitions ("every Monday at 9am UTC"),
   // complementing the completion-triggered `tasks.recurrence`. An hourly

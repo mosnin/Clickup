@@ -228,3 +228,36 @@ export function describeCascade(r: {
       return null;
   }
 }
+
+// ── Tactical targets under a goal ──────────────────────────────────────
+//
+// A strategic goal is served by tactical targets: milestones, sprints and
+// roadmap phases, each linked to it by `goalId`. The goal reads them live;
+// nothing here is stored. "Done" is each target's own answer (a milestone
+// marked complete, a sprint finished, a phase whose projects are all done),
+// so the goal can never claim more progress than the work under it shows.
+
+export type ServingKind = "milestone" | "sprint" | "roadmap_phase";
+export const SERVING_KINDS: readonly ServingKind[] = ["milestone", "sprint", "roadmap_phase"];
+
+export type ServingTarget = { kind: ServingKind; done: boolean; due?: number };
+
+export function rollupServing(
+  targets: ServingTarget[],
+  now: number,
+): { total: number; done: number; late: number } {
+  let done = 0;
+  let late = 0;
+  for (const t of targets) {
+    if (t.done) done += 1;
+    else if (t.due !== undefined && Number.isFinite(t.due) && t.due < now) late += 1;
+  }
+  return { total: targets.length, done, late };
+}
+
+/** One line for a goal's targets, or null when nothing serves it. */
+export function describeServing(r: { total: number; done: number; late: number }): string | null {
+  if (r.total === 0) return null;
+  const base = `${r.done} of ${r.total} targets done`;
+  return r.late > 0 ? `${base}, ${r.late} late` : base;
+}
