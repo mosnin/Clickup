@@ -35,13 +35,12 @@ export default async function DashboardLayout({
   const sidebarCookie = cookieStore.get("sidebar_state")?.value;
   const defaultOpen = sidebarCookie !== "false";
 
-  // Square UI dashboard-5 shell: exactly ONE SidebarProvider for the whole
-  // dashboard (DashboardSidebar renders only the <Sidebar>, no provider of
-  // its own — see its top comment). The provider wrapper is pinned to the
-  // viewport height with overflow hidden so SidebarInset — not the document
-  // — is the real scroll container; that's what lets PageHeader's
-  // `sticky top-0` actually stick (M1). Pages own their own sticky headers
-  // and content padding; this shell only owns the scroll container.
+  // One SidebarProvider for the whole dashboard (DashboardSidebar renders
+  // only the <Sidebar>, no provider of its own). The provider wrapper is the
+  // window (`.app-slab`): pinned to the viewport with overflow hidden, the nav
+  // sitting on it directly. SidebarInset is the one inset card the work lives
+  // on (`.app-card`), and it — not the document — is the scroll container,
+  // which is what lets PageHeader's sticky view header stick (M1).
   return (
     <RequireBackend>
       {/* Appearance wraps everything: it writes the per-user design tokens
@@ -57,19 +56,16 @@ export default async function DashboardLayout({
           `children`, so a screen offering its built-ins for minting has to
           reach up here to be heard. */}
       <MintablePanelsProvider>
-        {/* The backdrop the window floats on. Fixed and behind everything so
-            it survives the slab's own scrolling, and scoped to /dashboard so
-            the marketing site keeps its own canvas. */}
         <SidebarProvider defaultOpen={defaultOpen} className={SHELL_PROVIDER}>
           <EnsureUser />
           <NoSupportWidget />
           <CommandPalette />
           <AgentOnlineWatcher />
           <DashboardSidebar />
-          {/* overflow-x-hidden: SidebarInset is the app's real scroll
-              container; without it, any too-wide child would let the whole
-              "page" pan sideways on mobile. Wide surfaces (tables, boards,
-              Gantt) scroll inside their own overflow-x-auto wrappers. */}
+          {/* The card clips sideways (`.app-card`): it is the app's real
+              scroll container, and without that any too-wide child would let
+              the whole "page" pan sideways on mobile. Wide surfaces (tables,
+              boards, Gantt) scroll inside their own overflow-x-auto wrappers. */}
           {/* data-mode-surface: the Work half of the Work ⇄ Chat transition.
               The Chat shell tags its own rail and body with the same two
               values, which is what lets the browser morph one shell's

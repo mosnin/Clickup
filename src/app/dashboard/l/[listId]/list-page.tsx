@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/dashboard/page-header";
+import { GroupSkeleton } from "@/components/dashboard/list-group";
 import {
   PresenceRail,
   usePresence,
@@ -683,34 +684,16 @@ function FilterBar({
   );
 }
 
-// Shaped like the loaded page: title, view tabs, then a table with header
-// and rows — so the layout doesn't jump when data lands.
 function PageSkeleton() {
+  // The real geometry: the view header's bar, then a group of rows at the
+  // row height, so nothing jumps when the list arrives.
   return (
     <div className="space-y-6">
-      <div className="h-8 w-1/3 animate-pulse rounded-full bg-muted" />
-      <div className="flex gap-1 rounded-full bg-muted p-1">
-        {[0, 1, 2, 3].map((i) => (
-          <div
-            key={i}
-            className="h-7 w-20 animate-pulse rounded-full bg-muted/60"
-          />
-        ))}
+      <div className="ui-view-header -mx-4 -mt-6 sm:-mx-6">
+        <div className="h-3 w-40 animate-pulse rounded-full bg-muted" />
       </div>
-      <div className="overflow-hidden rounded-2xl bg-card">
-        <div className="h-9 animate-pulse bg-muted/50" />
-        {[0, 1, 2, 3, 4].map((i) => (
-          <div
-            key={i}
-            className="flex items-center gap-3 border-t border-border px-3 py-2.5"
-          >
-            <div className="size-5 animate-pulse rounded-full bg-muted" />
-            <div
-              className="h-4 animate-pulse rounded-full bg-muted/70"
-              style={{ width: `${55 - i * 8}%` }}
-            />
-          </div>
-        ))}
+      <div className="-mx-4 sm:-mx-6">
+        <GroupSkeleton />
       </div>
     </div>
   );

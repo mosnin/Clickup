@@ -262,7 +262,7 @@
   --ui-font-scale: 1;
   --ui-motion-scale: 1;
   --ui-heading-weight: 700;
-  --ui-sidebar-width: 16rem;
+  --ui-sidebar-width: 14.75rem;
   /* Typefaces. The fallbacks below reproduce the shipped pairing exactly, so
      the logged-out site and the pre-hydration paint render the design we ship
      even though nothing has resolved a preference yet. */
@@ -1164,23 +1164,346 @@ body {
 }
 
 .app-slab {
-  /* FULL BLEED — the inset "window on a backdrop" frame is gone by founder
-     decree: a border around the entire application read as ornament, not
-     structure. The class survives because its OTHER duties are load-bearing:
-     `position: relative` scopes the absolutely-positioned sidebar rail, and
-     pinning the height with its own overflow is what makes the inset — not
-     the document — the real scroll container, which is what lets a page's
-     sticky header actually stick.
+  /* THE WINDOW. Every signed-in screen is one inset card (`.app-card`) on
+     this surface, with the navigation sitting directly on it beside the card.
+     The full-bleed decree this replaced is recorded in CLAUDE.md's Brand
+     system: the inset frame is back because the owner asked for the
+     structure, and this time it is structure (a nav on the window, the work
+     on one card) rather than an ornamental border round everything.
+
+     The other duties are unchanged and load-bearing: `position: relative`
+     scopes the absolutely-positioned sidebar rail, and pinning the height
+     with its own overflow is what keeps the CARD, not the document, the
+     scroll container, which is what lets a page's sticky header stick.
 
      `!important` is still earned: the vendored shell wrapper carries
-     `flex min-h-svh w-full` in the same cascade layer, so a plain rule loses
-     on source order. */
+     `flex min-h-svh w-full` in the same cascade layer. */
   position: relative;
   min-height: 0 !important;
   height: 100svh !important;
   width: 100% !important;
-  background: var(--color-background);
+  background: var(--color-page);
   overflow: hidden;
+}
+
+/* ── The shell: a window, a nav on it, one inset card ─────────────────────
+   Adapted from yoji (Apache-2.0); see THIRD_PARTY_NOTICES.md.
+
+   The measured grammar, in this product's tokens:
+   - the window is `--color-page`; the nav sits straight on it, no card;
+   - the work is ONE card (`.app-card`), inset by `--ui-frame-inset` from
+     every edge the nav does not occupy, with a hairline, a lit top edge and
+     a corner concentric with the window (`--ui-radius-frame`);
+   - nothing crosses the card: it is the scroll container, it clips, and the
+     view header sticks inside it.
+   The card is `--color-background`, one value step above the window in both
+   themes, so the step and the hairline say where it is and no shadow has to. */
+:root {
+  --ui-frame-inset: 0.5rem;
+  /* Two thirds of a control's corner: 8px at the shipped radius, and it
+     follows the room's radius setting with everything else. */
+  --ui-radius-frame: calc(var(--ui-radius-control) * 2 / 3);
+  --ui-frame-line: color-mix(in srgb, var(--color-foreground) 8.5%, transparent);
+  /* The view header's height, which is also where anything sticky inside the
+     card (a group header) parks. */
+  --ui-view-header-h: 3.25rem;
+}
+:root[data-theme="dark"] {
+  --ui-frame-line: color-mix(in srgb, var(--color-foreground) 8%, transparent);
+}
+.app-card {
+  height: auto !important;
+  align-self: stretch;
+  margin: var(--ui-frame-inset);
+  border: 1px solid var(--ui-frame-line);
+  border-radius: var(--ui-radius-frame);
+  background: var(--color-background);
+  box-shadow: inset 0 1px 0 var(--ui-glint);
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* A pan that reaches the card's edge stays in the card. */
+  overscroll-behavior: contain;
+}
+/* Exactly the card's own height, for a surface that owns the whole card
+   (a conversation) rather than scrolling in it. */
+.h-card {
+  height: calc(100svh - 2 * var(--ui-frame-inset) - 2px);
+}
+/* Beside an in-flow nav the nav's own padding is the gutter, so the card
+   meets it with no second margin (yoji: `margin: 0 8px 8px 0`). Floating and
+   docked navs leave the flow, so the card keeps all four. */
+@media (min-width: 768px) {
+  :root:not([data-sidebar="right"]):not([data-sidebar="floating"]):not([data-sidebar="dock"]) .app-card {
+    margin-left: 0;
+  }
+  :root[data-sidebar="right"] .app-card {
+    margin-right: 0;
+  }
+}
+/* The nav sits on the window, not on a surface of its own. A floating panel
+   is the exception by definition: it is a detached card. */
+:root:not([data-sidebar="floating"]) [data-slot="sidebar-container"] [data-slot="sidebar-inner"] {
+  background: transparent;
+}
+:root[data-sidebar="right"] [data-slot="sidebar-inner"] {
+  border-left: 0;
+}
+/* The responsive steps: 236 wide, 200 under 1240px, an icon rail (the
+   rail lock in components/dashboard/sidebar.tsx) under 980px. A person who
+   dragged the nav wider keeps that width on a wide screen. */
+@media (max-width: 1239px) {
+  [data-slot="sidebar"],
+  [data-slot="sidebar-gap"],
+  [data-slot="sidebar-container"] {
+    --sidebar-width: min(var(--ui-sidebar-width), 12.5rem);
+  }
+}
+/* Section labels: quiet, small, with air above them (yoji `.side-sec`). */
+[data-slot="sidebar-group-label"] {
+  height: auto;
+  padding: 1.25rem 0.5rem 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-muted-foreground);
+}
+[data-collapsible="icon"] [data-slot="sidebar-group-label"] {
+  display: none;
+}
+/* The account row at the foot of the nav. */
+.ui-account-row {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  padding: 0 0.375rem;
+  border-radius: var(--ui-radius-control);
+  transition: background-color 100ms ease;
+}
+.ui-account-row:hover {
+  background: var(--color-sidebar-accent);
+}
+/* The rail: glyphs centred in an 84px column, and the unread count kept as
+   a small badge on its glyph rather than dropped. */
+[data-collapsible="icon"] [data-slot="sidebar-menu-button"] {
+  margin-inline: auto;
+}
+[data-collapsible="icon"] [data-slot="sidebar-menu-badge"] {
+  display: flex !important;
+  position: absolute;
+  top: -0.25rem;
+  right: 0.75rem;
+  min-width: 1rem;
+  height: 1rem;
+  padding: 0 0.25rem;
+}
+
+/* ── The view header ──────────────────────────────────────────────────────
+   52px, the top edge of the card, sticky inside it: the screen's name and
+   one quiet line of context on the left, its controls on the right, a
+   hairline underneath. Nothing floats over the content any more. */
+.ui-view-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: var(--ui-view-header-h);
+  padding: 0 0.875rem 0 1.5rem;
+  border-bottom: 1px solid var(--ui-frame-line);
+  background: var(--color-background);
+}
+@media (max-width: 979px) {
+  .ui-view-header {
+    padding: 0 0.625rem 0 1rem;
+  }
+}
+/* The band under the header for a screen's second row (view tabs, filters).
+   It scrolls away: only the header is chrome. */
+.ui-view-band {
+  border-bottom: 1px solid var(--ui-frame-line);
+  padding: 0.5rem 1.5rem 0.75rem;
+}
+@media (max-width: 979px) {
+  .ui-view-band {
+    padding-inline: 1rem;
+  }
+}
+
+/* ── Grouped lists ────────────────────────────────────────────────────────
+   A list is groups; a group is a sticky 36px header (chevron, name, count,
+   and add/hide controls that appear on hover) over its rows. The rows keep
+   the room's list style (`.ui-list` and `[data-list-style]` above), so this
+   is the same row vocabulary arranged in groups, not a second one.
+
+   Rows are 40px at the shipped density, 33px when the room's list style is
+   `condensed`, and follow the reader's own density (`--ui-row-height`). */
+:root {
+  --ui-group-row-h: calc(var(--ui-row-height) + 0.25rem);
+}
+[data-list-style="condensed"] {
+  --ui-group-row-h: calc(var(--ui-row-height) - 0.1875rem);
+}
+.ui-group + .ui-group {
+  margin-top: 0.375rem;
+}
+.ui-group:first-child {
+  margin-top: 0.625rem;
+}
+.ui-group-head {
+  position: sticky;
+  top: var(--ui-group-top, var(--ui-view-header-h));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  height: 2.25rem;
+  padding: 0 0.875rem 0 1.5rem;
+  background: var(--color-background);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  line-height: 1.4;
+}
+/* Inside a table the header is a cell, and a sticky cell has to carry the
+   band itself. */
+th.ui-group-head {
+  display: table-cell;
+  height: 2.25rem;
+  text-align: left;
+  vertical-align: middle;
+}
+.ui-group-toggle {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.625rem;
+  margin-left: -0.875rem;
+  border-radius: var(--ui-radius-control);
+  color: var(--color-foreground);
+  font: inherit;
+}
+.ui-group-toggle:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+.ui-group-chevron {
+  width: 0.625rem;
+  height: 0.625rem;
+  flex: none;
+  color: var(--color-muted-foreground);
+  transition: transform calc(150ms * var(--ui-motion-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ui-group[data-open="false"] .ui-group-chevron {
+  transform: rotate(-90deg);
+}
+.ui-group-count {
+  font-size: 0.75rem;
+  font-weight: 450;
+  color: var(--color-muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.ui-group-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity calc(100ms * var(--ui-motion-scale, 1)) linear;
+}
+.ui-group-head:hover .ui-group-actions,
+.ui-group-head:focus-within .ui-group-actions {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .ui-group-actions {
+    opacity: 1;
+  }
+}
+.ui-group-action {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: calc(var(--ui-radius-control) / 2);
+  color: var(--color-muted-foreground);
+}
+.ui-group-action:hover {
+  background: var(--color-muted);
+  color: var(--color-foreground);
+}
+/* Timings are the measured ones (150ms chevron, 200ms fold); the curve is
+   this product's one ease, never a second one.
+   Folding animates the row track from its height to nothing, so the rows
+   below slide up as one block rather than jumping. */
+.ui-group-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows calc(200ms * var(--ui-motion-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ui-group[data-open="false"] .ui-group-body {
+  grid-template-rows: 0fr;
+}
+.ui-group-body > * {
+  min-height: 0;
+  overflow: hidden;
+}
+/* The row: one line, at the list's height, washed on hover. */
+.ui-group-row {
+  min-height: var(--ui-group-row-h);
+}
+.ui-group-row:hover {
+  background: var(--ui-row-hover);
+}
+/* A grouped table (the list view): the rows and headers share the view
+   header's 24px inset, rows are a fixed line, and the room's list style
+   decides whether a rule runs between them. */
+tr.ui-group-row {
+  height: var(--ui-group-row-h);
+}
+.ui-grouped [data-slot="table-header"] tr {
+  border-bottom: 1px solid var(--ui-frame-line);
+}
+.ui-grouped [data-slot="table-head"] {
+  height: 2rem;
+}
+.ui-grouped tr > :first-child {
+  padding-left: 1.5rem;
+}
+.ui-grouped tr > :last-child {
+  padding-right: 0.875rem;
+}
+.ui-grouped th.ui-group-head {
+  padding-left: 1.5rem;
+}
+[data-list-style="lines"] tr.ui-group-row {
+  border-top: 1px solid var(--ui-frame-line);
+}
+@media (max-width: 979px) {
+  .ui-grouped tr > :first-child,
+  .ui-grouped th.ui-group-head {
+    padding-left: 1rem;
+  }
+}
+/* A group with nothing in it says so in one quiet line. */
+.ui-group-empty {
+  padding: 0.5rem 1.5rem 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--color-muted-foreground);
+}
+:root {
+  --ui-row-hover: color-mix(in srgb, var(--color-foreground) 2.2%, transparent);
+}
+:root[data-theme="dark"] {
+  --ui-row-hover: color-mix(in srgb, var(--color-foreground) 2.5%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-group-chevron,
+  .ui-group-body,
+  .ui-group-actions {
+    transition: none;
+  }
 }
 
 /* Nav rows are pills, like every other interactive thing in the product.
@@ -1188,7 +1511,9 @@ body {
    button, the sub-button and anything either of them is composed into. */
 [data-slot="sidebar-menu-button"],
 [data-slot="sidebar-menu-sub-button"] {
-  min-height: var(--ui-row-height);
+  /* 30px at the shipped density (yoji `.ni`), and still the reader's own
+     density control: it moves with --ui-row-height. */
+  min-height: calc(var(--ui-row-height) - 0.375rem);
   border-radius: var(--ui-radius-pill);
 }
 

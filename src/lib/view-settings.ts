@@ -60,7 +60,10 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   showClosed: true,
   showLocation: false,
   showSubtaskParents: true,
-  group: "none",
+  // Grouped by status out of the box: a list is groups, and the status is the
+  // grouping every list already has. The one deliberate exception to "show
+  // everything, reorganize nothing"; `g-none` in the URL turns it off.
+  group: "status",
   subtasks: "collapsed",
   fields: null,
 };

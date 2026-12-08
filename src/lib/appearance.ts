@@ -114,7 +114,7 @@ export type Appearance = {
 
 export const DEFAULT_APPEARANCE: Appearance = {
   sidebarPosition: "left",
-  sidebarWidth: 16,
+  sidebarWidth: 14.75,
   accentMode: "ink",
   accentHue: 258,
   accentSaturation: 70,

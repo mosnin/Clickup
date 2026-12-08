@@ -86,7 +86,7 @@ export function ChatView() {
   }, [activeChannelId, channels, router, scope]);
 
   return (
-    <div className="-mx-4 -my-6 flex h-svh min-w-0 sm:-mx-6">
+    <div className="h-card -mx-4 -mb-10 -mt-6 flex min-w-0 sm:-mx-6">
       <ChannelRail
         scopes={scopes ?? []}
         scope={scope}
