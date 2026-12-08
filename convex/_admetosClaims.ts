@@ -1,6 +1,6 @@
-import { isTraceId } from "./_admetosBus";
+import { ADMETOS_APP_ID, isTraceId } from "./_admetosBus";
 import { isReceiptId } from "./_admetosTrace";
-import { operateUrn } from "./_admetosObjects";
+import { OBJECT_URN_PATTERN, operateUrn } from "./_admetosObjects";
 
 // Claims in the Admetos shared model (ADR 0030), the part Operate publishes.
 // Pure: no Convex context.
@@ -221,12 +221,29 @@ const STATEMENTS: Record<CorrectionKind, string> = {
   reject: "The agent's decision is kept",
 };
 
+const ADMETOS_SUBJECT = /^usr_[A-Za-z0-9]{8,64}$/;
+
+/**
+ * Who graded a correction, as Admetos names a person (ADR 0061). `subject` is
+ * the verified identity subject Operate stores as `users.clerkId`: a person
+ * who signed in with Admetos is their `usr_` subject, the one name every
+ * product grades them by; anyone else (a Clerk `user_` id, which can never
+ * take that shape) is Operate's own member, `urn:admetos:operate:member:<id>`.
+ * Null when neither can be formed, and then nothing is published.
+ */
+export function personGrader(subject: string): string | null {
+  if (ADMETOS_SUBJECT.test(subject)) return subject;
+  // A name for a person, not a record Operate opens, so it is not one of the manifest's objects.
+  const urn = `urn:admetos:${ADMETOS_APP_ID}:member:${subject}`;
+  return OBJECT_URN_PATTERN.test(urn) ? urn : null;
+}
+
 /**
  * The claim and refuting verdict of a correction, or null when it is not one
  * Operate may publish: an agent Admetos does not know, a work id too long to
- * name, or a correction outside the window. `by` is the person's identity
- * subject (their Admetos `sub` when they signed in with Admetos): never a
- * name or an address.
+ * name, a person with no grader name, or a correction outside the window.
+ * `by` is the person's identity subject, mapped through `personGrader`:
+ * never a name or an address.
  */
 export function correctionClaim(c: {
   kind: CorrectionKind;
@@ -240,6 +257,8 @@ export function correctionClaim(c: {
   if (c.at < c.workAt || c.at > c.workAt + CORRECTION_WINDOW_MS) return null;
   const localId = `correction.${c.kind}.${c.work.kind}.${c.work.id}`;
   if (!APP_IDENTIFIER.test(localId)) return null;
+  const grader = personGrader(c.by);
+  if (!grader) return null;
   const id = operateUrn("claim", localId);
   return {
     claim: {
@@ -253,7 +272,7 @@ export function correctionClaim(c: {
       madeAt: new Date(c.workAt).toISOString(),
       dueAt: new Date(c.workAt + CORRECTION_WINDOW_MS).toISOString(),
     },
-    verdict: { version: CLAIM_VERSION, claim: id, outcome: "refuted", grader: { kind: "person", id: c.by }, observed: false, evidence: [], at: new Date(c.at).toISOString() },
+    verdict: { version: CLAIM_VERSION, claim: id, outcome: "refuted", grader: { kind: "person", id: grader }, observed: false, evidence: [], at: new Date(c.at).toISOString() },
   };
 }
 

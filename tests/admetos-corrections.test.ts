@@ -5,21 +5,24 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { sha256Hex } from "../convex/_agentAuth";
 import { buildEnvelope, type BusEventRow } from "../convex/_admetosBus";
-import { correctionClaim } from "../convex/_admetosClaims";
+import { correctionClaim, personGrader } from "../convex/_admetosClaims";
 import manifest from "../public/.well-known/admetos-app.json";
-import { formatResults, runConformance } from "./support/admetos-conformance/index.js";
+import { formatResults, LINKED_SUBJECT, runConformance } from "./support/admetos-conformance/index.js";
 
 // Corrections (ADR 0056): a person taking back an Admetos agent's decision, or
 // putting back a task the agent changed, publishes `claim.graded` refuted, once
-// per record, with nothing anyone typed in it.
+// per record, with nothing anyone typed in it. The grader is the person as
+// Admetos names them (ADR 0061): their usr_ subject when they signed in with
+// Admetos, else Operate's own member URN.
 
 const modules = import.meta.glob("../convex/**/*.*s");
 const ALICE = { subject: "user_alice" };
+const ALICE_GRADER = "urn:admetos:operate:member:user_alice";
 const ORG = "org_corrections1";
 const ADMETOS_AGENT = "agt_corr_agent01";
 const TYPED = ["Ship on Friday?", "Yes, Friday", "Going with Friday", "Secret roadmap item", "Renamed by the agent"];
 
-async function seed() {
+async function seed(ALICE = { subject: "user_alice" }) {
   const t = convexTest(schema, modules);
   const workspaceId = await t.run(async (ctx) => {
     await ctx.db.insert("users", { clerkId: ALICE.subject, email: "alice@example.com", name: "Alice" });
@@ -71,8 +74,19 @@ async function conforms(s: State, rows: BusEventRow[]) {
   const made = await s.t.run(async (ctx) => (await ctx.db.query("events").collect()).filter((e) => e.type === "claim.made"));
   const events = await Promise.all(rows.map((r) => buildEnvelope(r, ORG)));
   const all = [...events, ...(await Promise.all(made.map((r) => buildEnvelope(r, ORG))))];
-  const { results } = await runConformance({ manifest, claimEvents: async () => all, objectEvents: async () => all });
-  const rules = ["objects.events-name-their-record", "claims.events-valid"];
+  const { results } = await runConformance({
+    manifest,
+    claimEvents: async () => all,
+    objectEvents: async () => all,
+    // A person who signed in with Admetos takes back an agent's decision.
+    linkedPersonClaimEvents: async (subject) => {
+      const linked = await seed({ subject });
+      const decisionId = await agentDecides(linked, linked.keys.admetos!);
+      await linked.alice.mutation(api.plans.retract, { nodeId: decisionId });
+      return Promise.all((await graded(linked)).map((r) => buildEnvelope(r, ORG)));
+    },
+  });
+  const rules = ["objects.events-name-their-record", "claims.events-valid", "claims.linked-person-graded-by-subject"];
   expect(formatResults(results.filter((r) => rules.includes(r.id)))).toBe(rules.map((id) => `ok   ${id}`).join("\n"));
   return events;
 }
@@ -97,7 +111,7 @@ describe("a person rejecting an agent's decision", () => {
     expect(e!.subject).toBe(id);
     expect(e!.data).toMatchObject({
       claim: { id, subject: `urn:admetos:operate:decision:${decisionId}`, claimant: { kind: "agent", id: ADMETOS_AGENT }, check: { kind: "attest", attester: { kind: "person" } } },
-      verdict: { claim: id, outcome: "refuted", grader: { kind: "person", id: ALICE.subject }, observed: false },
+      verdict: { claim: id, outcome: "refuted", grader: { kind: "person", id: ALICE_GRADER }, observed: false },
       object: { is: "claim", state: "graded", outcome: "refuted" },
     });
     const text = JSON.stringify(e);
@@ -160,5 +174,16 @@ describe("the correction, built", () => {
     expect(correctionClaim({ ...base, at: at + 31 * 86_400_000 })).toBeNull();
     expect(correctionClaim({ ...base, agent: "k17agent" })).toBeNull();
     expect(correctionClaim({ ...base, work: { kind: "task", id: "x".repeat(120) } })).toBeNull();
+  });
+
+  it("names a person by their Admetos subject, else as Operate's member, else not at all", () => {
+    expect(personGrader(LINKED_SUBJECT)).toBe(LINKED_SUBJECT);
+    expect(personGrader("user_2abcDEF")).toBe("urn:admetos:operate:member:user_2abcDEF");
+    // A Clerk id never takes the shape of an Admetos subject, so it is never mistaken for one.
+    expect(personGrader("usr_short")).toBe("urn:admetos:operate:member:usr_short");
+    expect(personGrader("")).toBeNull();
+    expect(personGrader("has space")).toBeNull();
+    expect(correctionClaim({ ...base, by: "" })).toBeNull();
+    expect(correctionClaim({ ...base, by: LINKED_SUBJECT })?.verdict.grader).toEqual({ kind: "person", id: LINKED_SUBJECT });
   });
 });

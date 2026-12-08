@@ -17,6 +17,7 @@ export interface AppUnderTest {
   objectEvents?: () => Promise<unknown[]>;
   /** One `claim.made` and one `claim.graded` event of each type the app declares (ADR 0030). */
   claimEvents?: () => Promise<unknown[]>;
+  linkedPersonClaimEvents?: (subject: string) => Promise<unknown[]>;
   notApplicable?: Record<string, string>;
 }
 
@@ -28,6 +29,7 @@ export interface CheckResult {
 }
 
 export declare const RULE_IDS: readonly string[];
+export declare const LINKED_SUBJECT: string;
 
 /** How one AI client connects (ADR 0058). */
 export interface McpClientProfile {
