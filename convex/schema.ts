@@ -2181,14 +2181,17 @@ export default defineSchema({
   admetosHeldCallOutcomes: defineTable({
     workspaceId: v.id("workspaces"),
     sourceUrn: v.string(),
-    status: v.union(
+    // Absent while only an escalation has come ahead of the request.
+    status: v.optional(v.union(
       v.literal("approved"),
       v.literal("denied"),
       v.literal("expired"),
       v.literal("executed"),
       v.literal("failed"),
       v.literal("refused"),
-    ),
+    )),
+    /** Govern escalated the call away from this team before its request arrived. */
+    escalatedFrom: v.optional(v.string()),
     receivedAt: v.number(),
   })
     .index("by_workspace_source", ["workspaceId", "sourceUrn"])
