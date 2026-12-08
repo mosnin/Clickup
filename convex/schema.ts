@@ -2169,6 +2169,38 @@ export default defineSchema({
     .index("by_org", ["orgId"])
     .index("by_org_filter", ["orgId", "filter"]),
 
+  // What Operate publishes to the bus, written by emitEvent in the mutation
+  // that made the change (Admetos ADR 0060; convex/admetosBus.ts, rules in
+  // convex/_admetosOutbox.ts). One row per event, drained under a lease until
+  // sent or dead. Dead rows are the dead letters an operator lists and
+  // redrives. Never the agent's token: that rides only the first attempt's
+  // scheduled arguments. `busEventId` and `subject` are filled in by the
+  // first attempt that builds the envelope.
+  admetosOutbox: defineTable({
+    eventId: v.id("events"),
+    orgId: v.string(),
+    /** The bus type, `com.admetos.operate.*`. */
+    type: v.string(),
+    /** The trace of the request from Admetos that caused the event; absent, each attempt starts its own. */
+    traceId: v.optional(v.string()),
+    status: v.union(v.literal("pending"), v.literal("sent"), v.literal("dead")),
+    attempts: v.number(),
+    nextAttemptAt: v.number(),
+    claimId: v.optional(v.string()),
+    lastError: v.optional(v.string()),
+    busEventId: v.optional(v.string()),
+    subject: v.optional(v.string()),
+    sentAt: v.optional(v.number()),
+    deadAt: v.optional(v.number()),
+    redrivenAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_event", ["eventId"])
+    .index("by_bus_event", ["busEventId"])
+    .index("by_status_due", ["status", "nextAttemptAt"])
+    .index("by_status_updated", ["status", "updatedAt"]),
+
   // Bus events Operate has applied, keyed by (org, event id): the bus
   // delivers at least once and consumers dedupe on id. Pruned after 30 days.
   admetosInboundEvents: defineTable({

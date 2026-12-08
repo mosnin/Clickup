@@ -1,4 +1,5 @@
 import type { Doc } from "./_generated/dataModel";
+import { DELIVERY_POLICY, publishVerdict } from "./_admetosOutbox";
 import {
   operateRef,
   operateUrn,
@@ -540,10 +541,10 @@ export async function buildEnvelope(
 
 export type PublishOutcome =
   | { kind: "published" }
-  /** Permanent: log it and stop. Never retried. */
-  | { kind: "dropped"; reason: string }
+  /** Permanent: never retried; the outbox keeps it as a dead letter. */
+  | { kind: "dropped"; reason: string; status?: number }
   /** Transient: worth another attempt later. */
-  | { kind: "retry"; reason: string };
+  | { kind: "retry"; reason: string; status?: number };
 
 type CachedToken = { token: string; expiresAt: number };
 
@@ -551,7 +552,7 @@ type CachedToken = { token: string; expiresAt: number };
 export const TOKEN_REFRESH_MARGIN_MS = 30_000;
 /** How long an installation refusal is remembered before asking again. */
 export const REFUSAL_TTL_MS = 5 * 60_000;
-const TIMEOUT_MS = 10_000;
+const TIMEOUT_MS = DELIVERY_POLICY.callTimeoutMs;
 
 /**
  * Per-org machine tokens, kept until 30s before expiry, plus recent
@@ -834,18 +835,22 @@ export async function publishToBus(
       reason: `bus unreachable: ${err instanceof Error ? err.message : String(err)}`,
     };
   }
-  if (res.ok) return { kind: "published" };
+  // One reading of the bus's answer for every product (`publishVerdict`,
+  // Admetos ADR 0060). A refusal's reason names the status and the bus's
+  // error code, never the body, because it is kept on a dead letter.
+  const body = (await res.json().catch(() => undefined)) as unknown;
+  const verdict = publishVerdict(res.status, body);
+  if (verdict === "published") return { kind: "published" };
   if (res.status === 401) {
     // Expired or revoked under us: mint a fresh one next attempt.
     deps.cache.evict(busTokenKey(cfg, envelope.orgid, "events:publish"));
-    return { kind: "retry", reason: "bus HTTP 401" };
   }
-  if (transient(res.status)) {
-    return { kind: "retry", reason: `bus HTTP ${res.status}` };
-  }
-  const detail = (await res.text().catch(() => "")).slice(0, 300);
-  return { kind: "dropped", reason: `bus HTTP ${res.status} ${detail}`.trim() };
+  const code =
+    body && typeof body === "object" && typeof (body as { code?: unknown }).code === "string"
+      ? ` ${String((body as { code: string }).code).slice(0, 64)}`
+      : "";
+  const reason = `bus HTTP ${res.status}${code}`;
+  return verdict === "retry"
+    ? { kind: "retry", reason, status: res.status }
+    : { kind: "dropped", reason, status: res.status };
 }
-
-/** Backoff between attempts; one entry per retry. */
-export const BUS_RETRY_DELAYS_MS = [30_000, 2 * 60_000, 10 * 60_000];

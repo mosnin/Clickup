@@ -71,6 +71,16 @@ crons.interval(
   { windowSecs: 900 },
 );
 
+// The Admetos outbox (convex/admetosBus.ts, Admetos ADR 0060): retries that
+// have come due, and any row a crashed first attempt left behind once its
+// lease lapses. Inert while the bus is unconfigured.
+crons.interval(
+  "drain the Admetos outbox",
+  { minutes: 1 },
+  internal.admetosBus.drain,
+  {},
+);
+
 crons.interval(
   "prune old events, deliveries, and usage counters",
   { hours: 24 },
