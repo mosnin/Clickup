@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/dashboard/page-header";
+import { InViewHeader } from "@/components/dashboard/shell-frame";
 import { GroupSkeleton } from "@/components/dashboard/list-group";
 import {
   PresenceRail,
@@ -689,9 +690,11 @@ function PageSkeleton() {
   // row height, so nothing jumps when the list arrives.
   return (
     <div className="space-y-6">
-      <div className="ui-view-header -mx-4 -mt-6 sm:-mx-6">
-        <div className="h-3 w-40 animate-pulse rounded-full bg-muted" />
-      </div>
+      <InViewHeader>
+        <div className="ui-view-header">
+          <div className="h-3 w-40 animate-pulse rounded-full bg-muted" />
+        </div>
+      </InViewHeader>
       <div className="-mx-4 sm:-mx-6">
         <GroupSkeleton />
       </div>

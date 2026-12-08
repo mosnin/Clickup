@@ -8,6 +8,7 @@ import { api } from "@convex/_generated/api";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "@/components/ui/sidebar";
 import { UserAvatar } from "@/components/identity/user-avatar";
+import { InViewHeader } from "@/components/dashboard/shell-frame";
 
 // Every dashboard route renders this as its top element (inside the single
 // SidebarProvider from dashboard/layout.tsx), so the mobile "open
@@ -19,12 +20,12 @@ import { UserAvatar } from "@/components/identity/user-avatar";
 //
 // Adapted from yoji (Apache-2.0); see THIRD_PARTY_NOTICES.md.
 //
-// The top edge of the card every signed-in screen lives in: 52px, sticky
-// inside the card, a hairline underneath. Left, the screen's name (the page's
-// one <h1>) and a quiet line of context; right, the screen's controls and the
-// Inbox. It replaced the floating capsule and the large headline under it:
-// the card is the frame now, so the name belongs on its edge rather than in a
-// second title block, and the old capsule's controls all live here.
+// 52px on the window, above the card every signed-in screen lives in
+// (ShellFrame portals it there). Left, the screen's name (the page's one
+// <h1>) and a quiet line of context; right, the screen's controls and the
+// Inbox (search stays in the nav, beside ⌘K). It never scrolls, because it
+// is not in the scroll container. It replaced the floating capsule and the large headline under
+// it, and the old capsule's controls all live here.
 //
 // What used to be the headline's sentence (`description`) is kept as one
 // muted line under the header, because on several screens it is the
@@ -84,10 +85,8 @@ export function PageHeader({
 
   return (
     <>
-      <div
-        data-view-header
-        className={cn("ui-view-header -mx-4 -mt-6 sm:-mx-6", className)}
-      >
+      <InViewHeader>
+      <div data-view-header className={cn("ui-view-header", className)}>
         <button
           type="button"
           aria-label="Open navigation"
@@ -116,8 +115,9 @@ export function PageHeader({
           <InboxBell />
         </div>
       </div>
+      </InViewHeader>
       {children && (
-        <div className="ui-view-band -mx-4 sm:-mx-6">{children}</div>
+        <div className="ui-view-band -mx-4 -mt-6 mb-6 sm:-mx-6">{children}</div>
       )}
       {band}
     </>

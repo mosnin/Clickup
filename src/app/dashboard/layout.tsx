@@ -8,7 +8,8 @@ import { CommandPalette } from "@/components/command-palette";
 import { AgentOnlineWatcher } from "@/components/dashboard/agent-online-watcher";
 import { NoSupportWidget } from "@/components/dashboard/no-support-widget";
 import { RequireBackend } from "@/components/require-backend";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { ShellFrame } from "@/components/dashboard/shell-frame";
 import { AppearanceProvider } from "@/components/appearance/appearance-provider";
 import { FloatingNavToggle } from "@/components/appearance/floating-nav-toggle";
 import { SidebarDock } from "@/components/appearance/sidebar-dock";
@@ -17,7 +18,7 @@ import { CustomizeProvider } from "@/components/appearance/customize-provider";
 import { MintablePanelsProvider } from "@/components/appearance/mintable-panels";
 import { StyleStudio } from "@/components/appearance/style-studio";
 import { QueryErrorBoundary } from "@/components/dashboard/query-error-boundary";
-import { SHELL_INSET, SHELL_PAGE, SHELL_PROVIDER } from "@/lib/shell";
+import { SHELL_PROVIDER } from "@/lib/shell";
 
 export default async function DashboardLayout({
   children,
@@ -38,9 +39,9 @@ export default async function DashboardLayout({
   // One SidebarProvider for the whole dashboard (DashboardSidebar renders
   // only the <Sidebar>, no provider of its own). The provider wrapper is the
   // window (`.app-slab`): pinned to the viewport with overflow hidden, the nav
-  // sitting on it directly. SidebarInset is the one inset card the work lives
-  // on (`.app-card`), and it — not the document — is the scroll container,
-  // which is what lets PageHeader's sticky view header stick (M1).
+  // sitting on it directly. ShellFrame is the column beside it: the view
+  // header's slot on the window, then the one inset card the work lives on
+  // (`.app-card`), which, not the document, is the scroll container (M1).
   return (
     <RequireBackend>
       {/* Appearance wraps everything: it writes the per-user design tokens
@@ -71,11 +72,9 @@ export default async function DashboardLayout({
               values, which is what lets the browser morph one shell's
               navigation into the other's instead of cross-fading the whole
               viewport. See the transition block in globals.css. */}
-          <SidebarInset data-mode-surface="content" className={SHELL_INSET}>
-            <div className={SHELL_PAGE}>
-              <QueryErrorBoundary>{children}</QueryErrorBoundary>
-            </div>
-          </SidebarInset>
+          <ShellFrame data-mode-surface="content">
+            <QueryErrorBoundary>{children}</QueryErrorBoundary>
+          </ShellFrame>
           {/* The way back to the nav when it is floating and hidden. A
               floating sidebar that can be dismissed with no visible way to
               return is a trap, and the shell's own trigger lives inside the

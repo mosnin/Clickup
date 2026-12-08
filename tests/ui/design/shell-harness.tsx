@@ -4,8 +4,9 @@ import { ToastProvider } from "@/components/toast";
 import { AppearanceProvider } from "@/components/appearance/appearance-provider";
 import { CustomizeProvider } from "@/components/appearance/customize-provider";
 import { MintablePanelsProvider } from "@/components/appearance/mintable-panels";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { SHELL_INSET, SHELL_PAGE, SHELL_PROVIDER } from "@/lib/shell";
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { SHELL_PROVIDER } from "@/lib/shell";
+import { ShellFrame } from "@/components/dashboard/shell-frame";
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
 import { galleryData } from "./stubs/convex-react";
 import { galleryRoute } from "./stubs/next-navigation";
@@ -93,9 +94,7 @@ export function mountInShell(pathname: string, page: ReactNode) {
           <MintablePanelsProvider>
             <SidebarProvider className={SHELL_PROVIDER}>
               <DashboardSidebar />
-              <SidebarInset data-mode-surface="content" className={SHELL_INSET}>
-                <div className={SHELL_PAGE}>{page}</div>
-              </SidebarInset>
+              <ShellFrame data-mode-surface="content">{page}</ShellFrame>
             </SidebarProvider>
           </MintablePanelsProvider>
         </CustomizeProvider>

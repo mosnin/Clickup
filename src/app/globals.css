@@ -781,11 +781,11 @@
    of the sheet. It is set by the sheet's own effect and removed when it
    closes — the last reservation this mode made (21rem for an inspector rail)
    outlived the component it was for, and the mode read as broken for it. */
-:root[data-studio-sheet] [data-slot="sidebar-inset"] > * {
+:root[data-studio-sheet] [data-shell-card] > * {
   padding-bottom: calc(58svh + 1.5rem);
 }
 @media (min-width: 640px) {
-  :root[data-studio-sheet] [data-slot="sidebar-inset"] > * {
+  :root[data-studio-sheet] [data-shell-card] > * {
     padding-bottom: calc(min(34rem, 72svh) + 3rem);
   }
 }
@@ -1195,8 +1195,8 @@ body {
    - the work is ONE card (`.app-card`), inset by `--ui-frame-inset` from
      every edge the nav does not occupy, with a hairline, a lit top edge and
      a corner concentric with the window (`--ui-radius-frame`);
-   - nothing crosses the card: it is the scroll container, it clips, and the
-     view header sticks inside it.
+   - the view header sits on the window above the card (`.ui-header-slot`);
+   - nothing crosses the card: it is the scroll container and it clips.
    The card is `--color-background`, one value step above the window in both
    themes, so the step and the hairline say where it is and no shadow has to. */
 :root {
@@ -1205,16 +1205,32 @@ body {
      follows the room's radius setting with everything else. */
   --ui-radius-frame: calc(var(--ui-radius-control) * 2 / 3);
   --ui-frame-line: color-mix(in srgb, var(--color-foreground) 8.5%, transparent);
-  /* The view header's height, which is also where anything sticky inside the
-     card (a group header) parks. */
+  /* The view header's height, on the window above the card. */
   --ui-view-header-h: 3.25rem;
 }
 :root[data-theme="dark"] {
   --ui-frame-line: color-mix(in srgb, var(--color-foreground) 8%, transparent);
 }
+/* The column beside the nav: the header slot on the window, then the card. */
+.app-frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: transparent;
+}
+/* The view header's place on the window. Empty (a screen that draws its own
+   top, like a conversation) it takes no room and the card meets the top
+   inset like every other edge. */
+.ui-header-slot {
+  flex-shrink: 0;
+}
+.ui-header-slot:empty {
+  display: none;
+}
 .app-card {
-  height: auto !important;
-  align-self: stretch;
+  flex: 1 1 auto;
+  min-height: 0;
   margin: var(--ui-frame-inset);
   border: 1px solid var(--ui-frame-line);
   border-radius: var(--ui-radius-frame);
@@ -1225,8 +1241,12 @@ body {
   /* A pan that reaches the card's edge stays in the card. */
   overscroll-behavior: contain;
 }
+.ui-header-slot:not(:empty) + .app-card {
+  margin-top: 0;
+}
 /* Exactly the card's own height, for a surface that owns the whole card
-   (a conversation) rather than scrolling in it. */
+   (a conversation) rather than scrolling in it. Such a surface draws no
+   view header, so the card has the top inset too. */
 .h-card {
   height: calc(100svh - 2 * var(--ui-frame-inset) - 2px);
 }
@@ -1299,20 +1319,22 @@ body {
 }
 
 /* ── The view header ──────────────────────────────────────────────────────
-   52px, the top edge of the card, sticky inside it: the screen's name and
-   one quiet line of context on the left, its controls on the right, a
-   hairline underneath. Nothing floats over the content any more. */
+   52px on the window, above the card: the screen's name and one quiet line
+   of context on the left, its controls on the right. It is outside the
+   scroll container, so it never moves and nothing scrolls under it. */
 .ui-view-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
   display: flex;
   align-items: center;
   gap: 0.5rem;
   height: var(--ui-view-header-h);
   padding: 0 0.875rem 0 1.5rem;
-  border-bottom: 1px solid var(--ui-frame-line);
-  background: var(--color-background);
+}
+@media (min-width: 768px) {
+  /* Beside an in-flow nav the card has no left margin, so the title lines up
+     with the card's own content gutter. */
+  :root:not([data-sidebar="right"]):not([data-sidebar="floating"]):not([data-sidebar="dock"]) .ui-view-header {
+    padding-left: calc(1.5rem + 1px);
+  }
 }
 @media (max-width: 979px) {
   .ui-view-header {
@@ -1353,7 +1375,7 @@ body {
 }
 .ui-group-head {
   position: sticky;
-  top: var(--ui-group-top, var(--ui-view-header-h));
+  top: var(--ui-group-top, 0px);
   z-index: 5;
   display: flex;
   align-items: center;

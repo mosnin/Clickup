@@ -13,16 +13,22 @@
 // here rather than there.
 
 /**
+ * The column beside the nav: the view header's slot on the window, then the
+ * card. `.app-frame` (globals.css) is a flex column the height of the window.
+ * It carries `data-mode-surface="content"` in the layout, so the header and
+ * the card move together in the Work and Chat transition.
+ */
+export const SHELL_INSET = "app-frame min-w-0";
+
+/**
  * The scroll container, and the one card the work lives on.
  *
  * `.app-card` (globals.css) insets it from the window, gives it the hairline,
- * the lit top edge and the concentric corner, and makes it — not the
- * document — what scrolls, which is what PageHeader's sticky view header is
- * positioned against. `bg-background`: the card is one value step above the
- * window (`--color-page`) in both themes.
+ * the lit top edge and the concentric corner, and makes it, not the
+ * document, what scrolls. `bg-background`: the card is one value step above
+ * the window (`--color-page`) in both themes.
  */
-export const SHELL_INSET =
-  "app-card min-w-0 overscroll-x-contain bg-background";
+export const SHELL_CARD = "app-card min-w-0 overscroll-x-contain bg-background";
 
 /**
  * The provider wrapper — and the window itself.
@@ -37,7 +43,7 @@ export const SHELL_PROVIDER = "app-slab flex";
  * The gutter every dashboard page is drawn inside.
  *
  * 24px on a wide card (the measured view-header inset), 16px on a phone.
- * PageHeader cancels exactly this (`-mx-4 -mt-6 sm:-mx-6`) so the view
- * header runs edge to edge across the top of the card.
+ * A screen's second row (`.ui-view-band`) cancels it to run edge to edge
+ * across the top of the card.
  */
 export const SHELL_PAGE = "w-full px-4 pb-10 pt-6 sm:px-6";
