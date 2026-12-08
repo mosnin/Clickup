@@ -569,7 +569,7 @@ export default function DashboardHome() {
               onClick={() => setCustomizing((v) => !v)}
               className="tap-target hidden text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline sm:block"
             >
-              {customizing ? "Done" : "Customise"}
+              {customizing ? "Done" : "Customize"}
             </button>
             <Button size="sm" className="tap-target h-9 gap-1.5" onClick={openCommandPalette}>
               <Plus className="size-4" />
@@ -690,7 +690,7 @@ export default function DashboardHome() {
               onClick={() => setCustomizing(true)}
               className="mt-2 text-sm font-medium underline-offset-2 hover:underline"
             >
-              Customise your Home
+              Customize your Home
             </button>
           </div>
         }

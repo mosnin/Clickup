@@ -426,7 +426,7 @@ async function shootOnlyWhenList(width, label) {
     await p.waitForTimeout(850);
     await p.mouse.up();
   } else {
-    await p.getByRole("button", { name: "Customise", exact: true }).last().click();
+    await p.getByRole("button", { name: "Customize", exact: true }).last().click();
   }
   await p.waitForTimeout(900);
   const list = p.getByText("Only here sometimes");

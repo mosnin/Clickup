@@ -1467,7 +1467,7 @@ function AppearanceMenuItem() {
       <SidebarMenuItem>
         <SidebarMenuButton
           isActive={active}
-          tooltip="Customise this screen"
+          tooltip="Customize this screen"
           onClick={() => {
             const next = !active;
             setActive(next);
@@ -1485,7 +1485,7 @@ function AppearanceMenuItem() {
         >
           <Sparkles className="text-muted-foreground" />
           <span className="flex-1 truncate">
-            {active ? "Done customising" : "Customise"}
+            {active ? "Done customizing" : "Customize"}
           </span>
         </SidebarMenuButton>
       </SidebarMenuItem>

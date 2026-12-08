@@ -57,7 +57,7 @@ export function ChatCustomiseRow() {
         className="chat-quiet shrink-0"
       />
       <span className="flex-1 truncate text-left">
-        {active ? "Done customising" : "Customise"}
+        {active ? "Done customizing" : "Customize"}
       </span>
     </button>
   );
