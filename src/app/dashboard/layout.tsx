@@ -21,6 +21,7 @@ import { QueryErrorBoundary } from "@/components/dashboard/query-error-boundary"
 import { SHELL_PROVIDER } from "@/lib/shell";
 import { PRELOADER_FLAG } from "@/components/preloader/flag";
 import { SignInPreloader } from "@/components/preloader/sign-in-preloader";
+import { AgentColors } from "@/components/agent-orb/agent-colors";
 
 export default async function DashboardLayout({
   children,
@@ -62,6 +63,7 @@ export default async function DashboardLayout({
           `children`, so a screen offering its built-ins for minting has to
           reach up here to be heard. */}
       <MintablePanelsProvider>
+      <AgentColors>
         <SidebarProvider defaultOpen={defaultOpen} className={SHELL_PROVIDER}>
           <EnsureUser />
           <NoSupportWidget />
@@ -95,6 +97,7 @@ export default async function DashboardLayout({
           {/* The inspector. Beside the work, never instead of it. */}
           <StyleStudio />
         </SidebarProvider>
+      </AgentColors>
       </MintablePanelsProvider>
       </CustomizeProvider>
       </AppearanceProvider>

@@ -22,15 +22,17 @@ import { cn } from "@/lib/utils";
 // carry the screen, and `glyph` marks agents as machines rather than as people
 // with initials, which some teams want to be able to see at a glance.
 //
-// Agents are the exception now: an agent is always the Admetos agent orb
-// (`agent-orb/agent-mark.tsx`), so the style reaches people only, and `glyph`
-// draws a person the way `monogram` does.
+// Agents are the exception now: an agent is always its face (Smooth UI's AI
+// Orb Face, `agent-orb/agent-mark.tsx`), so the style reaches people only.
+// `face`, the default, pairs agents' faces with people's initials: the eyes
+// say "agent" and the letter says "person". `glyph` draws a person the way
+// `monogram` does.
 
 const DOT_SIZE = { xs: "h-2 w-2", sm: "h-2.5 w-2.5", md: "h-3 w-3", lg: "h-3.5 w-3.5" };
 const BOX_SIZE = { xs: "h-6 w-6", sm: "h-8 w-8", md: "h-10 w-10", lg: "h-12 w-12" };
 /** Orb and Monogram size their own boxes; these map our scale onto theirs. */
 const MONOGRAM_SIZE = { xs: "sm", sm: "sm", md: "md", lg: "lg" } as const;
-/** The same boxes in px, for the agent orb (rounded down to a kit size). */
+/** The same boxes in px, for the agent's face. */
 const BOX_PX = { xs: 24, sm: 32, md: 40, lg: 48 };
 
 export type GlyphSize = "xs" | "sm" | "md" | "lg";
@@ -59,9 +61,9 @@ export function ActorGlyph({
   const style = appearance.agentIcon;
   const key = seed ?? name;
 
-  // An agent is always its orb, whatever the teammate style: the orb is the
-  // agent's face in every Admetos product, so a room's style choice reaches
-  // people and never repaints an agent into a letter or a pip.
+  // An agent is always its face, whatever the teammate style: the face is the
+  // agent in every Admetos product, so a room's style choice reaches people
+  // and never repaints an agent into a letter or a pip.
   if (isAgent) {
     return (
       <AgentMark
@@ -85,7 +87,7 @@ export function ActorGlyph({
     );
   }
 
-  if (style === "monogram" || style === "glyph") {
+  if (style === "face" || style === "monogram" || style === "glyph") {
     return (
       <Monogram
         name={name}

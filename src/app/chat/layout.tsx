@@ -9,6 +9,7 @@ import { CustomizeProvider } from "@/components/appearance/customize-provider";
 import { StyleStudio } from "@/components/appearance/style-studio";
 import { ChatThemeScope } from "@/components/chat/chat-theme-scope";
 import { ChatShell } from "@/components/chat/shell/chat-shell";
+import { AgentColors } from "@/components/agent-orb/agent-colors";
 
 // The Chat dashboard's shell.
 //
@@ -62,7 +63,9 @@ export default async function ChatLayout({
             <ChatThemeScope />
             <EnsureUser />
             <AgentOnlineWatcher />
-            <ChatShell>{children}</ChatShell>
+            <AgentColors>
+              <ChatShell>{children}</ChatShell>
+            </AgentColors>
             <StyleStudio />
           </CustomizeProvider>
         </AppearanceProvider>

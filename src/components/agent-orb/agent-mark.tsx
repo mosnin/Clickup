@@ -1,23 +1,28 @@
 "use client";
 
-import { AgentOrb } from "./AgentOrb";
-import { ORB_SIZES, orbSeed, type OrbSize, type OrbState } from "./palette";
+import { createContext, useContext } from "react";
+import { AgentFace, type AgentFaceState } from "./agent-face";
+import { orbSeed, type OrbState } from "./palette";
 
-// Operate's one way to draw an agent: the Admetos agent orb (the kit files
-// beside this one are copied verbatim; never edit ORB_PALETTE).
+// Operate's one way to draw an agent: its face (`agent-face.tsx`, Smooth UI's
+// AI Orb Face; palette.ts is copied verbatim, never edit ORB_PALETTE).
 //
 // Every agent graphic goes through here (ActorGlyph, the chat avatar, the
-// onboarding preview), so the seed rule and the size rounding live in one
-// place: the orb is seeded by the Admetos `agt_` id when the agent has one,
-// so an agent looks the same in every Admetos product, and by Operate's own
-// id otherwise. People never get an orb.
+// onboarding preview), so the seed and colour rules live in one place: the
+// face wears the colour a person picked for the agent (`agents.orbColor`),
+// else the one its seed hashes to, and the seed is the Admetos `agt_` id when
+// the agent has one, so an agent looks the same in every Admetos product, and
+// Operate's own id otherwise. Colour is identity; state is the expression.
+// People never get a face.
 
-/** The largest kit size that fits the box, so an orb never outgrows its slot. */
-export function orbSizeFor(px: number): OrbSize {
-  let pick: OrbSize = ORB_SIZES[0];
-  for (const size of ORB_SIZES) if (size <= px) pick = size;
-  return pick;
-}
+/**
+ * Agents' chosen colours, by Operate id and by Admetos id, so a call site that
+ * only knows the id still draws the right colour. Filled once by the dashboard
+ * (`AgentColors`); empty outside it, where every face wears its seed's colour.
+ */
+export const AgentColorsContext = createContext<ReadonlyMap<string, string>>(
+  new Map(),
+);
 
 /** How long without a heartbeat before an agent reads as offline. */
 const OFFLINE_AFTER_MS = 30 * 60 * 1000;
@@ -48,27 +53,31 @@ export function AgentMark({
   px,
   state = "idle",
   label,
-  idleBlink,
+  color,
   className,
 }: {
   /** Operate's id for the agent (or a stable stand-in, like a template slug). */
   id: string;
   admetosAgentId?: string | null;
-  /** The box the mark sits in, in px; rounded down to a kit size. */
+  /** The box the mark sits in, in px. */
   px: number;
-  state?: OrbState;
-  /** Only when the orb stands alone with no name beside it. */
+  state?: OrbState | AgentFaceState;
+  /** Only when the face stands alone with no name beside it. */
   label?: string;
-  idleBlink?: boolean;
+  /** The agent's chosen colour; looked up from `AgentColorsContext` when omitted. */
+  color?: string | null;
   className?: string;
 }) {
+  const colors = useContext(AgentColorsContext);
+  const chosen =
+    color ?? colors.get(id) ?? (admetosAgentId ? colors.get(admetosAgentId) : undefined);
   return (
-    <AgentOrb
+    <AgentFace
       seed={orbSeed({ admetosAgentId, id })}
-      size={orbSizeFor(px)}
+      color={chosen}
+      size={px}
       state={state}
       label={label}
-      idleBlink={idleBlink}
       className={className}
     />
   );
