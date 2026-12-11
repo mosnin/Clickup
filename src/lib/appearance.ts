@@ -64,8 +64,11 @@ export type ListStyle = "rows" | "lines" | "cards" | "condensed";
 /** How a single number-over-time or number-against-target is drawn. */
 export type ChartStyle = "bar" | "ring" | "line" | "numeric";
 
-/** How a teammate — person or agent — is represented next to their name. */
-export type AgentIconStyle = "orb" | "monogram" | "dot" | "glyph";
+/**
+ * How a teammate — person or agent — is represented next to their name.
+ * `face` (the default): agents are their face, people their initial.
+ */
+export type AgentIconStyle = "face" | "orb" | "monogram" | "dot" | "glyph";
 
 /** Whether the app answers what you do with sound. */
 export type Sounds = "on" | "off";
@@ -138,7 +141,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   contrast: 1,
   listStyle: "rows",
   chartStyle: "bar",
-  agentIcon: "orb",
+  agentIcon: "face",
   iconStroke: 2,
   sounds: "on",
 };
@@ -184,7 +187,7 @@ const ENUM_VALUES = {
   displayFont: ["space", "grotesque", "match", "serif", "mono"],
   listStyle: ["rows", "lines", "cards", "condensed"],
   chartStyle: ["bar", "ring", "line", "numeric"],
-  agentIcon: ["orb", "monogram", "dot", "glyph"],
+  agentIcon: ["face", "orb", "monogram", "dot", "glyph"],
   sounds: ["on", "off"],
 } as const;
 

@@ -18,6 +18,7 @@ import {
   revokeAdmetosAgentTokens,
 } from "./_admetosAgentBlock";
 import { normalizeCapabilities } from "./capabilities";
+import { ORB_PALETTE } from "../src/components/agent-orb/palette";
 
 // Human-facing management of AI agent principals: create/pause/delete
 // agents, inspect their keys, and feed the assignee pickers. The agent-
@@ -198,6 +199,38 @@ export const fleetSpend = query({
 
 // All agents visible to the current user: personal ones plus one group per
 // workspace membership. Powers the Agents HQ page.
+// Every agent's chosen face colour the caller can see, keyed for lookup by
+// Operate id and Admetos id, so a face drawn anywhere wears it. Only the
+// colour leaves: the dashboard reads this once (AgentColors).
+export const orbColors = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+    const scopes: { parentType: "user" | "workspace"; parentId: string }[] = [
+      { parentType: "user", parentId: identity.subject },
+    ];
+    const memberships = await ctx.db
+      .query("memberships")
+      .withIndex("by_user", (q) => q.eq("userClerkId", identity.subject))
+      .collect();
+    for (const m of memberships) scopes.push({ parentType: "workspace", parentId: m.workspaceId });
+    const out: { id: string; admetosAgentId?: string; orbColor: string }[] = [];
+    for (const scope of scopes) {
+      const agents = await ctx.db
+        .query("agents")
+        .withIndex("by_parent", (q) =>
+          q.eq("parentType", scope.parentType).eq("parentId", scope.parentId),
+        )
+        .collect();
+      for (const a of agents) {
+        if (a.orbColor) out.push({ id: a._id, admetosAgentId: a.admetosAgentId, orbColor: a.orbColor });
+      }
+    }
+    return out;
+  },
+});
+
 export const listForCurrentUser = query({
   args: {},
   handler: async (ctx) => {
@@ -674,6 +707,8 @@ export const update = mutation({
     dailySpendUsdLimit: v.optional(v.union(v.number(), v.null())),
     notifyUrl: v.optional(v.union(v.string(), v.null())),
     notifySecret: v.optional(v.union(v.string(), v.null())),
+    /** A name from ORB_PALETTE, or null for the colour the agent's seed hashes to. */
+    orbColor: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
     const { subject } = await requireAgentManageAccess(ctx, args.agentId);
@@ -740,6 +775,12 @@ export const update = mutation({
     }
     if (args.notifySecret !== undefined) {
       patch.notifySecret = args.notifySecret || undefined;
+    }
+    if (args.orbColor !== undefined) {
+      if (args.orbColor !== null && !ORB_PALETTE.some((s) => s.name === args.orbColor)) {
+        throw new ConvexError("Pick a colour from the palette");
+      }
+      patch.orbColor = args.orbColor ?? undefined;
     }
     await ctx.db.patch(args.agentId, patch);
     // A pause or a resume is a fact others read (the activity feed, and the

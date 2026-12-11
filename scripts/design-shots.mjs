@@ -73,6 +73,8 @@ for (const [url, name] of [
   // banners and badges that were verified only by tests reading source — which
   // prove the wiring and are silent on whether any of it fits or reads.
   ["http://127.0.0.1:4599/collab.html", "collab"],
+  // Every agent's face: painted in rows, live at 64px, each state's expression.
+  ["http://127.0.0.1:4599/agents.html", "agents"],
 ]) {
   await page.goto(url);
   // Long enough for the entrance animations to land — anything caught
@@ -557,6 +559,7 @@ for (const page of [
   "home.html?studio=1",
   "collab.html",
   "gates.html",
+  "agents.html",
 ]) {
   await mobile.goto(`http://127.0.0.1:4599/${page}`);
   await mobile.waitForTimeout(900);

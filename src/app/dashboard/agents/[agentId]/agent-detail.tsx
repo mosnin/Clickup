@@ -33,8 +33,9 @@ import {
   Stagger,
   StaggerItem,
 } from "@/components/motion";
-import { ActorGlyph } from "@/components/appearance/actor-glyph";
-import { agentOrbState } from "@/components/agent-orb/agent-mark";
+import { AgentMark, agentOrbState } from "@/components/agent-orb/agent-mark";
+import { AgentColorPicker } from "@/components/agent-orb/agent-face";
+import { orbSeed } from "@/components/agent-orb/palette";
 import { AgentRooms } from "@/components/chat/bridge";
 
 // Per-agent drill-down: live status, governance controls (role, budget,
@@ -145,14 +146,7 @@ export function AgentDetail({ agentId }: { agentId: string }) {
       />
 
       <header className="flex items-start gap-3">
-        <ActorGlyph
-          seed={agent._id}
-          admetosAgentId={agent.admetosAgentId}
-          state={agentOrbState(agent)}
-          name={agent.name}
-          size="lg"
-          isAgent
-        />
+        <AgentFaceControl agent={agent} canManage={canManage} />
         <div className="min-w-0 flex-1">
           {agent.description && (
             <p className="text-sm text-muted-foreground">
@@ -1078,5 +1072,56 @@ function RunRow({ run }: { run: Doc<"agentRuns"> }) {
         {run.tokensUsed === undefined && run.costUsd === undefined && "-"}
       </TableCell>
     </TableRow>
+  );
+}
+
+/**
+ * The agent's face, which is also where its colour is changed: point at it,
+ * pick a colour, see it land. No settings page; managers only.
+ */
+function AgentFaceControl({
+  agent,
+  canManage,
+}: {
+  agent: Doc<"agents">;
+  canManage: boolean;
+}) {
+  const update = useMutation(api.agents.update);
+  const { toast } = useToast();
+  const [open, setOpen] = useState(false);
+  const face = (
+    <AgentMark
+      id={agent._id}
+      admetosAgentId={agent.admetosAgentId}
+      color={agent.orbColor}
+      state={agentOrbState(agent)}
+      px={64}
+    />
+  );
+  if (!canManage) return face;
+  return (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        aria-label="Change colour"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        {face}
+      </button>
+      {open && (
+        <AgentColorPicker
+          seed={orbSeed({ id: agent._id, admetosAgentId: agent.admetosAgentId })}
+          value={agent.orbColor}
+          className="max-w-[16rem] text-foreground"
+          onChange={(orbColor) => {
+            void update({ agentId: agent._id, orbColor }).catch(() =>
+              toast("Couldn't save the colour", { kind: "error" }),
+            );
+          }}
+        />
+      )}
+    </div>
   );
 }

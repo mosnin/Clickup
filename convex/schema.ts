@@ -2029,6 +2029,10 @@ export default defineSchema({
     description: v.optional(v.string()),
     emoji: v.optional(v.string()),
     color: v.optional(v.string()),
+    // The face's colour a person picked: a name from ORB_PALETTE
+    // (src/components/agent-orb/palette.ts). Absent = the colour the agent's
+    // seed hashes to. Identity, never status.
+    orbColor: v.optional(v.string()),
     parentType: v.union(v.literal("user"), v.literal("workspace")),
     parentId: v.string(),
     status: v.union(v.literal("active"), v.literal("paused")),

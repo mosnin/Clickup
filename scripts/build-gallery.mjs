@@ -137,6 +137,7 @@ await build({
         inbox: join(SRC, "inbox.html"),
         // Gates: the node on a column header and the rows in a task rail.
         gates: join(SRC, "gates.html"),
+        agents: join(SRC, "agents.html"),
       },
     },
   },
@@ -159,6 +160,7 @@ for (const page of [
   "list.html",
   "inbox.html",
   "gates.html",
+  "agents.html",
 ]) {
   const html = join(OUT, page);
   writeFileSync(

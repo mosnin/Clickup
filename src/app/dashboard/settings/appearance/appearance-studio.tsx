@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/dashboard/page-header";
 import { ActorGlyph } from "@/components/appearance/actor-glyph";
 import { AnimatedBar } from "@/components/motion";
 import { Orb } from "@/components/dashboard/orb";
+import { AgentMark } from "@/components/agent-orb/agent-mark";
 import { identityFill } from "@/lib/identity-color";
 import {
   useAppearance,
@@ -575,6 +576,7 @@ export function AppearanceStudio() {
             value={appearance.agentIcon}
             onPick={(v) => commit({ agentIcon: v }, scope)}
             options={[
+              ["face", "Face"],
               ["orb", "Orb"],
               ["monogram", "Initial"],
               ["dot", "Dot"],
@@ -583,9 +585,8 @@ export function AppearanceStudio() {
             render={(v) => <GlyphSpecimen style={v} />}
           />
           <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-            The machine mark distinguishes agents from people at a glance;
-            people keep their initial under it. A room of eighty orbs is noisy,
-            which is what the quieter options are for.
+            Agents always show their face. This is how people are drawn beside
+            them.
           </p>
         </Field>
 
@@ -883,9 +884,22 @@ function ChartSpecimen({ style }: { style: ChartStyle }) {
   );
 }
 
-/** The same teammate, marked four ways. */
+/** The same teammate, marked five ways. */
 function GlyphSpecimen({ style }: { style: AgentIconStyle }) {
   const fill = identityFill("Ada");
+  if (style === "face") {
+    return (
+      <span aria-hidden className="flex items-center gap-1.5">
+        <AgentMark id="specimen-agent" px={32} />
+        <span
+          style={fill}
+          className="flex size-8 items-center justify-center rounded-full text-xs font-medium text-white"
+        >
+          A
+        </span>
+      </span>
+    );
+  }
   if (style === "dot") {
     return <span aria-hidden style={fill} className="size-3 rounded-xs" />;
   }
