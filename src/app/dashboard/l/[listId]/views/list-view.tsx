@@ -588,7 +588,6 @@ function BulkBar({
                   <BulkMenuItem
                     key={s._id}
                     label={s.name}
-                    swatch={s.color}
                     onClick={() => void bulk({ statusId: s._id })}
                   />
                 ))}
@@ -655,11 +654,9 @@ function BulkMenu({
 
 function BulkMenuItem({
   label,
-  swatch,
   onClick,
 }: {
   label: string;
-  swatch?: string;
   onClick: () => void;
 }) {
   return (
