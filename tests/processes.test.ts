@@ -318,6 +318,83 @@ describe("a run", () => {
   });
 });
 
+describe("a step's sign-off on every path that can set its status", () => {
+  // One gated step, so the run finishing means the step counted as done.
+  // Every path that can put a task in a finished column is listed here; each
+  // must leave the step unfinished (and the run running) until a person
+  // signs it off. Board drag and the agent API go through updateTaskCore, so
+  // they are the update rows; steps carry no recurrence.
+  async function gatedRun(s: Setup, automation = false) {
+    const shipped = await s.t.run(async (ctx) => {
+      const id = await ctx.db.insert("listStatuses", {
+        listId: s.listId, name: "Shipped", color: "#0f0", category: "complete", position: 3, createdAt: Date.now(),
+      });
+      if (!automation) return id;
+      await ctx.db.insert("listAutomations", {
+        listId: s.listId, trigger: "task_created", action: { kind: "set_status", statusId: id },
+        enabled: true, createdAt: Date.now(),
+      });
+      return id;
+    });
+    const processId = await s.alice.mutation(api.processes.create, {
+      listId: s.listId,
+      name: "Sign and ship",
+      steps: [{ title: "Ship it", gate: SIGN_OFF }],
+    });
+    const instanceId = await s.alice.mutation(api.processes.start, { processId });
+    const run = await s.alice.query(api.processes.getRun, { instanceId });
+    return { shipped, instanceId, step: run.steps[0].taskId as Id<"tasks"> };
+  }
+  const runStatus = async (s: Setup, instanceId: Id<"processInstances">) =>
+    (await s.alice.query(api.processes.getRun, { instanceId })).status;
+
+  const PATHS: { name: string; act: (s: Setup, r: Awaited<ReturnType<typeof gatedRun>>) => Promise<unknown>; refused?: boolean; automation?: boolean }[] = [
+    { name: "agent moves it into the sign-off column", refused: true,
+      act: (s, r) => s.t.mutation(api.agentApi.updateTask, { apiKey: s.apiKey, taskId: r.step, statusId: s.done }) },
+    { name: "agent moves it into another finished column", refused: true,
+      act: (s, r) => s.t.mutation(api.agentApi.updateTask, { apiKey: s.apiKey, taskId: r.step, statusId: r.shipped }) },
+    { name: "person drags it into another finished column before sign-off", refused: true,
+      act: (s, r) => s.alice.mutation(api.tasks.update, { taskId: r.step, statusId: r.shipped }) },
+    { name: "a creation automation moves it into another finished column", automation: true,
+      act: async () => undefined },
+    { name: "its column is recategorised as finished",
+      act: (s) => s.alice.mutation(api.listStatuses.update, { statusId: s.todo, category: "complete" }) },
+    { name: "its column is removed into a finished one",
+      act: (s, r) => s.alice.mutation(api.listStatuses.remove, { statusId: s.todo, replaceWithId: r.shipped }) },
+  ];
+
+  for (const path of PATHS) {
+    it(`does not finish the run when ${path.name}`, async () => {
+      const s = await setup();
+      const r = await gatedRun(s, path.automation);
+      const attempt = path.act(s, r);
+      if (path.refused) await expect(attempt).rejects.toThrow();
+      else await attempt;
+      expect(await runStatus(s, r.instanceId)).toBe("running");
+      expect((await events(s.t, "process_instance.completed")).length).toBe(0);
+    });
+  }
+
+  it("finishes once a person signs it off, into whichever finished column", async () => {
+    const s = await setup();
+    const r = await gatedRun(s);
+    await s.bob.mutation(api.gates.vote, { taskId: r.step, statusId: s.done, criterionId: "review", result: "pass" });
+    await s.alice.mutation(api.tasks.update, { taskId: r.step, statusId: r.shipped });
+    expect(await runStatus(s, r.instanceId)).toBe("completed");
+    expect((await events(s.t, "process_instance.completed")).length).toBe(1);
+  });
+
+  it("finishes a step a rule or a column change left in a finished column once it is signed off", async () => {
+    const s = await setup();
+    const r = await gatedRun(s);
+    await s.alice.mutation(api.listStatuses.update, { statusId: s.todo, category: "complete" });
+    expect((await s.alice.query(api.processes.getRun, { instanceId: r.instanceId })).steps[0].category).toBe("awaiting_sign_off");
+    await s.bob.mutation(api.gates.vote, { taskId: r.step, statusId: s.done, criterionId: "review", result: "pass" });
+    await s.alice.mutation(api.tasks.update, { taskId: r.step, statusId: s.done });
+    expect(await runStatus(s, r.instanceId)).toBe("completed");
+  });
+});
+
 describe("an agent", () => {
   it("defines, starts and cancels a run through the same cores, and a cancel never reads as done", async () => {
     const s = await setup();

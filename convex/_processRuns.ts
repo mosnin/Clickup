@@ -3,6 +3,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Actor } from "./_agentAuth";
 import { emitEvent, scopeForList } from "./events";
 import { instanceProgress } from "../src/lib/process";
+import { stepSignOffState } from "./_gates";
 
 // The one place a process run changes state on its own: when its last step
 // is out of the way. Every path that can change whether a step is done calls
@@ -13,7 +14,11 @@ import { instanceProgress } from "../src/lib/process";
 
 type Ctx = QueryCtx | MutationCtx;
 
-/** Each step's status category, in step order; undefined for a step whose task is gone. */
+/**
+ * Each step's status category, in step order; undefined for a step whose
+ * task is gone, and "awaiting_sign_off" for one in a complete column whose
+ * sign-off has not been given.
+ */
 export async function stepCategories(
   ctx: Ctx,
   run: Doc<"processInstances">,
@@ -26,7 +31,14 @@ export async function stepCategories(
       continue;
     }
     const status = await ctx.db.get(task.statusId);
-    out.push(status?.category ?? "open");
+    const category = status?.category ?? "open";
+    // In a finished column without the sign-off it needs (an automation or a
+    // recategorised column put it there): not done, and said so.
+    out.push(
+      category === "complete" && (await stepSignOffState(ctx, task)) !== "none"
+        ? "awaiting_sign_off"
+        : category,
+    );
   }
   return out;
 }

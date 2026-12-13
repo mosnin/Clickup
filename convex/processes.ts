@@ -159,6 +159,10 @@ export async function startProcessCore(
   const stepTaskIds: Id<"tasks">[] = [];
   for (const step of process.steps) {
     const previous = stepTaskIds[stepTaskIds.length - 1];
+    const gate = step.gate as { title: string; criteria: unknown } | undefined;
+    // The step's sign-off is installed as part of creating its task, before
+    // any creation automation can move it (automations never carry a task
+    // through a gate, so the gate has to exist first).
     const taskId = await createTaskCore(
       ctx,
       {
@@ -167,23 +171,22 @@ export async function startProcessCore(
         description: step.description,
         blockedByTaskIds: previous ? [previous] : undefined,
         processInstanceId: runId,
+        stepGateStatusId: gate && done ? done._id : undefined,
+        beforeAutomations:
+          gate && done && !columnGated
+            ? async (task) => {
+                await requestGateCore(
+                  ctx,
+                  task,
+                  { statusId: done._id, title: gate.title, criteria: gate.criteria },
+                  actor,
+                );
+              }
+            : undefined,
       },
       actor,
     );
     stepTaskIds.push(taskId);
-    if (step.gate && done) {
-      await ctx.db.patch(taskId, { stepGateStatusId: done._id });
-    }
-    if (step.gate && done && !columnGated) {
-      const task = (await ctx.db.get(taskId))!;
-      const gate = step.gate as { title: string; criteria: unknown };
-      await requestGateCore(
-        ctx,
-        task,
-        { statusId: done._id, title: gate.title, criteria: gate.criteria },
-        actor,
-      );
-    }
   }
   await ctx.db.patch(runId, { stepTaskIds });
   const run = (await ctx.db.get(runId))!;

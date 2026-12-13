@@ -406,6 +406,13 @@ export type CreateTaskArgs = {
   blockedByTaskIds?: Id<"tasks">[];
   /** The process run this task is a step of (convex/_processRuns.ts). */
   processInstanceId?: Id<"processInstances">;
+  /** A process step's sign-off column (see enforceGate in _gates.ts). */
+  stepGateStatusId?: Id<"listStatuses">;
+  /**
+   * Runs on the new task before its creation automations, so protection the
+   * caller installs (a step's gate) exists before any rule can move it.
+   */
+  beforeAutomations?: (task: Doc<"tasks">) => Promise<void>;
   /** The record in another Admetos app this task was made from. */
   source?: {
     urn: string;
@@ -540,12 +547,14 @@ export async function createTaskCore(
     sourceLinks: args.source?.links,
     blockedByTaskIds: blockedByTaskIds.length > 0 ? blockedByTaskIds : undefined,
     processInstanceId: args.processInstanceId,
+    stepGateStatusId: args.stepGateStatusId,
     createdByClerkId: actor.id,
     position: siblings.length,
     createdAt: Date.now(),
     completedAt: bornComplete ? Date.now() : undefined,
   });
 
+  if (args.beforeAutomations) await args.beforeAutomations((await ctx.db.get(taskId))!);
   const created = await ctx.db.get(taskId);
   if (created) {
     await applyAutomations(ctx, created, "task_created");
@@ -756,21 +765,6 @@ export async function updateTaskCore(
     // gate is decided Go by the person moving the task, or by the system
     // when the gate is automatic.
     await enforceGate(ctx, task, args.statusId, actor);
-    // A process step's sign-off guards being done, not one column: entering
-    // any complete column passes through it, wherever the step's gate is.
-    if (task.stepGateStatusId && task.stepGateStatusId !== args.statusId) {
-      const dest = await ctx.db.get(args.statusId);
-      if (dest?.category === "complete") {
-        const signOff = await ctx.db.get(task.stepGateStatusId);
-        if (signOff) {
-          await enforceGate(ctx, task, task.stepGateStatusId, actor);
-        } else if (actor.type !== "user") {
-          // The column holding the sign-off is gone: only a person may
-          // finish the step now.
-          throw new ConvexError("This step needs a person's sign-off before it is done.");
-        }
-      }
-    }
   }
 
   const patch: Record<string, unknown> = {};
