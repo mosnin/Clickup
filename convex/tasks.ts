@@ -21,6 +21,7 @@ import { listUserSpaces } from "./_userSpaces";
 import { inApprovingTeam, requireApprovingTeam } from "./_admetosTeams";
 import { publishCorrection } from "./_corrections";
 import { revertibleChange, stillAsAgentLeft } from "./_agentChange";
+import { finishRunIfDone } from "./_processRuns";
 import {
   approveRefusal,
   awaitingApproval,
@@ -401,6 +402,10 @@ export type CreateTaskArgs = {
   requiresApproval?: boolean;
   estimatePoints?: number;
   milestone?: boolean;
+  /** Tasks this one waits on (completion is refused while one is open). */
+  blockedByTaskIds?: Id<"tasks">[];
+  /** The process run this task is a step of (convex/_processRuns.ts). */
+  processInstanceId?: Id<"processInstances">;
   /** The record in another Admetos app this task was made from. */
   source?: {
     urn: string;
@@ -452,6 +457,10 @@ export async function createTaskCore(
     bornCategory === "complete" || bornCategory === "closed";
 
   if (args.sprintId) await validateSprintForList(ctx, args.sprintId, list);
+  const blockedByTaskIds = args.blockedByTaskIds ?? [];
+  if (blockedByTaskIds.length > 0) {
+    await validateBlockers(ctx, blockedByTaskIds, list);
+  }
 
   const siblings = await ctx.db
     .query("tasks")
@@ -529,6 +538,8 @@ export async function createTaskCore(
     milestone: args.milestone || undefined,
     sourceUrn: args.source?.urn,
     sourceLinks: args.source?.links,
+    blockedByTaskIds: blockedByTaskIds.length > 0 ? blockedByTaskIds : undefined,
+    processInstanceId: args.processInstanceId,
     createdByClerkId: actor.id,
     position: siblings.length,
     createdAt: Date.now(),
@@ -942,6 +953,8 @@ export async function updateTaskCore(
     await emitTaskEvent(ctx, updated, "task.completed", actor);
     await applyAutomations(ctx, updated, "status_changed_to_complete");
     await spawnRecurringInstance(ctx, updated);
+    // The last step of a process run finishing finishes the run.
+    await finishRunIfDone(ctx, updated, actor);
   }
 
   // Rollup accounting: only status changes move a task between buckets

@@ -93,6 +93,8 @@ export const TARGET_KINDS: Readonly<Record<string, OperateKind>> = {
   decisionId: "decision",
   runId: "run",
   messageId: "comment",
+  processId: "process",
+  instanceId: "process_instance",
 };
 
 /**

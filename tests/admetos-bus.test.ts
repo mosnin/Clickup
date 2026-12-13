@@ -251,6 +251,13 @@ describe("configuration", () => {
   });
 });
 
+const PROCESS_PAYLOAD = {
+  processId: "proc_1",
+  steps: 2,
+  sourceUrn: "urn:admetos:pipes:system:sys_1",
+  sourceVersion: "3",
+};
+
 describe("envelope", () => {
   it("matches the contracts envelope exactly", async () => {
     for (const type of Object.keys(ADMETOS_EVENT_TYPES)) {
@@ -263,7 +270,9 @@ describe("envelope", () => {
               ? { entityId: "msg_1", payload: { parentType: "task", parentId: "task_1" } }
               : type in CLAIM_PAYLOADS
                 ? { entityId: "proj_1", actorType: "agent", actorId: "agent_1", payload: CLAIM_PAYLOADS[type] }
-                : {}),
+                : type.startsWith("process_instance.")
+                  ? { entityId: "run_1", entityTitle: "Month-end close", payload: PROCESS_PAYLOAD }
+                  : {}),
         }),
         ORG,
       );

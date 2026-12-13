@@ -43,7 +43,9 @@
       { "type": "com.admetos.operate.sprint.completed", "description": "A sprint was completed." },
       { "type": "com.admetos.operate.agent.created", "description": "An agent was added to the workspace." },
       { "type": "com.admetos.operate.agent.updated", "description": "An agent was paused, resumed, stopped or came online." },
-      { "type": "com.admetos.operate.agent.deleted", "description": "An agent was removed." }
+      { "type": "com.admetos.operate.agent.deleted", "description": "An agent was removed." },
+      { "type": "com.admetos.operate.process_instance.started", "description": "A run of a process started." },
+      { "type": "com.admetos.operate.process_instance.completed", "description": "Every step of a process run finished." }
     ],
     "subscribes": [
       { "filter": "com.admetos.events.agent.held", "endpoint": "https://www.operate.to/admetos/events" },
@@ -139,6 +141,14 @@
       { "name": "read_gate", "effect": "read" },
       { "name": "request_gate", "effect": "write", "target": { "argument": "taskId" }, "compensation": "manual", "observe": { "tool": "read_gate", "arguments": { "taskId": "/arguments/taskId" } } },
       { "name": "attach_evidence", "effect": "write", "target": { "argument": "taskId" }, "compensation": "manual", "observe": { "tool": "read_gate", "arguments": { "taskId": "/arguments/taskId" } } },
+      { "name": "list_processes", "effect": "read" },
+      { "name": "get_process", "effect": "read" },
+      { "name": "create_process", "effect": "write", "compensation": { "tool": "delete_process", "arguments": { "processId": "/result" } }, "observe": { "tool": "get_process", "arguments": { "processId": "/result" } } },
+      { "name": "update_process", "effect": "write", "target": { "argument": "processId" }, "compensation": "manual", "observe": { "tool": "get_process", "arguments": { "processId": "/arguments/processId" } } },
+      { "name": "delete_process", "effect": "destructive", "target": { "argument": "processId" }, "compensation": "none" },
+      { "name": "start_process", "effect": "write", "target": { "argument": "processId" }, "compensation": { "tool": "cancel_process_instance", "arguments": { "instanceId": "/result" } }, "observe": { "tool": "get_process_instance", "arguments": { "instanceId": "/result" } } },
+      { "name": "get_process_instance", "effect": "read" },
+      { "name": "cancel_process_instance", "effect": "write", "target": { "argument": "instanceId" }, "compensation": "manual", "observe": { "tool": "get_process_instance", "arguments": { "instanceId": "/arguments/instanceId" } } },
       { "name": "delete_task", "effect": "destructive", "target": { "argument": "taskId" }, "compensation": "none" },
       { "name": "claim_task", "effect": "write", "target": { "argument": "taskId" }, "compensation": { "tool": "release_task", "arguments": { "taskId": "/arguments/taskId" } }, "observe": { "tool": "get_task", "arguments": { "taskId": "/arguments/taskId" } } },
       { "name": "release_task", "effect": "write", "target": { "argument": "taskId" }, "observe": { "tool": "get_task", "arguments": { "taskId": "/arguments/taskId" } } },
@@ -276,7 +286,9 @@
     { "kind": "run", "is": "run", "url": "https://operate.to/dashboard/o/run/{id}", "description": "One run of an agent." },
     { "kind": "question", "is": "thread", "url": "https://operate.to/dashboard/o/question/{id}", "description": "An open question in a project plan, with its options and evidence." },
     { "kind": "decision", "is": "document", "url": "https://operate.to/dashboard/o/decision/{id}", "description": "The decision that settled a plan question." },
-    { "kind": "claim", "is": "claim", "url": "https://operate.to/dashboard/o/claim/{id}", "description": "What an agent expected a decision to change, and how it turned out." }
+    { "kind": "claim", "is": "claim", "url": "https://operate.to/dashboard/o/claim/{id}", "description": "What an agent expected a decision to change, and how it turned out." },
+    { "kind": "process", "is": "document", "url": "https://operate.to/dashboard/o/process/{id}", "description": "A process: the ordered steps a recurring operation runs." },
+    { "kind": "process_instance", "is": "run", "url": "https://operate.to/dashboard/o/process_instance/{id}", "description": "One run of a process, its steps as tasks." }
   ],
   "categories": ["productivity"]
 }

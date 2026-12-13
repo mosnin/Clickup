@@ -23,6 +23,10 @@ export const EVENT_LABEL: Record<string, string> = {
   // The same claim as the bus sees it (convex/_admetosClaims.ts).
   "claim.made": "made a claim about",
   "claim.graded": "checked a claim on",
+  // A run of a process (convex/processes.ts).
+  "process_instance.started": "started",
+  "process_instance.completed": "finished",
+  "process_instance.canceled": "stopped",
   "sprint.created": "created sprint",
   "sprint.started": "started sprint",
   "sprint.completed": "completed sprint",
@@ -146,6 +150,9 @@ export function eventHref(e: {
   }
   // A milestone has no page of its own — it lives on its project's
   // Overview, which is still the right landing spot after a delete.
+  if (e.entityType === "process_instance") {
+    return `/dashboard/o/process_instance/${e.entityId}`;
+  }
   if (e.entityType === "milestone" && e.listId) {
     return `/dashboard/l/${e.listId}?view=overview`;
   }

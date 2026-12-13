@@ -17,6 +17,15 @@ export const DIRECTORY_EXCLUDED_TOOLS = new Set([
   "read_gate",
   "request_gate",
   "attach_evidence",
+  // Processes too, for the same reason.
+  "list_processes",
+  "get_process",
+  "create_process",
+  "update_process",
+  "delete_process",
+  "start_process",
+  "get_process_instance",
+  "cancel_process_instance",
 ]);
 
 type AnnotationFacts = {

@@ -156,6 +156,16 @@ import {
 import { seedDefaultStatuses } from "./listStatuses";
 import { emitEvent, scopeForList } from "./events";
 import { expectationClaim } from "./_admetosClaims";
+import {
+  cancelRunCore,
+  createProcessCore,
+  deleteProcessCore,
+  processView,
+  runView,
+  runsOf,
+  startProcessCore,
+  updateProcessCore,
+} from "./processes";
 import { receiptFor, traceFor } from "./_admetosTrace";
 import { getRollup } from "./rollups";
 import { executionPlanSummary, executionPlanView } from "./executionPlans";
@@ -9336,5 +9346,135 @@ export const writePage = mutation({
     }
 
     return { pageId, url: `/dashboard/pages/${pageId}` };
+  },
+});
+
+// ── Processes (convex/processes.ts) ─────────────────────────────────────────
+//
+// The same cores the people-facing functions call: a run's steps are made by
+// createTaskCore and its gates raised by requestGateCore, so an agent starting
+// a run gets exactly what a person starting one gets, governance included.
+
+async function processForAgent(
+  ctx: QueryCtx | MutationCtx,
+  processId: string,
+  agent: Doc<"agents">,
+): Promise<Doc<"processes">> {
+  const id = ctx.db.normalizeId("processes", processId);
+  const process = id ? await ctx.db.get(id) : null;
+  if (!process) throw new ConvexError("Process not found");
+  await requireListAccessForAgent(ctx, process.listId, agent);
+  return process;
+}
+
+async function runForAgent(
+  ctx: QueryCtx | MutationCtx,
+  instanceId: string,
+  agent: Doc<"agents">,
+): Promise<Doc<"processInstances">> {
+  const id = ctx.db.normalizeId("processInstances", instanceId);
+  const run = id ? await ctx.db.get(id) : null;
+  if (!run) throw new ConvexError("Process run not found");
+  await requireListAccessForAgent(ctx, run.listId, agent);
+  return run;
+}
+
+const processStepArg = v.object({
+  title: v.string(),
+  description: v.optional(v.string()),
+  gate: v.optional(v.any()),
+});
+
+export const listProcesses = query({
+  args: { apiKey: v.string(), listId: v.id("lists") },
+  handler: async (ctx, { apiKey, listId }) => {
+    const { agent } = await requireAgentByKey(ctx, apiKey);
+    await requireListAccessForAgent(ctx, listId, agent);
+    const rows = await ctx.db
+      .query("processes")
+      .withIndex("by_list", (q) => q.eq("listId", listId))
+      .collect();
+    return rows.map(processView);
+  },
+});
+
+export const getProcess = query({
+  args: { apiKey: v.string(), processId: v.string() },
+  handler: async (ctx, { apiKey, processId }) => {
+    const { agent } = await requireAgentByKey(ctx, apiKey);
+    const process = await processForAgent(ctx, processId, agent);
+    return { ...processView(process), runs: await runsOf(ctx, process._id) };
+  },
+});
+
+export const createProcess = mutation({
+  args: {
+    apiKey: v.string(),
+    listId: v.id("lists"),
+    name: v.string(),
+    description: v.optional(v.string()),
+    steps: v.array(processStepArg),
+    sourceUrn: v.optional(v.string()),
+    sourceVersion: v.optional(v.string()),
+  },
+  handler: async (ctx, { apiKey, listId, ...input }) => {
+    const { agent } = await requireAgentByKey(ctx, apiKey, "write");
+    await requireListAccessForAgent(ctx, listId, agent);
+    return await createProcessCore(ctx, listId, input, agentActor(agent));
+  },
+});
+
+export const updateProcess = mutation({
+  args: {
+    apiKey: v.string(),
+    processId: v.string(),
+    name: v.optional(v.string()),
+    description: v.optional(v.string()),
+    steps: v.optional(v.array(processStepArg)),
+    sourceUrn: v.optional(v.string()),
+    sourceVersion: v.optional(v.string()),
+  },
+  handler: async (ctx, { apiKey, processId, ...input }) => {
+    const { agent } = await requireAgentByKey(ctx, apiKey, "write");
+    const process = await processForAgent(ctx, processId, agent);
+    await updateProcessCore(ctx, process, input);
+    return processView((await ctx.db.get(process._id))!);
+  },
+});
+
+export const deleteProcess = mutation({
+  args: { apiKey: v.string(), processId: v.string() },
+  handler: async (ctx, { apiKey, processId }) => {
+    const { agent } = await requireAgentByKey(ctx, apiKey, "write");
+    const process = await processForAgent(ctx, processId, agent);
+    await deleteProcessCore(ctx, process);
+    return { deleted: true };
+  },
+});
+
+export const startProcess = mutation({
+  args: { apiKey: v.string(), processId: v.string(), title: v.optional(v.string()) },
+  handler: async (ctx, { apiKey, processId, title }) => {
+    const { agent } = await requireAgentByKey(ctx, apiKey, "write");
+    const process = await processForAgent(ctx, processId, agent);
+    return await startProcessCore(ctx, process, title, agentActor(agent));
+  },
+});
+
+export const getProcessInstance = query({
+  args: { apiKey: v.string(), instanceId: v.string() },
+  handler: async (ctx, { apiKey, instanceId }) => {
+    const { agent } = await requireAgentByKey(ctx, apiKey);
+    return await runView(ctx, await runForAgent(ctx, instanceId, agent));
+  },
+});
+
+export const cancelProcessInstance = mutation({
+  args: { apiKey: v.string(), instanceId: v.string() },
+  handler: async (ctx, { apiKey, instanceId }) => {
+    const { agent } = await requireAgentByKey(ctx, apiKey, "write");
+    const run = await runForAgent(ctx, instanceId, agent);
+    await cancelRunCore(ctx, run, agentActor(agent));
+    return await runView(ctx, (await ctx.db.get(run._id))!);
   },
 });

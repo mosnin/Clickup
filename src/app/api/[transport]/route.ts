@@ -216,6 +216,9 @@ const GATE_CRITERION_SCHEMA = z.object({
 const READ_TOOLS = new Set([
   "brief",
   "read_gate",
+  "list_processes",
+  "get_process",
+  "get_process_instance",
   "my_fleet",
   "read_plan",
   "find_decisions",
@@ -1499,6 +1502,116 @@ const TOOLS: ToolDef[] = [
     },
     run: (c, k, a) =>
       c.mutation(asMutation(api.agentApi.attachEvidence), { apiKey: k, ...a }),
+  },
+  {
+    name: "list_processes",
+    description:
+      "The processes that live in a list: recurring operations (month-end close, onboarding, a weekly review) as an ordered set of steps, with the Pipes system each came from when it has one.",
+    shape: { listId: z.string() },
+    run: (c, k, a) =>
+      c.query(asQuery(api.agentApi.listProcesses), { apiKey: k, ...a }),
+  },
+  {
+    name: "get_process",
+    description:
+      "One process: its steps, each step's gate, its Pipes source and version, and its latest runs with how many steps each has finished.",
+    shape: { processId: z.string() },
+    run: (c, k, a) =>
+      c.query(asQuery(api.agentApi.getProcess), { apiKey: k, ...a }),
+  },
+  {
+    name: "create_process",
+    description:
+      "Define a process in a list: 1 to 30 ordered steps. A step may carry a gate (title plus 1 to 12 criteria), raised on the step's task on its way into the list's done column and decided by a person. sourceUrn names the Pipes system it came from (urn:admetos:pipes:<kind>:<id>), with sourceVersion; it is stored as a link only. Returns the process id.",
+    shape: {
+      listId: z.string(),
+      name: z.string(),
+      description: z.string().optional(),
+      steps: z
+        .array(
+          z.object({
+            title: z.string(),
+            description: z.string().optional(),
+            gate: z
+              .object({
+                title: z.string(),
+                criteria: z.array(GATE_CRITERION_SCHEMA).min(1).max(12),
+              })
+              .optional(),
+          }),
+        )
+        .min(1)
+        .max(30),
+      sourceUrn: z.string().optional(),
+      sourceVersion: z.string().optional(),
+    },
+    run: (c, k, a) =>
+      c.mutation(asMutation(api.agentApi.createProcess), { apiKey: k, ...a }),
+  },
+  {
+    name: "update_process",
+    description:
+      "Change a process: its name, description, steps, or the Pipes version it follows. What you give replaces what was there; runs already started keep the steps they began with.",
+    shape: {
+      processId: z.string(),
+      name: z.string().optional(),
+      description: z.string().optional(),
+      steps: z
+        .array(
+          z.object({
+            title: z.string(),
+            description: z.string().optional(),
+            gate: z
+              .object({
+                title: z.string(),
+                criteria: z.array(GATE_CRITERION_SCHEMA).min(1).max(12),
+              })
+              .optional(),
+          }),
+        )
+        .min(1)
+        .max(30)
+        .optional(),
+      sourceUrn: z.string().optional(),
+      sourceVersion: z.string().optional(),
+    },
+    run: (c, k, a) =>
+      c.mutation(asMutation(api.agentApi.updateProcess), { apiKey: k, ...a }),
+  },
+  {
+    name: "delete_process",
+    description:
+      "Delete a process definition. Refused while one of its runs is in progress; finished runs and their tasks stay.",
+    shape: { processId: z.string() },
+    run: (c, k, a) =>
+      c.mutation(asMutation(api.agentApi.deleteProcess), { apiKey: k, ...a }),
+  },
+  {
+    name: "start_process",
+    description:
+      "Start a run of a process: each step becomes a task in the process's list, each waiting on the step before it, with the step's gate raised. Returns the run id; get_process_instance shows its steps.",
+    shape: {
+      processId: z.string(),
+      title: z.string().optional().describe("this run's name, e.g. the month it closes"),
+    },
+    run: (c, k, a) =>
+      c.mutation(asMutation(api.agentApi.startProcess), { apiKey: k, ...a }),
+  },
+  {
+    name: "get_process_instance",
+    description:
+      "One run of a process: running, completed or canceled, and each step's task and status. A run completes when its last step does.",
+    shape: { instanceId: z.string() },
+    run: (c, k, a) =>
+      c.query(asQuery(api.agentApi.getProcessInstance), { apiKey: k, ...a }),
+  },
+  {
+    name: "cancel_process_instance",
+    description:
+      "Stop a run: its unfinished steps are closed (never approved) and the run is marked canceled. It cannot be resumed; start a new run instead.",
+    shape: { instanceId: z.string() },
+    run: (c, k, a) =>
+      c.mutation(asMutation(api.agentApi.cancelProcessInstance), { apiKey: k, ...a }),
   },
   {
     name: "delete_task",
