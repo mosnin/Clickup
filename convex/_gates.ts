@@ -11,6 +11,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Actor } from "./_agentAuth";
 import { emitEvent, scopeForList } from "./events";
+import { reconcileRun } from "./_processRuns";
 import {
   decide,
   describeOutstanding,
@@ -202,7 +203,26 @@ export async function recordDecision(
     verdict,
     waived: result.decision.waived,
   });
+  // A verdict can be what finishes a process step (its sign-off), whether or
+  // not the task moves with it.
+  await reconcileStepRun(ctx, task._id, actor);
   return result.decision;
+}
+
+const OPERATE: Actor = { type: "system", id: "operate", name: "Operate" };
+
+/**
+ * Every write to a gate ends here: a process step counts as done only once
+ * its sign-off is Go, so a verdict or a superseded row can finish its run.
+ * reconcileRun only ever moves running to completed, once.
+ */
+export async function reconcileStepRun(
+  ctx: MutationCtx,
+  taskId: Id<"tasks">,
+  actor: Actor = OPERATE,
+): Promise<void> {
+  const task = await ctx.db.get(taskId);
+  if (task?.processInstanceId) await reconcileRun(ctx, task.processInstanceId, actor);
 }
 
 /**
@@ -310,6 +330,7 @@ export async function supersedeOnLeave(
   const row = await openGateRow(ctx, taskId, fromStatusId);
   if (row && row.decision !== undefined) {
     await ctx.db.patch(row._id, { supersededAt: Date.now(), updatedAt: Date.now() });
+    await reconcileStepRun(ctx, taskId);
   }
 }
 

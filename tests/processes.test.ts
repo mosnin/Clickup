@@ -375,6 +375,26 @@ describe("a step's sign-off on every path that can set its status", () => {
     });
   }
 
+  it("finishes when a person decides Go on a step a column removal left in its sign-off column", async () => {
+    const s = await setup();
+    const r = await gatedRun(s);
+    await s.alice.mutation(api.listStatuses.remove, { statusId: s.todo, replaceWithId: s.done });
+    expect(await runStatus(s, r.instanceId)).toBe("running");
+    await s.bob.mutation(api.gates.vote, { taskId: r.step, statusId: s.done, criterionId: "review", result: "pass" });
+    // Already in the column, so deciding does not move it: the verdict
+    // itself has to finish the run.
+    await s.alice.mutation(api.gates.decide, { taskId: r.step, statusId: s.done, verdict: "go" });
+    expect(await runStatus(s, r.instanceId)).toBe("completed");
+    expect((await events(s.t, "process_instance.completed")).length).toBe(1);
+  });
+
+  it("will not take a step's sign-off down", async () => {
+    const s = await setup();
+    const r = await gatedRun(s);
+    const [gate] = await s.alice.query(api.gates.forTask, { taskId: r.step });
+    await expect(s.alice.mutation(api.gates.withdraw, { gateId: gate.gateId as Id<"gates"> })).rejects.toThrow(/sign-off/);
+  });
+
   it("finishes once a person signs it off, into whichever finished column", async () => {
     const s = await setup();
     const r = await gatedRun(s);
