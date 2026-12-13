@@ -623,6 +623,10 @@ export default defineSchema({
     // an ordinary task; this is only the pointer back, so completing the last
     // step completes the run.
     processInstanceId: v.optional(v.id("processInstances")),
+    // For a process step with a sign-off: the column its gate is on. Entering
+    // any complete column passes through that gate (see updateTaskCore), so
+    // a second finished column is not a way round it.
+    stepGateStatusId: v.optional(v.id("listStatuses")),
     // Phase F — scrum planning:
     //   - estimatePoints: story-point estimate; sums drive sprint capacity
     //     bars, points-based velocity, and workload balancing.

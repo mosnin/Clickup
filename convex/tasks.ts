@@ -756,6 +756,21 @@ export async function updateTaskCore(
     // gate is decided Go by the person moving the task, or by the system
     // when the gate is automatic.
     await enforceGate(ctx, task, args.statusId, actor);
+    // A process step's sign-off guards being done, not one column: entering
+    // any complete column passes through it, wherever the step's gate is.
+    if (task.stepGateStatusId && task.stepGateStatusId !== args.statusId) {
+      const dest = await ctx.db.get(args.statusId);
+      if (dest?.category === "complete") {
+        const signOff = await ctx.db.get(task.stepGateStatusId);
+        if (signOff) {
+          await enforceGate(ctx, task, task.stepGateStatusId, actor);
+        } else if (actor.type !== "user") {
+          // The column holding the sign-off is gone: only a person may
+          // finish the step now.
+          throw new ConvexError("This step needs a person's sign-off before it is done.");
+        }
+      }
+    }
   }
 
   const patch: Record<string, unknown> = {};

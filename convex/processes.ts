@@ -171,6 +171,9 @@ export async function startProcessCore(
       actor,
     );
     stepTaskIds.push(taskId);
+    if (step.gate && done) {
+      await ctx.db.patch(taskId, { stepGateStatusId: done._id });
+    }
     if (step.gate && done && !columnGated) {
       const task = (await ctx.db.get(taskId))!;
       const gate = step.gate as { title: string; criteria: unknown };

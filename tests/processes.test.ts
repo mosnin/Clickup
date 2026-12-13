@@ -209,6 +209,32 @@ describe("a run", () => {
     expect((await s.alice.query(api.processes.getRun, { instanceId })).status).toBe("running");
   });
 
+  it("holds a step's sign-off on every finished column, not only the one it sits on", async () => {
+    const s = await setup();
+    const shipped = await s.t.run(async (ctx) =>
+      ctx.db.insert("listStatuses", {
+        listId: s.listId, name: "Shipped", color: "#0f0", category: "complete", position: 3, createdAt: Date.now(),
+      }),
+    );
+    const { second, first } = await started(s);
+    await s.alice.mutation(api.tasks.update, { taskId: first, statusId: s.done });
+    // The second finished column has no gate of its own; the step's does.
+    await expect(
+      s.t.mutation(api.agentApi.updateTask, { apiKey: s.apiKey, taskId: second, statusId: shipped }),
+    ).rejects.toThrow(/Sign-off needs/);
+    await expect(
+      s.alice.mutation(api.tasks.update, { taskId: second, statusId: shipped }),
+    ).rejects.toThrow(/Sign-off needs/);
+    await s.bob.mutation(api.gates.vote, { taskId: second, statusId: s.done, criterionId: "review", result: "pass" });
+    // Ready, and a machine still cannot be the one to decide it.
+    await expect(
+      s.t.mutation(api.agentApi.updateTask, { apiKey: s.apiKey, taskId: second, statusId: shipped }),
+    ).rejects.toThrow();
+    await s.alice.mutation(api.tasks.update, { taskId: second, statusId: shipped });
+    const task = await s.t.run(async (ctx) => ctx.db.get(second));
+    expect(task!.statusId).toBe(shipped);
+  });
+
   it("refuses to start a gated run where no column can hold its sign-offs", async () => {
     const s = await setup();
     const processId = await s.alice.mutation(api.processes.create, {
