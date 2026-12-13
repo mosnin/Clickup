@@ -3,6 +3,7 @@ import { DELIVERY_POLICY, publishVerdict } from "./_admetosOutbox";
 import {
   operateRef,
   operateUrn,
+  parseUrn,
   readLinks,
   workState,
   clip,
@@ -62,6 +63,9 @@ export const ADMETOS_EVENT_TYPES: Readonly<Record<string, string>> = {
   "agent.resumed": `com.admetos.${ADMETOS_APP_ID}.agent.updated`,
   "agent.stopped": `com.admetos.${ADMETOS_APP_ID}.agent.updated`,
   "agent.removed": `com.admetos.${ADMETOS_APP_ID}.agent.deleted`,
+  // A process run started, and its last step finished (convex/processes.ts).
+  "process_instance.started": `com.admetos.${ADMETOS_APP_ID}.process_instance.started`,
+  "process_instance.completed": `com.admetos.${ADMETOS_APP_ID}.process_instance.completed`,
 };
 
 /** Operate event types that describe one of its agents. */
@@ -382,6 +386,28 @@ export function busObject(
             : [],
       };
     }
+    case "process_instance.started":
+    case "process_instance.completed": {
+      const p =
+        row.payload && typeof row.payload === "object"
+          ? (row.payload as Record<string, unknown>)
+          : {};
+      const processId = str(p.processId);
+      if (!processId) return null;
+      const links: Link[] = [{ rel: "part_of", ...operateRef("process", processId) }];
+      // The Pipes system the process came from: a link only, as stored.
+      const source = str(p.sourceUrn);
+      if (source && parseUrn(source)?.app === "pipes") links.push({ rel: "from", urn: source });
+      return {
+        subject: operateUrn("process_instance", row.entityId),
+        object: {
+          is: "run",
+          title: clip(row.entityTitle || "Process run"),
+          state: row.type === "process_instance.completed" ? "succeeded" : "running",
+        },
+        links,
+      };
+    }
     case "claim.made":
     case "claim.graded": {
       const c = claimPayload(row);
@@ -490,6 +516,17 @@ export function busData(
     case "agent.stopped":
     case "agent.removed":
       return { agentId: row.entityId, ...base };
+    case "process_instance.started":
+    case "process_instance.completed": {
+      const p = row.payload as Record<string, unknown>;
+      return {
+        instanceId: row.entityId,
+        processId: str(p.processId),
+        ...(typeof p.steps === "number" ? { steps: p.steps } : {}),
+        ...(str(p.sourceVersion) ? { sourceVersion: str(p.sourceVersion) } : {}),
+        ...base,
+      };
+    }
     case "claim.made":
     case "claim.graded": {
       // ClaimMadeData / ClaimGradedData: the claim whole, and the verdict.

@@ -140,3 +140,30 @@ export const setListViewSettings = mutation({
     }
   },
 });
+
+/**
+ * "I have looked at what agents finished": the line a `finished` panel draws
+ * its new rows above. It only moves forward and never past now, so an old
+ * tab cannot mark work unread again and a client clock cannot hide tomorrow's.
+ */
+export const markFinishedSeen = mutation({
+  args: { at: v.number() },
+  handler: async (ctx, { at }) => {
+    const identity = await requireIdentity(ctx);
+    const seen = Math.min(Number.isFinite(at) ? at : 0, Date.now());
+    const existing = await ctx.db
+      .query("userSettings")
+      .withIndex("by_clerk", (q) => q.eq("clerkId", identity.subject))
+      .first();
+    if (!existing) {
+      await ctx.db.insert("userSettings", {
+        clerkId: identity.subject,
+        finishedSeenAt: seen,
+      });
+      return;
+    }
+    if (seen > (existing.finishedSeenAt ?? 0)) {
+      await ctx.db.patch(existing._id, { finishedSeenAt: seen });
+    }
+  },
+});

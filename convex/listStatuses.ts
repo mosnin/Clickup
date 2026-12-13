@@ -4,6 +4,8 @@ import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { requireListAccess } from "./_authz";
 import { computeRollup } from "./rollups";
+import { userActor } from "./events";
+import { reconcileRunsInList } from "./_processRuns";
 
 const categoryValidator = v.union(
   v.literal("open"),
@@ -107,7 +109,7 @@ export const update = mutation({
   handler: async (ctx, args) => {
     const status = await ctx.db.get(args.statusId);
     if (!status) throw new ConvexError("Status not found");
-    await requireListAccess(ctx, status.listId);
+    const { identity } = await requireListAccess(ctx, status.listId);
 
     const patch: Record<string, unknown> = {};
     if (args.name !== undefined) patch.name = args.name;
@@ -125,6 +127,8 @@ export const update = mutation({
     // buckets without touching the task cores — recount inline.
     if (args.category !== undefined && args.category !== status.category) {
       await computeRollup(ctx, status.listId);
+      // The same flip can make a process run's last open step done.
+      await reconcileRunsInList(ctx, status.listId, await userActor(ctx, identity.subject));
     }
   },
 });
@@ -142,7 +146,7 @@ export const remove = mutation({
     }
     const status = await ctx.db.get(statusId);
     if (!status) throw new ConvexError("Status not found");
-    await requireListAccess(ctx, status.listId);
+    const { identity } = await requireListAccess(ctx, status.listId);
 
     const replacement = await ctx.db.get(replaceWithId);
     if (!replacement || replacement.listId !== status.listId) {
@@ -166,6 +170,8 @@ export const remove = mutation({
     // would drift — recount inline instead.
     if (tasksToReassign.length > 0 && status.category !== replacement.category) {
       await computeRollup(ctx, status.listId);
+      // Steps moved into a finished column can finish their run.
+      await reconcileRunsInList(ctx, status.listId, await userActor(ctx, identity.subject));
     }
   },
 });

@@ -89,7 +89,7 @@ export function PricingGrid() {
             Every tier includes
           </span>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
-            {INCLUDED.map((item, i) => (
+            {INCLUDED.map((item) => (
               <span key={item} className="flex items-center gap-4">
                 {item}
               </span>

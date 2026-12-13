@@ -70,6 +70,12 @@ export type ObjectCard =
       spend?: { period: string; micros: number; currency: string };
     }
   | {
+      // One run of a process (convex/processes.ts).
+      is: "run";
+      title: string;
+      state: "queued" | "running" | "succeeded" | "failed" | "canceled";
+    }
+  | {
       is: "claim";
       title: string;
       state: "open" | "graded";
@@ -93,6 +99,9 @@ export const OPERATE_OBJECTS = {
   decision: "document",
   // An agent's expectation on a decision (ADR 0030; _admetosClaims.ts).
   claim: "claim",
+  // A process definition, and one run of it (src/lib/process.ts).
+  process: "document",
+  process_instance: "run",
 } as const satisfies Record<string, UniversalKind>;
 export type OperateKind = keyof typeof OPERATE_OBJECTS;
 

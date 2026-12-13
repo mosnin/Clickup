@@ -286,6 +286,12 @@ const plan = await make("create_execution_plan", {
   projects: [{ ref: "app", name: "App", phaseRef: "build", tasks: [{ ref: "build", title: "Build it" }] }],
 });
 const planId = id(plan, "planId");
+// A process in the list, and one run of it.
+const processId = id(
+  await make("create_process", { listId, name: "Month-end close", steps: [{ title: "Reconcile" }, { title: "Close the books" }] }),
+  "id",
+);
+const instanceId = id(await make("start_process", { processId }), "id");
 // The first value of a key anywhere in an answer: a catalog template's slug, a posted message's id.
 const first = (r: unknown, key: string) => new RegExp(`"${key}":"([^"]+)"`).exec(JSON.stringify(r))?.[1];
 const templateSlug = first(await make("list_templates", {}), "slug");
@@ -309,6 +315,8 @@ const ARGUMENT: Record<string, unknown> = {
   runId: id(run, "runId", "id", "_id"),
   packetId: id(packet, "packetId", "id", "_id"),
   planId,
+  processId,
+  instanceId,
   parentType: "task",
   parentId: taskId,
   slug: "collaboration-protocol",

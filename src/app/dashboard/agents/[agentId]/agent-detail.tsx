@@ -1101,20 +1101,22 @@ function AgentFaceControl({
   if (!canManage) return face;
   return (
     <div className="flex flex-col gap-2">
-      <button
+      <Button
         type="button"
+        variant="bare"
+        size="inline"
         aria-label="Change colour"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="self-start"
       >
         {face}
-      </button>
+      </Button>
       {open && (
         <AgentColorPicker
           seed={orbSeed({ id: agent._id, admetosAgentId: agent.admetosAgentId })}
           value={agent.orbColor}
-          className="max-w-[16rem] text-foreground"
+          className="max-w-64 text-foreground"
           onChange={(orbColor) => {
             void update({ agentId: agent._id, orbColor }).catch(() =>
               toast("Couldn't save the colour", { kind: "error" }),

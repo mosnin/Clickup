@@ -462,6 +462,17 @@ export const PANEL_PRESETS: {
     },
   },
   {
+    id: "finished",
+    name: "Finished by agents",
+    description: "What agents finished, newest first.",
+    def: {
+      title: "Finished",
+      query: { from: "finished", filter: { window: "7d" }, limit: 12 },
+      shape: "list",
+      fields: ["agent", "when", "putBack"],
+    },
+  },
+  {
     id: "spend",
     name: "Agent spend",
     description: "What the fleet is costing.",

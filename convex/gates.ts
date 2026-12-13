@@ -21,6 +21,7 @@ import {
   materialize,
   openGateRow,
   publicGate,
+  reconcileStepRun,
   recordDecision,
   resolveGate,
   statusGate,
@@ -395,8 +396,14 @@ export const withdraw = mutation({
       throw new ConvexError("This is the column's gate. Change it from the column.");
     }
     if (row.decision !== undefined) throw new ConvexError("A decided gate stays on the record.");
+    // A process step's sign-off is the definition's, not the requester's to
+    // take down: without it the step would count as done unsigned.
+    if (task.stepGateStatusId === row.statusId) {
+      throw new ConvexError("This is the process step's sign-off. It stays until a person decides it.");
+    }
     const actor = await userActor(ctx, identity.subject);
     await ctx.db.patch(gateId, { supersededAt: Date.now(), updatedAt: Date.now() });
+    await reconcileStepRun(ctx, task._id, actor);
     await emitGateEvent(ctx, task, "gate.withdrawn", actor, {
       gate: normalizeGate({ title: row.title, decider: row.decider, criteria: row.criteria })?.title,
     });

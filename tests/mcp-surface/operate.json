@@ -126,6 +126,12 @@
       "readOnlyHint": true,
       "title": "Buy credits"
     },
+    "cancel_process_instance": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Cancel process instance"
+    },
     "chat_join_channel": {
       "destructiveHint": false,
       "idempotentHint": true,
@@ -298,6 +304,12 @@
       "readOnlyHint": false,
       "title": "Create milestone"
     },
+    "create_process": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Create process"
+    },
     "create_project": {
       "destructiveHint": false,
       "openWorldHint": false,
@@ -387,6 +399,12 @@
       "openWorldHint": false,
       "readOnlyHint": false,
       "title": "Delete milestone"
+    },
+    "delete_process": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Delete process"
     },
     "delete_project": {
       "destructiveHint": true,
@@ -491,6 +509,18 @@
       "openWorldHint": false,
       "readOnlyHint": true,
       "title": "Get portfolio"
+    },
+    "get_process": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Get process"
+    },
+    "get_process_instance": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Get process instance"
     },
     "get_project_updates": {
       "destructiveHint": false,
@@ -696,6 +726,12 @@
       "openWorldHint": false,
       "readOnlyHint": true,
       "title": "List pages"
+    },
+    "list_processes": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "List processes"
     },
     "list_project_docs": {
       "destructiveHint": false,
@@ -1090,6 +1126,12 @@
       "readOnlyHint": true,
       "title": "Sprint summary"
     },
+    "start_process": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Start process"
+    },
     "start_run": {
       "destructiveHint": true,
       "openWorldHint": false,
@@ -1141,6 +1183,12 @@
       "openWorldHint": false,
       "readOnlyHint": false,
       "title": "Update milestone"
+    },
+    "update_process": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Update process"
     },
     "update_project_meta": {
       "destructiveHint": false,
@@ -2112,6 +2160,35 @@
         "type": "object"
       },
       "name": "buy_credits",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "description": "The tool's JSON-compatible result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "description": "Stop a run: its unfinished steps are closed (never approved) and the run is marked canceled. It cannot be resumed; start a new run instead.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "instanceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "instanceId"
+        ],
+        "type": "object"
+      },
+      "name": "cancel_process_instance",
       "outputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
@@ -3567,6 +3644,139 @@
       }
     },
     {
+      "description": "Define a process in a list: 1 to 30 ordered steps. A step may carry a gate (title plus 1 to 12 criteria), raised on the step's task on its way into the list's done column and decided by a person. sourceUrn names the Pipes system it came from (urn:admetos:pipes:<kind>:<id>), with sourceVersion; it is stored as a link only. Returns the process id.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "listId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sourceUrn": {
+            "type": "string"
+          },
+          "sourceVersion": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "gate": {
+                  "properties": {
+                    "criteria": {
+                      "items": {
+                        "properties": {
+                          "accepts": {
+                            "items": {
+                              "enum": [
+                                "call_approval",
+                                "check_run",
+                                "demo",
+                                "deployment",
+                                "document",
+                                "flow_criterion",
+                                "pull_request",
+                                "review",
+                                "shiptruth_verdict",
+                                "test_report"
+                              ],
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "excludeAuthor": {
+                            "type": "boolean"
+                          },
+                          "id": {
+                            "description": "lowercase letters, digits, - or _",
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "approvals",
+                              "checklist",
+                              "dependencies",
+                              "evidence"
+                            ],
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "min": {
+                            "maximum": 10,
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "must": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 12,
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "criteria",
+                    "title"
+                  ],
+                  "type": "object"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "type": "object"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "listId",
+          "name",
+          "steps"
+        ],
+        "type": "object"
+      },
+      "name": "create_process",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "description": "The tool's JSON-compatible result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "description": "Create a Project inside a Space. A Project is the unit of work people name (\"the billing migration\"); Lists are the boards of tasks inside it. Pass roadmapId (and optionally phaseId) to place it on the roadmap in the same call — do that rather than creating projects and a roadmap separately, or you get two descriptions of the same work that reference nothing.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -4367,6 +4577,35 @@
       }
     },
     {
+      "description": "Delete a process definition. Refused while one of its runs is in progress; finished runs and their tasks stay.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "processId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "processId"
+        ],
+        "type": "object"
+      },
+      "name": "delete_process",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "description": "The tool's JSON-compatible result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "description": "Delete a project. This is a grouping change, NOT a content deletion: every list inside moves up to the parent space and keeps its tasks, statuses, fields, and history.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -4943,6 +5182,64 @@
         "type": "object"
       },
       "name": "get_portfolio",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "description": "The tool's JSON-compatible result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "description": "One process: its steps, each step's gate, its Pipes source and version, and its latest runs with how many steps each has finished.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "processId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "processId"
+        ],
+        "type": "object"
+      },
+      "name": "get_process",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "description": "The tool's JSON-compatible result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "description": "One run of a process: running, completed or canceled, and each step's task and status. A run completes when its last step does.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "instanceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "instanceId"
+        ],
+        "type": "object"
+      },
+      "name": "get_process_instance",
       "outputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
@@ -5918,6 +6215,35 @@
       }
     },
     {
+      "description": "The processes that live in a list: recurring operations (month-end close, onboarding, a weekly review) as an ordered set of steps, with the Pipes system each came from when it has one.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "listId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "listId"
+        ],
+        "type": "object"
+      },
+      "name": "list_processes",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "description": "The tool's JSON-compatible result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "description": "The pages attached to a project: the brief, decisions, constraints, references — everything a task description has no room for. `pinnedContext: true` marks the canonical ones, which get_task hands you automatically. Read these before planning work in an unfamiliar project.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -6704,6 +7030,7 @@
                     "enum": [
                       "activity",
                       "agents",
+                      "finished",
                       "goals",
                       "pages",
                       "sprints",
@@ -7336,6 +7663,7 @@
                 "enum": [
                   "activity",
                   "agents",
+                  "finished",
                   "goals",
                   "pages",
                   "sprints",
@@ -8705,6 +9033,39 @@
       }
     },
     {
+      "description": "Start a run of a process: each step becomes a task in the process's list, each waiting on the step before it, with the step's gate raised. Returns the run id; get_process_instance shows its steps.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "processId": {
+            "type": "string"
+          },
+          "title": {
+            "description": "this run's name, e.g. the month it closes",
+            "type": "string"
+          }
+        },
+        "required": [
+          "processId"
+        ],
+        "type": "object"
+      },
+      "name": "start_process",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "description": "The tool's JSON-compatible result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "description": "Start a structured work session ('run') humans can see on my detail page. Task runs require a fresh claim and current context acknowledgement, and automatically move a dispatched assignment into running. Pair with finish_run; only one active run per agent/task is allowed.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -9028,6 +9389,137 @@
         "type": "object"
       },
       "name": "update_milestone",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "description": "The tool's JSON-compatible result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "description": "Change a process: its name, description, steps, or the Pipes version it follows. What you give replaces what was there; runs already started keep the steps they began with.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "processId": {
+            "type": "string"
+          },
+          "sourceUrn": {
+            "type": "string"
+          },
+          "sourceVersion": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "gate": {
+                  "properties": {
+                    "criteria": {
+                      "items": {
+                        "properties": {
+                          "accepts": {
+                            "items": {
+                              "enum": [
+                                "call_approval",
+                                "check_run",
+                                "demo",
+                                "deployment",
+                                "document",
+                                "flow_criterion",
+                                "pull_request",
+                                "review",
+                                "shiptruth_verdict",
+                                "test_report"
+                              ],
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "excludeAuthor": {
+                            "type": "boolean"
+                          },
+                          "id": {
+                            "description": "lowercase letters, digits, - or _",
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "approvals",
+                              "checklist",
+                              "dependencies",
+                              "evidence"
+                            ],
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "min": {
+                            "maximum": 10,
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "must": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 12,
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "criteria",
+                    "title"
+                  ],
+                  "type": "object"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "type": "object"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "processId"
+        ],
+        "type": "object"
+      },
+      "name": "update_process",
       "outputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
@@ -9701,6 +10193,17 @@
         }
       ]
     },
+    "cancel_process_instance": {
+      "securitySchemes": [
+        {
+          "scopes": [
+            "operate:read",
+            "operate:write"
+          ],
+          "type": "oauth2"
+        }
+      ]
+    },
     "chat_join_channel": {
       "securitySchemes": [
         {
@@ -9993,6 +10496,17 @@
         }
       ]
     },
+    "create_process": {
+      "securitySchemes": [
+        {
+          "scopes": [
+            "operate:read",
+            "operate:write"
+          ],
+          "type": "oauth2"
+        }
+      ]
+    },
     "create_project": {
       "securitySchemes": [
         {
@@ -10148,6 +10662,17 @@
       ]
     },
     "delete_milestone": {
+      "securitySchemes": [
+        {
+          "scopes": [
+            "operate:read",
+            "operate:write"
+          ],
+          "type": "oauth2"
+        }
+      ]
+    },
+    "delete_process": {
       "securitySchemes": [
         {
           "scopes": [
@@ -10327,6 +10852,26 @@
       ]
     },
     "get_portfolio": {
+      "securitySchemes": [
+        {
+          "scopes": [
+            "operate:read"
+          ],
+          "type": "oauth2"
+        }
+      ]
+    },
+    "get_process": {
+      "securitySchemes": [
+        {
+          "scopes": [
+            "operate:read"
+          ],
+          "type": "oauth2"
+        }
+      ]
+    },
+    "get_process_instance": {
       "securitySchemes": [
         {
           "scopes": [
@@ -10670,6 +11215,16 @@
       ]
     },
     "list_pages": {
+      "securitySchemes": [
+        {
+          "scopes": [
+            "operate:read"
+          ],
+          "type": "oauth2"
+        }
+      ]
+    },
+    "list_processes": {
       "securitySchemes": [
         {
           "scopes": [
@@ -11327,6 +11882,17 @@
         }
       ]
     },
+    "start_process": {
+      "securitySchemes": [
+        {
+          "scopes": [
+            "operate:read",
+            "operate:write"
+          ],
+          "type": "oauth2"
+        }
+      ]
+    },
     "start_run": {
       "securitySchemes": [
         {
@@ -11405,6 +11971,17 @@
       ]
     },
     "update_milestone": {
+      "securitySchemes": [
+        {
+          "scopes": [
+            "operate:read",
+            "operate:write"
+          ],
+          "type": "oauth2"
+        }
+      ]
+    },
+    "update_process": {
       "securitySchemes": [
         {
           "scopes": [

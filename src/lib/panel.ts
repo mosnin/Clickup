@@ -181,6 +181,8 @@ export function shapesFor(from: SourceKind): PanelShape[] {
       return ["list", "cards", "table", "metric", "column", "line", "area"];
     case "activity":
       return ["list", "metric", "column", "line", "area", "heatmap"];
+    case "finished":
+      return ["list", "metric", "column", "line", "area"];
   }
 }
 
@@ -229,6 +231,14 @@ export function fieldsFor(from: SourceKind): { key: string; label: string }[] {
       return [
         { key: "status", label: "Status" },
         { key: "due", label: "Ends" },
+      ];
+    case "finished":
+      return [
+        { key: "agent", label: "Agent" },
+        { key: "when", label: "When" },
+        { key: "list", label: "List" },
+        // Not a tag: the row's own control to undo the agent's change.
+        { key: "putBack", label: "Put back" },
       ];
   }
 }

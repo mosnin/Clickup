@@ -619,6 +619,14 @@ export default defineSchema({
       }),
     ),
     revertCorrectedAt: v.optional(v.number()),
+    // The process run this task is a step of (src/lib/process.ts). A step is
+    // an ordinary task; this is only the pointer back, so completing the last
+    // step completes the run.
+    processInstanceId: v.optional(v.id("processInstances")),
+    // For a process step with a sign-off: the column its gate is on. Entering
+    // any complete column passes through that gate (see updateTaskCore), so
+    // a second finished column is not a way round it.
+    stepGateStatusId: v.optional(v.id("listStatuses")),
     // Phase F — scrum planning:
     //   - estimatePoints: story-point estimate; sums drive sprint capacity
     //     bars, points-based velocity, and workload balancing.
@@ -2850,6 +2858,9 @@ export default defineSchema({
         taskUpdates: v.optional(v.boolean()),
       }),
     ),
+    // When this person last looked at what agents finished (the `finished`
+    // panel source); work completed after it reads as new.
+    finishedSeenAt: v.optional(v.number()),
   }).index("by_clerk", ["clerkId"]),
 
   // ── Phase L: workspace field library ──
@@ -3184,6 +3195,49 @@ export default defineSchema({
   // whole of C12 is reads across the two sides, and the single fact neither
   // side can hold alone is the edge between them.
   ...buzzBridgeTables,
+  // A process definition: an ordered set of steps that runs again and again
+  // (src/lib/process.ts). It lives in a list, and its runs make their tasks
+  // there. `sourceUrn`/`sourceVersion` name the Pipes system it came from: a
+  // link only, never fetched.
+  processes: defineTable({
+    listId: v.id("lists"),
+    name: v.string(),
+    description: v.optional(v.string()),
+    steps: v.array(
+      v.object({
+        title: v.string(),
+        description: v.optional(v.string()),
+        gate: v.optional(v.any()),
+      }),
+    ),
+    sourceUrn: v.optional(v.string()),
+    sourceVersion: v.optional(v.string()),
+    createdByType: v.union(v.literal("user"), v.literal("agent"), v.literal("system")),
+    createdById: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_list", ["listId"]),
+
+  // One run of a process. Its steps are tasks (`tasks.processInstanceId`),
+  // listed in order here; the definition's name and source are copied at the
+  // start, so a later edit does not rewrite what a run was.
+  processInstances: defineTable({
+    processId: v.id("processes"),
+    listId: v.id("lists"),
+    title: v.string(),
+    status: v.union(v.literal("running"), v.literal("completed"), v.literal("canceled")),
+    stepTaskIds: v.array(v.id("tasks")),
+    sourceUrn: v.optional(v.string()),
+    sourceVersion: v.optional(v.string()),
+    startedByType: v.union(v.literal("user"), v.literal("agent"), v.literal("system")),
+    startedById: v.string(),
+    startedAt: v.number(),
+    completedAt: v.optional(v.number()),
+    canceledAt: v.optional(v.number()),
+  })
+    .index("by_process", ["processId"])
+    .index("by_list", ["listId"]),
+
   // A gate on one task's way into one status (src/lib/gate.ts). Created on
   // the first write that needs it (a vote, evidence, a request, a verdict),
   // never by a refusal, so a refused move leaves nothing behind. A row from

@@ -11,6 +11,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Actor } from "./_agentAuth";
 import { emitEvent, scopeForList } from "./events";
+import { reconcileRun } from "./_processRuns";
 import {
   decide,
   describeOutstanding,
@@ -202,7 +203,26 @@ export async function recordDecision(
     verdict,
     waived: result.decision.waived,
   });
+  // A verdict can be what finishes a process step (its sign-off), whether or
+  // not the task moves with it.
+  await reconcileStepRun(ctx, task._id, actor);
   return result.decision;
+}
+
+const OPERATE: Actor = { type: "system", id: "operate", name: "Operate" };
+
+/**
+ * Every write to a gate ends here: a process step counts as done only once
+ * its sign-off is Go, so a verdict or a superseded row can finish its run.
+ * reconcileRun only ever moves running to completed, once.
+ */
+export async function reconcileStepRun(
+  ctx: MutationCtx,
+  taskId: Id<"tasks">,
+  actor: Actor = OPERATE,
+): Promise<void> {
+  const task = await ctx.db.get(taskId);
+  if (task?.processInstanceId) await reconcileRun(ctx, task.processInstanceId, actor);
 }
 
 /**
@@ -214,6 +234,62 @@ export async function recordDecision(
  * nothing is written.
  */
 export async function enforceGate(
+  ctx: MutationCtx,
+  task: Doc<"tasks">,
+  statusId: Id<"listStatuses">,
+  actor: Actor,
+): Promise<void> {
+  // A process step's sign-off guards being done, not one column: entering
+  // any complete column passes through it, wherever the step's gate is.
+  const signOff = await stepSignOffFor(ctx, task, statusId);
+  if (signOff === "missing") {
+    if (actor.type !== "user") {
+      throw new ConvexError("This step needs a person's sign-off before it is done.");
+    }
+    // The column holding it is gone: a person finishing the step is the
+    // sign-off, so the step stops waiting for one.
+    await ctx.db.patch(task._id, { stepGateStatusId: undefined });
+  }
+  if (signOff === "pending") await enforceOne(ctx, task, task.stepGateStatusId!, actor);
+  await enforceOne(ctx, task, statusId, actor);
+}
+
+/**
+ * Where entering `statusId` stands with the process step's own sign-off:
+ * "none" when it does not apply (not a step with one, not a complete column,
+ * the sign-off's own column, or already passed), "pending" when its gate is
+ * there and not yet Go, "missing" when the column holding it is gone.
+ */
+async function stepSignOffFor(
+  ctx: Ctx,
+  task: Doc<"tasks">,
+  statusId: Id<"listStatuses">,
+): Promise<"none" | "pending" | "missing"> {
+  if (!task.stepGateStatusId || task.stepGateStatusId === statusId) return "none";
+  const dest = await ctx.db.get(statusId);
+  if (dest?.category !== "complete") return "none";
+  return await stepSignOffState(ctx, task);
+}
+
+/**
+ * The step's sign-off itself: "pending" while its gate stands undecided (or
+ * decided anything but Go), "missing" if its column is gone, else "none".
+ * This is also what decides whether a finished-looking step is done for its
+ * run, so a path that sets a status without passing the gate (an automation,
+ * a column recategorised or removed) cannot finish a run on its behalf.
+ */
+export async function stepSignOffState(
+  ctx: Ctx,
+  task: Doc<"tasks">,
+): Promise<"none" | "pending" | "missing"> {
+  if (!task.stepGateStatusId) return "none";
+  const column = await ctx.db.get(task.stepGateStatusId);
+  if (!column) return "missing";
+  const g = await resolveGate(ctx, task, task.stepGateStatusId);
+  return g && g.view.verdict !== "go" ? "pending" : "none";
+}
+
+async function enforceOne(
   ctx: MutationCtx,
   task: Doc<"tasks">,
   statusId: Id<"listStatuses">,
@@ -254,6 +330,7 @@ export async function supersedeOnLeave(
   const row = await openGateRow(ctx, taskId, fromStatusId);
   if (row && row.decision !== undefined) {
     await ctx.db.patch(row._id, { supersededAt: Date.now(), updatedAt: Date.now() });
+    await reconcileStepRun(ctx, taskId);
   }
 }
 
@@ -267,6 +344,7 @@ export async function isGatedFor(
   task: Doc<"tasks">,
   statusId: Id<"listStatuses">,
 ): Promise<boolean> {
+  if ((await stepSignOffFor(ctx, task, statusId)) !== "none") return true;
   const g = await resolveGate(ctx, task, statusId);
   return g !== null && g.view.verdict !== "go";
 }

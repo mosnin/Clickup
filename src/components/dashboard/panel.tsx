@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import useMeasure from "react-use-measure";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import {
   brokenClaimFor,
   type Expectation,
   type Outcome,
 } from "@/lib/calibration";
 import { api } from "@convex/_generated/api";
+import type { Id } from "@convex/_generated/dataModel";
 import { Chart, type ChartKind } from "@/components/charts/operate/chart";
 import { LiveNumber } from "@/components/dashboard/live-number";
 import {
@@ -19,6 +20,8 @@ import {
 import { useComponentStyle } from "@/components/appearance/use-component-style";
 import { StyledSurface } from "@/components/dashboard/styled-surface";
 import { Stagger, StaggerItem } from "@/components/motion";
+import { useToast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
 import {
   ProvenanceSheet,
   ProvenanceToggle,
@@ -35,6 +38,7 @@ import {
 } from "@/lib/panel";
 import { identityFill } from "@/lib/identity-color";
 import { timeAgo } from "@/lib/time";
+import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 // One renderer, any panel.
@@ -576,6 +580,10 @@ function RowTitle({
         // them should have to know how heavy the reader likes their titles.
         "ui-row-title block break-words text-sm group-hover:underline",
         CLAMP[lines],
+        // In a feed of finished work, what you have already looked at steps
+        // back in ink and the new keeps full ink: never a dot. Ink rather
+        // than weight, because the row-emphasis setting owns title weight.
+        row.meta.unseen === false && "text-muted-foreground",
       )}
     >
       {row.title}
@@ -627,16 +635,68 @@ function RowBody({
       <RowTags def={def} row={row} />
     </span>
   );
-  if (!row.href) return inner;
+  // The row's own control sits beside the link, never inside it: a button in
+  // an anchor is two targets pretending to be one.
+  const putBack =
+    def.fields.includes("putBack") && typeof row.meta.putBack === "string"
+      ? row.meta.putBack
+      : null;
+  if (!row.href && !putBack) return inner;
   // Wrapping both lines made the row ONE target; `.tap-row` makes it a target
   // a thumb can hit. A title and a meta line come to 31px, which is under the
   // floor however correctly the anchor is drawn around them — and the fix has
   // to be the row's own height rather than a halo, because a halo here would
   // overlap the record above and the record below.
-  return (
-    <Link className="tap-row group block min-w-0" href={row.href}>
+  const body = row.href ? (
+    <Link className="tap-row group block min-w-0 flex-1" href={row.href}>
       {inner}
     </Link>
+  ) : (
+    <span className="min-w-0 flex-1">{inner}</span>
+  );
+  if (!putBack) return body;
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      {body}
+      <span className="shrink-0 text-xs">
+        <PutBack taskId={putBack} />
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Put an agent's finished work back, from the feed that shows it.
+ *
+ * The task page's own "Put back" (ADR 0056), with the same contract: the row
+ * hides while the toast's undo window is open and the mutation runs only when
+ * it closes, so a slip costs nothing. The server re-checks that the task still
+ * shows what the agent left (`revertibleAgentChange`), and says so if not.
+ */
+function PutBack({ taskId }: { taskId: string }) {
+  const revert = useMutation(api.tasks.revertAgentChange);
+  const { toast } = useToast();
+  const [pending, setPending] = useState(false);
+  if (pending) return null;
+  return (
+    <Button
+      type="button"
+      variant="inline-action"
+      size="inline"
+      onClick={() => {
+        setPending(true);
+        toast("Change put back", {
+          action: { label: "Undo", onClick: () => setPending(false) },
+          onExpire: () =>
+            void revert({ taskId: taskId as Id<"tasks"> }).catch((e) => {
+              setPending(false);
+              toast(errorMessage(e, "Couldn't put this back"), { kind: "error" });
+            }),
+        });
+      }}
+    >
+      Put back
+    </Button>
   );
 }
 
@@ -656,6 +716,8 @@ function RowBody({
  */
 function fieldLabel(field: string, value: unknown): string | null {
   if (value === null || value === undefined || value === "") return null;
+  // A control, drawn by RowBody, not a fact to tag.
+  if (field === "putBack") return null;
   if (
     (field === "due" ||
       field === "added" ||
@@ -742,6 +804,46 @@ function RowTagsStacked({
 }
 
 function Rows({ def, rows }: { def: PanelDef; rows: Envelope["rows"] }) {
+  const unseen = rows.filter((r) => r.meta.unseen === true);
+  return (
+    <>
+      {unseen.length > 0 && <SeenLine rows={unseen} />}
+      <RowList def={def} rows={rows} />
+    </>
+  );
+}
+
+/**
+ * "N new" over a feed of finished work, and the one act it asks for: say you
+ * have looked. A count rather than a dot; the rows it counts keep full ink
+ * and the ones already seen step back.
+ */
+function SeenLine({ rows }: { rows: Envelope["rows"] }) {
+  const markSeen = useMutation(api.userSettings.markFinishedSeen);
+  const { toast } = useToast();
+  const newest = Math.max(
+    ...rows.map((r) => (typeof r.meta.when === "number" ? r.meta.when : 0)),
+  );
+  return (
+    <div className="mb-2 flex items-center gap-3 text-xs text-muted-foreground">
+      <span>{rows.length} new</span>
+      <Button
+        type="button"
+        variant="inline-action"
+        size="inline"
+        onClick={() =>
+          void markSeen({ at: newest }).catch((e) =>
+            toast(errorMessage(e, "Couldn't mark these seen"), { kind: "error" }),
+          )
+        }
+      >
+        Seen
+      </Button>
+    </div>
+  );
+}
+
+function RowList({ def, rows }: { def: PanelDef; rows: Envelope["rows"] }) {
   return (
     <Stagger className="ui-list">
       {rows.map((row) => (

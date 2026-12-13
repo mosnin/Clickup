@@ -21,6 +21,7 @@ import { listUserSpaces } from "./_userSpaces";
 import { inApprovingTeam, requireApprovingTeam } from "./_admetosTeams";
 import { publishCorrection } from "./_corrections";
 import { revertibleChange, stillAsAgentLeft } from "./_agentChange";
+import { finishRunIfDone } from "./_processRuns";
 import {
   approveRefusal,
   awaitingApproval,
@@ -401,6 +402,17 @@ export type CreateTaskArgs = {
   requiresApproval?: boolean;
   estimatePoints?: number;
   milestone?: boolean;
+  /** Tasks this one waits on (completion is refused while one is open). */
+  blockedByTaskIds?: Id<"tasks">[];
+  /** The process run this task is a step of (convex/_processRuns.ts). */
+  processInstanceId?: Id<"processInstances">;
+  /** A process step's sign-off column (see enforceGate in _gates.ts). */
+  stepGateStatusId?: Id<"listStatuses">;
+  /**
+   * Runs on the new task before its creation automations, so protection the
+   * caller installs (a step's gate) exists before any rule can move it.
+   */
+  beforeAutomations?: (task: Doc<"tasks">) => Promise<void>;
   /** The record in another Admetos app this task was made from. */
   source?: {
     urn: string;
@@ -452,6 +464,10 @@ export async function createTaskCore(
     bornCategory === "complete" || bornCategory === "closed";
 
   if (args.sprintId) await validateSprintForList(ctx, args.sprintId, list);
+  const blockedByTaskIds = args.blockedByTaskIds ?? [];
+  if (blockedByTaskIds.length > 0) {
+    await validateBlockers(ctx, blockedByTaskIds, list);
+  }
 
   const siblings = await ctx.db
     .query("tasks")
@@ -529,12 +545,16 @@ export async function createTaskCore(
     milestone: args.milestone || undefined,
     sourceUrn: args.source?.urn,
     sourceLinks: args.source?.links,
+    blockedByTaskIds: blockedByTaskIds.length > 0 ? blockedByTaskIds : undefined,
+    processInstanceId: args.processInstanceId,
+    stepGateStatusId: args.stepGateStatusId,
     createdByClerkId: actor.id,
     position: siblings.length,
     createdAt: Date.now(),
     completedAt: bornComplete ? Date.now() : undefined,
   });
 
+  if (args.beforeAutomations) await args.beforeAutomations((await ctx.db.get(taskId))!);
   const created = await ctx.db.get(taskId);
   if (created) {
     await applyAutomations(ctx, created, "task_created");
@@ -943,6 +963,11 @@ export async function updateTaskCore(
     await applyAutomations(ctx, updated, "status_changed_to_complete");
     await spawnRecurringInstance(ctx, updated);
   }
+  // A step reaching complete or closed (by this patch or an automation it
+  // set off) may finish its run.
+  if (args.statusId !== undefined) {
+    await finishRunIfDone(ctx, (await ctx.db.get(args.taskId)) ?? updated, actor);
+  }
 
   // Rollup accounting: only status changes move a task between buckets
   // (total is unaffected by an update). Re-read the task instead of
@@ -1189,6 +1214,7 @@ export async function removeTaskCore(
   // Full-depth cascade: the UI allows nested subtasks, so a one-level
   // sweep would orphan grandchildren (invisible rows + rollup drift).
   const queue = [taskId];
+  const deleted: Doc<"tasks">[] = [task];
   while (queue.length > 0) {
     const parentId = queue.shift()!;
     const subtasks = await ctx.db
@@ -1197,6 +1223,7 @@ export async function removeTaskCore(
       .collect();
     for (const s of subtasks) {
       queue.push(s._id);
+      deleted.push(s);
       await cleanupTaskArtifacts(ctx, s._id);
       await decrementRollupForTask(ctx, s);
       await ctx.db.delete(s._id);
@@ -1208,6 +1235,9 @@ export async function removeTaskCore(
 
   await emitTaskEvent(ctx, task, "task.deleted", actor);
   await ctx.db.delete(taskId);
+  // A deleted step counts as done for its run, so deleting the last open one
+  // finishes the run, exactly as completing it would.
+  for (const t of deleted) await finishRunIfDone(ctx, t, actor);
   await ctx.scheduler.runAfter(0, internal.ai.dropEmbeddings, {
     parentType: "task",
     parentId: taskId,

@@ -3,6 +3,7 @@ import { query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import {
+  requireListAccess,
   requireMessageParentAccess,
   requireProjectAccess,
   requireScopeAccess,
@@ -86,6 +87,38 @@ async function locatePlanNode(
   return `/dashboard/p/${node.projectId}/plan`;
 }
 
+/**
+ * A process and its runs live in a list: a definition opens on that list,
+ * and a run on the step it is waiting on (its first unfinished step), or on
+ * the list once every step is done.
+ */
+async function locateProcess(
+  ctx: QueryCtx,
+  id: string,
+  kind: "process" | "process_instance",
+): Promise<string | null> {
+  if (kind === "process") {
+    const processId = ctx.db.normalizeId("processes", id);
+    const process = processId ? await ctx.db.get(processId) : null;
+    if (!process) return null;
+    await requireListAccess(ctx, process.listId);
+    return `/dashboard/l/${process.listId}`;
+  }
+  const runId = ctx.db.normalizeId("processInstances", id);
+  const run = runId ? await ctx.db.get(runId) : null;
+  if (!run) return null;
+  await requireListAccess(ctx, run.listId);
+  for (const taskId of run.stepTaskIds) {
+    const task = await ctx.db.get(taskId);
+    if (!task) continue;
+    const status = await ctx.db.get(task.statusId);
+    if (status?.category !== "complete" && status?.category !== "closed") {
+      return taskHref(run.listId, task._id);
+    }
+  }
+  return `/dashboard/l/${run.listId}`;
+}
+
 export const locate = query({
   args: { kind: v.string(), id: v.string() },
   handler: async (ctx, { kind, id }): Promise<string | null> => {
@@ -102,6 +135,9 @@ export const locate = query({
         case "question":
         case "decision":
           return await locatePlanNode(ctx, id, kind);
+        case "process":
+        case "process_instance":
+          return await locateProcess(ctx, id, kind);
         case "claim": {
           // A correction (ADR 0056): `correction.<kind>.<decision|task>.<id>`,
           // opened where the corrected work is.
