@@ -33,7 +33,13 @@ export type SourceKind =
   | "activity"
   | "time"
   | "goals"
-  | "sprints";
+  | "sprints"
+  /**
+   * Work agents finished: the tasks an agent moved to done, newest first,
+   * each with whether a person can still put it back (ADR 0056). The ops
+   * desk's feed; its window is matched against when the work was finished.
+   */
+  | "finished";
 
 /**
  * How records are grouped into series.
@@ -230,6 +236,7 @@ const SOURCES: SourceKind[] = [
   "time",
   "goals",
   "sprints",
+  "finished",
 ];
 
 const DIMENSIONS: Dimension[] = [
@@ -342,6 +349,8 @@ export function dimensionsFor(from: SourceKind): Dimension[] {
       return ["none", "space", "created_day", "created_week", "created_month"];
     case "activity":
       return ["none", "assignee", "created_day", "created_week"];
+    case "finished":
+      return ["none", "assignee", "completed_day", "completed_week"];
   }
 }
 
@@ -360,6 +369,7 @@ export function measuresFor(from: SourceKind): Measure[] {
       return ["count", "spend"];
     case "pages":
     case "activity":
+    case "finished":
       return ["count"];
   }
 }
@@ -518,6 +528,7 @@ export function describeQuery(q: DataQuery): string {
     time: "time entries",
     goals: "goals",
     sprints: "sprints",
+    finished: "work agents finished",
   };
 
   const parts: string[] = [];

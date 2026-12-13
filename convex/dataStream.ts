@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { requireScopeAccess } from "./_authz";
 import { allListsInScope, listsInScope, listsInScopeAs } from "./_scope";
 import { awaitingApproval } from "../src/lib/call-approval";
+import { revertibleAgentChange } from "./_agentChange";
 
 // The one resolver.
 //
@@ -534,6 +535,7 @@ export async function resolveEnvelope(
       return await resolveOther(ctx, args.scopeType, args.scopeId, q, {
         unscoped: args.unscoped,
         asSubject: args.asSubject,
+        subject: args.asSubject ?? subject,
         now,
         tz,
         limit,
@@ -847,6 +849,8 @@ async function resolveOther(
     unscoped?: boolean;
     /** See `listsInScopeAs` — only a situation's cron passes it. */
     asSubject?: string;
+    /** Whose "since I last looked" a `finished` panel reads. */
+    subject?: string;
   },
 ): Promise<Envelope> {
   const { now, tz, limit, meta } = ctxo;
@@ -970,6 +974,72 @@ async function resolveOther(
       scalar: matched.length,
       total: matched.length,
       truncated: pages.length === 500,
+      meta,
+    };
+  }
+
+  if (q.from === "finished") {
+    // The ops desk's feed: what agents finished, from the event log (the
+    // completion is the arrival, so the window means what it says), checked
+    // against the lists this reader can see, because the row carries the
+    // task's title. One row per task, its newest completion; work reopened
+    // since is not finished work.
+    const lists = await gatherLists(ctx, scopeType, scopeId, {
+      unscoped: ctxo.unscoped,
+      asSubject: ctxo.asSubject,
+    });
+    const visible = new Map(lists.map((l) => [l._id as string, l]));
+    const events = await ctx.db
+      .query("events")
+      .withIndex("by_scope", (qb) =>
+        qb.eq("scopeType", scopeType).eq("scopeId", scopeId),
+      )
+      .order("desc")
+      .take(500);
+    const settings = ctxo.subject
+      ? await ctx.db
+          .query("userSettings")
+          .withIndex("by_clerk", (qb) => qb.eq("clerkId", ctxo.subject!))
+          .first()
+      : null;
+    const seenAt = settings?.finishedSeenAt ?? 0;
+    const taken = new Set<string>();
+    const matched: { e: Doc<"events">; task: Doc<"tasks">; list: Doc<"lists"> }[] = [];
+    for (const e of events) {
+      if (e.type !== "task.completed" || e.actorType !== "agent") continue;
+      if (from !== null && e.createdAt < from) continue;
+      const list = e.listId ? visible.get(e.listId) : undefined;
+      if (!list || taken.has(e.entityId)) continue;
+      taken.add(e.entityId);
+      const taskId = ctx.db.normalizeId("tasks", e.entityId);
+      const task = taskId ? await ctx.db.get(taskId) : null;
+      if (!task) continue;
+      const status = await ctx.db.get(task.statusId);
+      if (status?.category !== "complete" && status?.category !== "closed") continue;
+      if (search && !task.title.toLowerCase().includes(search)) continue;
+      matched.push({ e, task, list });
+    }
+    return {
+      rows: matched.slice(0, limit).map(({ e, task, list }) => ({
+        id: task._id,
+        title: task.title,
+        href: `/dashboard/l/${task.listId}/t/${task._id}`,
+        meta: {
+          agent: e.actorName,
+          when: e.createdAt,
+          list: list.name,
+          // The task's id while a person can still put the agent's change
+          // back (the rule tasks.revertAgentChange enforces), else null.
+          putBack: revertibleAgentChange(task) ? task._id : null,
+          unseen: e.createdAt > seenAt,
+        },
+      })),
+      series: seriesOf(
+        matched.map(({ e }) => ({ key: e.actorId, label: e.actorName, at: e.createdAt })),
+      ),
+      scalar: matched.length,
+      total: matched.length,
+      truncated: events.length === 500,
       meta,
     };
   }

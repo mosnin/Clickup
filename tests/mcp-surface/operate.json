@@ -7030,6 +7030,7 @@
                     "enum": [
                       "activity",
                       "agents",
+                      "finished",
                       "goals",
                       "pages",
                       "sprints",
@@ -7662,6 +7663,7 @@
                 "enum": [
                   "activity",
                   "agents",
+                  "finished",
                   "goals",
                   "pages",
                   "sprints",

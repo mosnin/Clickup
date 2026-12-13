@@ -2854,6 +2854,9 @@ export default defineSchema({
         taskUpdates: v.optional(v.boolean()),
       }),
     ),
+    // When this person last looked at what agents finished (the `finished`
+    // panel source); work completed after it reads as new.
+    finishedSeenAt: v.optional(v.number()),
   }).index("by_clerk", ["clerkId"]),
 
   // ── Phase L: workspace field library ──

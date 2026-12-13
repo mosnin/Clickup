@@ -7,6 +7,7 @@ import { PanelBuilder } from "@/components/dashboard/panel-builder";
 import { PanelProposal } from "@/components/dashboard/panel-proposal";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { ALL_SHAPES, shapeLabel, type PanelShape } from "@/lib/panel";
+import { presetPanel } from "@/lib/panel-intent";
 import { galleryData } from "./stubs/convex-react";
 
 // Every shape the panel renderer can draw, in every state it can be in.
@@ -157,6 +158,39 @@ const EMPTY = {
 };
 
 /**
+ * What agents finished: two new since the reader last looked, one of which a
+ * person changed since (so it offers no "Put back"), and one already seen.
+ */
+const NOW = Date.now();
+const FINISHED = {
+  rows: [
+    {
+      id: "f1",
+      title: "Reconcile the September ledger export before the cutover window",
+      href: "#",
+      meta: { agent: "Ledger migration runner", when: NOW - 12 * 60 * 1000, list: "Billing migration", putBack: "f1", unseen: true },
+    },
+    {
+      id: "f2",
+      title: "Tag every open invoice with its region",
+      href: "#",
+      meta: { agent: "Triage", when: NOW - 50 * 60 * 1000, list: "Billing migration", putBack: null, unseen: true },
+    },
+    {
+      id: "f3",
+      title: "Close the duplicate support tickets",
+      href: "#",
+      meta: { agent: "Triage", when: NOW - 26 * 60 * 60 * 1000, list: "Loose ends", putBack: "f3", unseen: false },
+    },
+  ],
+  series: [],
+  scalar: 3,
+  total: 3,
+  truncated: false,
+  meta: { unit: "count", dimensionLabel: "none", measureLabel: "count" },
+};
+
+/**
  * One resolver, branching on the query — the same way the real one does.
  *
  * `from: "pages"` is the empty channel and `limit: 3` is the truncated one.
@@ -170,6 +204,7 @@ galleryData["dataStream.resolve"] = (args: unknown) => {
     }
   )?.query;
   if (query?.from === "pages") return EMPTY;
+  if (query?.from === "finished") return FINISHED;
   if (query?.limit === 3) {
     return {
       ...FULL,
@@ -309,6 +344,22 @@ function Page() {
             {ALL_SHAPES.map((shape) => (
               <ShapeCase channel="truncated" key={shape} shape={shape} />
             ))}
+          </Section>
+
+          <Section title="What agents finished">
+            <div
+              className="cell"
+              data-audit-panel
+              data-finished
+              style={{ gridColumn: "1 / -1" }}
+            >
+              <div className="cap">finished · two new</div>
+              <Panel
+                definition={presetPanel("finished")!}
+                scopeId={SCOPE.scopeId}
+                scopeType={SCOPE.scopeType}
+              />
+            </div>
           </Section>
 
           <Section title="A panel proposed by an agent">

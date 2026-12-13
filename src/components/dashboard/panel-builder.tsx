@@ -91,6 +91,7 @@ const SOURCE_LABELS: Record<SourceKind, string> = {
   time: "Time",
   goals: "Goals",
   sprints: "Sprints",
+  finished: "Finished",
 };
 
 export function PanelBuilder({
