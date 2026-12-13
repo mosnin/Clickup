@@ -228,6 +228,61 @@ describe("a run", () => {
     await s.alice.mutation(api.processes.start, { processId: plain });
   });
 
+  describe("finishes on every path that can make its last step done", () => {
+    async function plain(s: Setup) {
+      const processId = await s.alice.mutation(api.processes.create, {
+        listId: s.listId,
+        name: "Tidy",
+        steps: [{ title: "Sweep" }, { title: "Mop" }],
+      });
+      const instanceId = await s.alice.mutation(api.processes.start, { processId });
+      const run = await s.alice.query(api.processes.getRun, { instanceId });
+      return { instanceId, first: run.steps[0].taskId, second: run.steps[1].taskId };
+    }
+    const status = async (s: Setup, instanceId: Id<"processInstances">) =>
+      (await s.alice.query(api.processes.getRun, { instanceId })).status;
+    const completions = async (s: Setup) => (await events(s.t, "process_instance.completed")).length;
+
+    it("at start, when its steps are born done", async () => {
+      const s = await setup();
+      // A list whose first column is a finished one: every new task lands done.
+      await s.t.run(async (ctx) => ctx.db.delete(s.todo));
+      const { instanceId } = await plain(s);
+      expect(await status(s, instanceId)).toBe("completed");
+      expect((await events(s.t, "process_instance.")).map((e) => e.type)).toEqual([
+        "process_instance.started",
+        "process_instance.completed",
+      ]);
+    });
+
+    it("when the last step is closed rather than completed", async () => {
+      const s = await setup();
+      const { instanceId, first, second } = await plain(s);
+      await s.alice.mutation(api.tasks.update, { taskId: first, statusId: s.done });
+      await s.alice.mutation(api.tasks.update, { taskId: second, statusId: s.closed });
+      expect(await status(s, instanceId)).toBe("completed");
+      expect(await completions(s)).toBe(1);
+    });
+
+    it("when the last step's column is recategorised as finished", async () => {
+      const s = await setup();
+      const { instanceId, first } = await plain(s);
+      await s.alice.mutation(api.tasks.update, { taskId: first, statusId: s.done });
+      await s.alice.mutation(api.listStatuses.update, { statusId: s.todo, category: "complete" });
+      expect(await status(s, instanceId)).toBe("completed");
+      expect(await completions(s)).toBe(1);
+    });
+
+    it("when the last step's column is removed into a finished one", async () => {
+      const s = await setup();
+      const { instanceId, first } = await plain(s);
+      await s.alice.mutation(api.tasks.update, { taskId: first, statusId: s.done });
+      await s.alice.mutation(api.listStatuses.remove, { statusId: s.todo, replaceWithId: s.done });
+      expect(await status(s, instanceId)).toBe("completed");
+      expect(await completions(s)).toBe(1);
+    });
+  });
+
   it("refuses a stranger", async () => {
     const s = await setup();
     const { processId } = await started(s);

@@ -8,7 +8,7 @@ import { userActor } from "./events";
 import { createTaskCore, updateTaskCore } from "./tasks";
 import { requestGateCore } from "./gates";
 import { statusGate } from "./_gates";
-import { emitRunEvent, stepCategories } from "./_processRuns";
+import { emitRunEvent, reconcileRun, stepCategories } from "./_processRuns";
 import {
   instanceProgress,
   normalizeProcessName,
@@ -185,6 +185,9 @@ export async function startProcessCore(
   await ctx.db.patch(runId, { stepTaskIds });
   const run = (await ctx.db.get(runId))!;
   await emitRunEvent(ctx, run, "process_instance.started", actor);
+  // Steps can be born done (an automation, or a list with only finished
+  // columns): the run is then finished as soon as it starts.
+  await reconcileRun(ctx, runId, actor);
   return runId;
 }
 

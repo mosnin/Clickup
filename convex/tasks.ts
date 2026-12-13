@@ -953,8 +953,11 @@ export async function updateTaskCore(
     await emitTaskEvent(ctx, updated, "task.completed", actor);
     await applyAutomations(ctx, updated, "status_changed_to_complete");
     await spawnRecurringInstance(ctx, updated);
-    // The last step of a process run finishing finishes the run.
-    await finishRunIfDone(ctx, updated, actor);
+  }
+  // A step reaching complete or closed (by this patch or an automation it
+  // set off) may finish its run.
+  if (args.statusId !== undefined) {
+    await finishRunIfDone(ctx, (await ctx.db.get(args.taskId)) ?? updated, actor);
   }
 
   // Rollup accounting: only status changes move a task between buckets

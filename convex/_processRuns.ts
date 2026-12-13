@@ -1,13 +1,14 @@
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Actor } from "./_agentAuth";
 import { emitEvent, scopeForList } from "./events";
 import { instanceProgress } from "../src/lib/process";
 
 // The one place a process run changes state on its own: when its last step
-// finishes. `updateTaskCore` calls it after a task completes, so a run ends
-// however its last step was finished (a person on the board, an agent over
-// MCP, an automation), through the same core. Kept apart from processes.ts so
+// is out of the way. Every path that can change whether a step is done calls
+// `reconcileRun` (starting a run, updateTaskCore, removeTaskCore, and a
+// list's statuses being recategorised or removed), so a run ends however its
+// last step was finished. Kept apart from processes.ts so
 // tasks.ts can call it without importing the module that imports tasks.ts.
 
 type Ctx = QueryCtx | MutationCtx;
@@ -58,15 +59,48 @@ export async function emitRunEvent(
   });
 }
 
+/**
+ * The one reconcile: a running run whose every step is out of the way
+ * (complete, closed or deleted) becomes completed, and says so once. It only
+ * ever moves running to completed, so calling it from every path that can
+ * change whether a step is done is safe and idempotent. A run still being
+ * assembled (no steps recorded yet) is never finished here.
+ */
+export async function reconcileRun(
+  ctx: MutationCtx,
+  runId: Id<"processInstances">,
+  actor: Actor,
+): Promise<void> {
+  const run = await ctx.db.get(runId);
+  if (!run || run.status !== "running" || run.stepTaskIds.length === 0) return;
+  if (!instanceProgress(await stepCategories(ctx, run)).finished) return;
+  await ctx.db.patch(run._id, { status: "completed", completedAt: Date.now() });
+  await emitRunEvent(ctx, { ...run, status: "completed" }, "process_instance.completed", actor);
+}
+
+/** After a task changed or went: reconcile the run it is a step of, if any. */
 export async function finishRunIfDone(
   ctx: MutationCtx,
   task: Doc<"tasks">,
   actor: Actor,
 ): Promise<void> {
-  if (!task.processInstanceId) return;
-  const run = await ctx.db.get(task.processInstanceId);
-  if (!run || run.status !== "running") return;
-  if (!instanceProgress(await stepCategories(ctx, run)).finished) return;
-  await ctx.db.patch(run._id, { status: "completed", completedAt: Date.now() });
-  await emitRunEvent(ctx, { ...run, status: "completed" }, "process_instance.completed", actor);
+  if (task.processInstanceId) await reconcileRun(ctx, task.processInstanceId, actor);
+}
+
+/**
+ * After a list's columns changed meaning (a status recategorised, or removed
+ * with its tasks moved): reconcile every running run in that list.
+ */
+export async function reconcileRunsInList(
+  ctx: MutationCtx,
+  listId: Id<"lists">,
+  actor: Actor,
+): Promise<void> {
+  const runs = await ctx.db
+    .query("processInstances")
+    .withIndex("by_list", (q) => q.eq("listId", listId))
+    .collect();
+  for (const run of runs) {
+    if (run.status === "running") await reconcileRun(ctx, run._id, actor);
+  }
 }
