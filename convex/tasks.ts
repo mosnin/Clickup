@@ -1202,6 +1202,7 @@ export async function removeTaskCore(
   // Full-depth cascade: the UI allows nested subtasks, so a one-level
   // sweep would orphan grandchildren (invisible rows + rollup drift).
   const queue = [taskId];
+  const deleted: Doc<"tasks">[] = [task];
   while (queue.length > 0) {
     const parentId = queue.shift()!;
     const subtasks = await ctx.db
@@ -1210,6 +1211,7 @@ export async function removeTaskCore(
       .collect();
     for (const s of subtasks) {
       queue.push(s._id);
+      deleted.push(s);
       await cleanupTaskArtifacts(ctx, s._id);
       await decrementRollupForTask(ctx, s);
       await ctx.db.delete(s._id);
@@ -1221,6 +1223,9 @@ export async function removeTaskCore(
 
   await emitTaskEvent(ctx, task, "task.deleted", actor);
   await ctx.db.delete(taskId);
+  // A deleted step counts as done for its run, so deleting the last open one
+  // finishes the run, exactly as completing it would.
+  for (const t of deleted) await finishRunIfDone(ctx, t, actor);
   await ctx.scheduler.runAfter(0, internal.ai.dropEmbeddings, {
     parentType: "task",
     parentId: taskId,

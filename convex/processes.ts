@@ -193,9 +193,6 @@ export async function cancelRunCore(
   if (run.status !== "running") {
     throw new ConvexError(`This run is already ${run.status}.`);
   }
-  // Canceled first, so closing the last open step cannot read as the run
-  // finishing (finishRunIfDone only finishes a running run).
-  await ctx.db.patch(run._id, { status: "canceled", canceledAt: Date.now() });
   const statuses = await ctx.db
     .query("listStatuses")
     .withIndex("by_list", (q) => q.eq("listId", run.listId))
@@ -203,14 +200,25 @@ export async function cancelRunCore(
   const closed = statuses
     .sort((a, b) => a.position - b.position)
     .find((s) => s.category === "closed");
-  if (closed) {
-    for (const id of run.stepTaskIds) {
-      const task = await ctx.db.get(id);
-      if (!task) continue;
-      const status = await ctx.db.get(task.statusId);
-      if (status?.category === "complete" || status?.category === "closed") continue;
-      await updateTaskCore(ctx, { taskId: id, statusId: closed._id }, actor);
-    }
+  const open: Id<"tasks">[] = [];
+  for (const id of run.stepTaskIds) {
+    const task = await ctx.db.get(id);
+    if (!task) continue;
+    const status = await ctx.db.get(task.statusId);
+    if (status?.category === "complete" || status?.category === "closed") continue;
+    open.push(id);
+  }
+  // A run whose steps would stay open cannot honestly read as stopped.
+  if (open.length > 0 && !closed) {
+    throw new ConvexError(
+      "This list has no closed status to put the open steps in. Add one, then stop the run.",
+    );
+  }
+  // Canceled first, so closing the last open step cannot read as the run
+  // finishing (finishRunIfDone only finishes a running run).
+  await ctx.db.patch(run._id, { status: "canceled", canceledAt: Date.now() });
+  for (const id of open) {
+    await updateTaskCore(ctx, { taskId: id, statusId: closed!._id }, actor);
   }
   await emitRunEvent(ctx, { ...run, status: "canceled" }, "process_instance.canceled", actor);
 }

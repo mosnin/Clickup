@@ -141,6 +141,14 @@ describe("what agents finished", () => {
     expect(rows.map((r) => r.id)).toEqual([b]);
   });
 
+  it("drops work a person reopened and finished again after the agent", async () => {
+    const s = await setup();
+    const a = await agentFinishes(s, "A");
+    await s.alice.mutation(api.tasks.update, { taskId: a, statusId: s.todo });
+    await s.alice.mutation(api.tasks.update, { taskId: a, statusId: s.done });
+    expect((await feed(s)).rows).toEqual([]);
+  });
+
   it("marks what is new since you last looked, per person, only forward", async () => {
     const s = await setup();
     await agentFinishes(s, "A");

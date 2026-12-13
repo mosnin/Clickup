@@ -191,6 +191,24 @@ describe("a run", () => {
     expect((await s.alice.query(api.processes.getRun, { instanceId })).status).toBe("canceled");
   });
 
+  it("finishes when its last open step is deleted, so the definition can go", async () => {
+    const s = await setup();
+    const { processId, instanceId, first, second } = await started(s);
+    await s.alice.mutation(api.tasks.update, { taskId: first, statusId: s.done });
+    await s.alice.mutation(api.tasks.remove, { taskId: second });
+    expect((await s.alice.query(api.processes.getRun, { instanceId })).status).toBe("completed");
+    expect((await events(s.t, "process_instance.completed")).length).toBe(1);
+    await s.alice.mutation(api.processes.remove, { processId });
+  });
+
+  it("refuses to stop a run whose open steps have no closed status to go to", async () => {
+    const s = await setup();
+    const { instanceId } = await started(s);
+    await s.t.run(async (ctx) => ctx.db.delete(s.closed));
+    await expect(s.alice.mutation(api.processes.cancelRun, { instanceId })).rejects.toThrow(/no closed status/);
+    expect((await s.alice.query(api.processes.getRun, { instanceId })).status).toBe("running");
+  });
+
   it("refuses a stranger", async () => {
     const s = await setup();
     const { processId } = await started(s);

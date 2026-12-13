@@ -1006,11 +1006,16 @@ async function resolveOther(
     const taken = new Set<string>();
     const matched: { e: Doc<"events">; task: Doc<"tasks">; list: Doc<"lists"> }[] = [];
     for (const e of events) {
-      if (e.type !== "task.completed" || e.actorType !== "agent") continue;
+      if (e.type !== "task.completed") continue;
+      // The task's newest completion decides, whoever made it: a task an
+      // agent finished and a person reopened and finished again is the
+      // person's work now, not the agent's.
+      if (taken.has(e.entityId)) continue;
+      taken.add(e.entityId);
+      if (e.actorType !== "agent") continue;
       if (from !== null && e.createdAt < from) continue;
       const list = e.listId ? visible.get(e.listId) : undefined;
-      if (!list || taken.has(e.entityId)) continue;
-      taken.add(e.entityId);
+      if (!list) continue;
       const taskId = ctx.db.normalizeId("tasks", e.entityId);
       const task = taskId ? await ctx.db.get(taskId) : null;
       if (!task) continue;
