@@ -463,6 +463,24 @@ export const resolve = query({
  * narrows to an already-authorized project, and a situation's cron walks as the
  * person who owns the subscription.
  */
+/**
+ * A query's `scopeTo` narrowing, applied to the lists it may read. Every
+ * source that reads lists goes through this, because grading passes
+ * `unscoped` (every list in the scope, private spaces included) and relies on
+ * the project filter to bring it back to the claim's own project.
+ */
+function narrowLists(lists: Doc<"lists">[], filter: Filter): Doc<"lists">[] {
+  if (filter.scopeToKind === "list") {
+    return lists.filter((l) => l._id === filter.scopeToId);
+  }
+  if (filter.scopeToKind === "project") {
+    return lists.filter(
+      (l) => l.parentType === "project" && l.parentId === filter.scopeToId,
+    );
+  }
+  return lists;
+}
+
 async function gatherLists(
   ctx: QueryCtx,
   scopeType: "user" | "workspace",
@@ -544,14 +562,10 @@ export async function resolveEnvelope(
     }
 
     // ── Gather ──
-    let lists = await gatherLists(ctx, args.scopeType, args.scopeId, args);
-    if (filter.scopeToKind === "list") {
-      lists = lists.filter((l) => l._id === filter.scopeToId);
-    } else if (filter.scopeToKind === "project") {
-      lists = lists.filter(
-        (l) => l.parentType === "project" && l.parentId === filter.scopeToId,
-      );
-    }
+    const lists = narrowLists(
+      await gatherLists(ctx, args.scopeType, args.scopeId, args),
+      filter,
+    );
 
     const listById = new Map(lists.map((l) => [l._id as string, l]));
     const collected: Doc<"tasks">[] = [];
@@ -984,10 +998,13 @@ async function resolveOther(
     // against the lists this reader can see, because the row carries the
     // task's title. One row per task, its newest completion; work reopened
     // since is not finished work.
-    const lists = await gatherLists(ctx, scopeType, scopeId, {
-      unscoped: ctxo.unscoped,
-      asSubject: ctxo.asSubject,
-    });
+    const lists = narrowLists(
+      await gatherLists(ctx, scopeType, scopeId, {
+        unscoped: ctxo.unscoped,
+        asSubject: ctxo.asSubject,
+      }),
+      q.filter,
+    );
     const visible = new Map(lists.map((l) => [l._id as string, l]));
     const events = await ctx.db
       .query("events")

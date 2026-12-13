@@ -135,6 +135,14 @@ export async function startProcessCore(
 ): Promise<Id<"processInstances">> {
   const runTitle = title?.trim().slice(0, MAX_NAME) || process.name;
   const done = await doneColumn(ctx, process.listId);
+  // A step's sign-off is raised on the way into the done column. With no
+  // such column there is nowhere to raise it, and a run made anyway could be
+  // finished without the people the definition names: refuse instead.
+  if (!done && process.steps.some((step) => step.gate)) {
+    throw new ConvexError(
+      "This list has no complete status to hold the steps' sign-offs. Add one, then start the run.",
+    );
+  }
   const columnGated = done ? statusGate(done) !== null : false;
   const runId = await ctx.db.insert("processInstances", {
     processId: process._id,

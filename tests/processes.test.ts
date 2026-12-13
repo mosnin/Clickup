@@ -209,6 +209,25 @@ describe("a run", () => {
     expect((await s.alice.query(api.processes.getRun, { instanceId })).status).toBe("running");
   });
 
+  it("refuses to start a gated run where no column can hold its sign-offs", async () => {
+    const s = await setup();
+    const processId = await s.alice.mutation(api.processes.create, {
+      listId: s.listId,
+      name: "Month-end close",
+      steps: [{ title: "Reconcile accounts" }, { title: "Close the books", gate: SIGN_OFF }],
+    });
+    await s.t.run(async (ctx) => ctx.db.delete(s.done));
+    await expect(s.alice.mutation(api.processes.start, { processId })).rejects.toThrow(/no complete status/);
+    expect(await s.t.run(async (ctx) => (await ctx.db.query("processInstances").collect()).length)).toBe(0);
+    // A run with no gated steps does not need one.
+    const plain = await s.alice.mutation(api.processes.create, {
+      listId: s.listId,
+      name: "Tidy",
+      steps: [{ title: "Sweep" }],
+    });
+    await s.alice.mutation(api.processes.start, { processId: plain });
+  });
+
   it("refuses a stranger", async () => {
     const s = await setup();
     const { processId } = await started(s);
