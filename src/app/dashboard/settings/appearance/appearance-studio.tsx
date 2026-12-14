@@ -615,7 +615,7 @@ export function AppearanceStudio() {
         <p className="text-xs text-muted-foreground">
           Spaces can carry their own accent and surfaces. Open one and come back
           here to set it.{" "}
-          <Link href="/dashboard/spaces" className="underline">
+          <Link href="/dashboard/projects?group=space" className="underline">
             Your spaces
           </Link>
         </p>

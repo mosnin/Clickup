@@ -32,6 +32,7 @@ const projectStatusValidator = v.union(
 
 export type ProjectDirectoryRow = {
   projectId: Id<"projects">;
+  spaceId: Id<"spaces">;
   name: string;
   place: string;
   description?: string;
@@ -58,6 +59,13 @@ export type ProjectDirectoryRow = {
   // ── Roadmap context, when this project sits in a roadmap phase ──
   roadmapName?: string;
   phaseName?: string;
+};
+
+export type ProjectDirectorySpace = {
+  spaceId: Id<"spaces">;
+  place: string;
+  workspaceName: string;
+  spaceName: string;
 };
 
 // Rollup fallback for lists that predate the rollups table or have drifted
@@ -100,9 +108,13 @@ export const list = query({
   handler: async (
     ctx,
     { search, status },
-  ): Promise<{ rows: ProjectDirectoryRow[]; totalCount: number }> => {
+  ): Promise<{
+    rows: ProjectDirectoryRow[];
+    totalCount: number;
+    spaces: ProjectDirectorySpace[];
+  }> => {
     const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return { rows: [], totalCount: 0 };
+    if (!identity) return { rows: [], totalCount: 0, spaces: [] };
     const subject = identity.subject;
 
     // ── Scope: personal space + every accessible space in every member
@@ -224,6 +236,7 @@ export const list = query({
 
         matched.push({
           projectId: p._id,
+          spaceId: sc.spaceId,
           name: p.name,
           place: sc.place,
           description: p.description,
@@ -246,6 +259,18 @@ export const list = query({
     }
 
     matched.sort((a, b) => a.name.localeCompare(b.name));
-    return { rows: matched.slice(0, MAX_ROWS), totalCount: matched.length };
+    return {
+      rows: matched.slice(0, MAX_ROWS),
+      totalCount: matched.length,
+      // Every space the viewer can open, whatever it holds, so grouping by
+      // space reaches the spaces that have no project yet. Same scope walk,
+      // same access gate: no second directory.
+      spaces: scopes.map(({ spaceId, place, workspaceName, spaceName }) => ({
+        spaceId,
+        place,
+        workspaceName,
+        spaceName,
+      })),
+    };
   },
 });

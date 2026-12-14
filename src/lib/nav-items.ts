@@ -1,4 +1,4 @@
-import { BoardSplit, Bot, DocumentText, Home, LayoutColumnThree, MailInbox, Search, TaskList } from "@/components/jiggicons";
+import { Bot, DocumentText, Home, LayoutColumnThree, MailInbox, Search, TaskList } from "@/components/jiggicons";
 import type { JiggiconComponent } from "jiggicons-react";
 
 // The navigation, as data.
@@ -22,7 +22,6 @@ export type NavItemId =
   | "home"
   | "inbox"
   | "my-work"
-  | "spaces"
   | "projects"
   | "pages"
   | "agents"
@@ -45,9 +44,9 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "home", label: "Home", href: "/dashboard", icon: Home, exact: true, required: true },
   { id: "inbox", label: "Inbox", href: "/dashboard/inbox", icon: MailInbox },
   { id: "my-work", label: "My work", href: "/dashboard/my-work", icon: TaskList, exact: true },
-  { id: "spaces", label: "Spaces", href: "/dashboard/spaces", icon: BoardSplit, exact: true },
-  // Two different questions: Spaces answers "where does this live", Projects
-  // answers "what am I running".
+  // Spaces folded in here: grouped by space, Projects answers "where does
+  // this live" too, and the tree holds each space. Stored prefs naming
+  // "spaces" degrade silently through navPrefFrom's registry filter.
   { id: "projects", label: "Projects", href: "/dashboard/projects", icon: LayoutColumnThree, exact: true },
   { id: "pages", label: "Pages", href: "/dashboard/pages", icon: DocumentText },
   { id: "agents", label: "Agents", href: "/dashboard/agents", icon: Bot },

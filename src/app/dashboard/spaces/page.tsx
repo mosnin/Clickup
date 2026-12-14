@@ -1,16 +1,7 @@
-import { Suspense } from "react";
-import type { Metadata } from "next";
-import { SpacesView } from "../projects/spaces-view";
+import { permanentRedirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Spaces",
-  robots: { index: false, follow: false },
-};
-
+// Spaces folded into Projects: grouped by space, every space and what it
+// holds is there, and the sidebar tree holds each space itself.
 export default function SpacesPage() {
-  return (
-    <Suspense>
-      <SpacesView />
-    </Suspense>
-  );
+  permanentRedirect("/dashboard/projects?group=space");
 }

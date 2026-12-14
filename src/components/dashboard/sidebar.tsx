@@ -223,7 +223,7 @@ function SidebarHeaderSwitcher() {
           </DropdownMenuLabel>
           {tree?.personal && (
             <DropdownMenuItem asChild>
-              <Link href="/dashboard/personal">
+              <Link href={`/dashboard/s/${tree.personal._id}`}>
                 <Orb
                   seed={tree.personal._id}
                   label="My workspace"
@@ -622,11 +622,7 @@ function PersonalTreeGroup({
               <SpaceTree
                 key={space._id}
                 space={space}
-                linkHref={
-                  space._id === personal?._id
-                    ? "/dashboard/personal"
-                    : `/dashboard/s/${space._id}`
-                }
+                linkHref={`/dashboard/s/${space._id}`}
                 displayName={
                   space.name === "Personal" ? "Personal space" : space.name
                 }

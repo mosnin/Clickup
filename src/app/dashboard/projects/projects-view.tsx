@@ -132,26 +132,62 @@ function isGroupKey(value: unknown): value is GroupKey {
   return GROUP_OPTIONS.some((o) => o.id === value);
 }
 
-function groupProjects(
+type DirectorySpace = NonNullable<
+  ReturnType<typeof useQuery<typeof api.projectsDirectory.list>>
+>["spaces"][number];
+
+export type ProjectGroup = {
+  key: string;
+  label: string;
+  /** Grouped by space, the heading opens the space itself. */
+  href?: string;
+  rows: ProjectRow[];
+};
+
+/**
+ * The page's rows in groups. Grouped by space, `emptySpaces` are the spaces
+ * with no project in them: they still get a heading, because a space that
+ * holds only lists or pages, or nothing yet, must stay reachable here.
+ */
+export function groupProjects(
   rows: ProjectRow[],
   group: GroupKey,
-): { label: string; rows: ProjectRow[] }[] {
-  const buckets = new Map<string, ProjectRow[]>();
+  emptySpaces: DirectorySpace[] = [],
+): ProjectGroup[] {
+  const buckets = new Map<string, ProjectGroup>();
   for (const row of rows) {
-    const label = group === "workspace" ? row.workspaceName : row.place;
-    const bucket = buckets.get(label);
-    if (bucket) bucket.push(row);
-    else buckets.set(label, [row]);
+    const bySpace = group === "space";
+    const key = bySpace ? row.spaceId : row.workspaceName;
+    const existing = buckets.get(key);
+    if (existing) existing.rows.push(row);
+    else
+      buckets.set(key, {
+        key,
+        label: bySpace ? row.place : row.workspaceName,
+        href: bySpace ? `/dashboard/s/${row.spaceId}` : undefined,
+        rows: [row],
+      });
+  }
+  if (group === "space") {
+    for (const space of emptySpaces) {
+      if (buckets.has(space.spaceId)) continue;
+      buckets.set(space.spaceId, {
+        key: space.spaceId,
+        label: space.place,
+        href: `/dashboard/s/${space.spaceId}`,
+        rows: [],
+      });
+    }
   }
   // Personal first, then workspaces alphabetically — matches the sidebar.
-  return [...buckets.entries()]
-    .sort(([a], [b]) => {
-      const aPersonal = a === "Personal" || a.startsWith("Personal · ");
-      const bPersonal = b === "Personal" || b.startsWith("Personal · ");
-      if (aPersonal !== bPersonal) return aPersonal ? -1 : 1;
-      return a.localeCompare(b);
-    })
-    .map(([label, groupRows]) => ({ label, rows: groupRows }));
+  return [...buckets.values()].sort((x, y) => {
+    const a = x.label;
+    const b = y.label;
+    const aPersonal = a === "Personal" || a.startsWith("Personal · ");
+    const bPersonal = b === "Personal" || b.startsWith("Personal · ");
+    if (aPersonal !== bPersonal) return aPersonal ? -1 : 1;
+    return a.localeCompare(b);
+  });
 }
 
 function formatTargetDate(ts: number): string {
@@ -245,9 +281,19 @@ export function ProjectsView() {
     [sorted, page],
   );
 
+  // Spaces with no project are drawn on the last page, and only when the
+  // set is not narrowed: under a search or a health filter an empty space
+  // is not an answer.
+  const emptySpaces = useMemo(() => {
+    if (!data || group !== "space" || debounced || status || page !== pageCount)
+      return [];
+    const held = new Set(sorted.map((r) => r.spaceId));
+    return data.spaces.filter((s) => !held.has(s.spaceId));
+  }, [data, group, debounced, status, page, pageCount, sorted]);
+
   const groups = useMemo(
-    () => (group === "none" ? null : groupProjects(paged, group)),
-    [paged, group],
+    () => (group === "none" ? null : groupProjects(paged, group, emptySpaces)),
+    [paged, group, emptySpaces],
   );
 
   // The one signal-colour moment on this page: exactly one card, chosen by
@@ -347,7 +393,7 @@ export function ProjectsView() {
       <div id={PROJECTS_PANEL_ID} role="tabpanel" aria-label="Projects">
       {data === undefined ? (
         <ProjectsSkeleton />
-      ) : data.rows.length === 0 ? (
+      ) : data.rows.length === 0 && emptySpaces.length === 0 ? (
         <EmptyState
           title="No projects match"
           message={
@@ -368,19 +414,30 @@ export function ProjectsView() {
           ) : (
             <div className="space-y-8">
               {groups.map((g) => (
-                <section key={g.label} aria-label={g.label}>
+                <section key={g.key} aria-label={g.label}>
                   <h2 className="mb-3 text-tiny font-medium uppercase tracking-wider text-muted-foreground">
-                    {g.label}
+                    {g.href ? (
+                      <Link
+                        href={g.href}
+                        className="tap-target transition-colors hover:text-foreground"
+                      >
+                        {g.label}
+                      </Link>
+                    ) : (
+                      g.label
+                    )}
                     <span className="ml-2 normal-case tracking-normal">
                       {g.rows.length}
                     </span>
                   </h2>
-                  <ProjectsGrid
-                    projects={g.rows}
-                    favoritedProjectIds={favoritedProjectIds}
-                    onToggleFavorite={onToggleFavorite}
-                    urgentProjectId={urgentProjectId}
-                  />
+                  {g.rows.length > 0 && (
+                    <ProjectsGrid
+                      projects={g.rows}
+                      favoritedProjectIds={favoritedProjectIds}
+                      onToggleFavorite={onToggleFavorite}
+                      urgentProjectId={urgentProjectId}
+                    />
+                  )}
                 </section>
               ))}
             </div>
