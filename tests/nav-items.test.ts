@@ -24,6 +24,15 @@ describe("the shipped default", () => {
   });
 });
 
+describe("a destination that was folded away", () => {
+  it("drops out of a stored arrangement without disturbing the rest", () => {
+    // Spaces folded into Projects; rows saved while it existed still name it.
+    expect(
+      navPrefFrom({ widgets: ["spaces", "home", "projects"], hidden: ["spaces"] }),
+    ).toEqual({ order: ["home", "projects"], hidden: [] });
+  });
+});
+
 describe("a person's own arrangement", () => {
   it("wins over the workspace's", () => {
     const workspace = { order: ["home", "pages"] as NavItemId[], hidden: [] };
@@ -62,7 +71,7 @@ describe("a workspace default", () => {
   it("curates what somebody starts with", () => {
     const workspace = {
       order: ["home", "my-work", "inbox"] as NavItemId[],
-      hidden: ["pages", "spaces"] as NavItemId[],
+      hidden: ["pages", "projects"] as NavItemId[],
     };
     const out = ids(resolveNav(null, workspace));
     expect(out.slice(0, 3)).toEqual(["home", "my-work", "inbox"]);

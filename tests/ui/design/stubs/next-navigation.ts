@@ -8,8 +8,12 @@ export function usePathname() {
 export function useRouter() {
   return { push: () => {}, replace: () => {}, refresh: () => {}, back: () => {} };
 }
+// The page's own query, so a fixture can be shot in a URL state
+// (projects.html?group=space) the way the app is reached.
 export function useSearchParams() {
-  return new URLSearchParams();
+  return new URLSearchParams(
+    typeof window === "undefined" ? "" : window.location.search,
+  );
 }
 export function useParams() {
   return {};

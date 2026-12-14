@@ -299,7 +299,7 @@ export function CommandPalette() {
       { key: "home", group: "Go to", label: "Home", icon: Home, run: nav("/dashboard") },
       { key: "my-work", group: "Go to", label: "My work", icon: CheckboxChecked, run: nav("/dashboard/my-work") },
       { key: "inbox", group: "Go to", label: "Inbox", icon: MailInbox, run: nav("/dashboard/inbox") },
-      { key: "personal", group: "Go to", label: "Personal space", icon: Home, run: nav("/dashboard/personal") },
+      { key: "personal", group: "Go to", label: "Personal space", icon: Home, run: nav(tree?.personal ? `/dashboard/s/${tree.personal._id}` : "/dashboard/personal") },
       { key: "agents", group: "Go to", label: "Agents", icon: Bot, run: nav("/dashboard/agents") },
       { key: "templates", group: "Go to", label: "Templates", icon: LayoutMasonry, run: nav("/dashboard/templates") },
     ];
