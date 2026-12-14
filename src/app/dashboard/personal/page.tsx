@@ -18,5 +18,19 @@ export default function PersonalPage() {
   useEffect(() => {
     if (target) router.replace(target);
   }, [router, target]);
-  return null;
+  return <Skeleton />;
+}
+
+// The space page's own loading shape, so the hop never shows a blank card.
+function Skeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true">
+      <div className="h-8 w-1/3 animate-pulse rounded-full bg-muted" />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="h-24 animate-pulse rounded-2xl bg-muted/40" />
+        ))}
+      </div>
+    </div>
+  );
 }

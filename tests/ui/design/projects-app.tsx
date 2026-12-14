@@ -119,6 +119,7 @@ const rows = [
     activityAt: now - 4 * 60 * 1000,
     workspaceName: "Northwind",
     spaceName: "HQ",
+    spaceId: "s1",
   },
   {
     projectId: "pr2",
@@ -135,6 +136,7 @@ const rows = [
     activityAt: now - 51 * 60 * 1000,
     workspaceName: "Northwind",
     spaceName: "HQ",
+    spaceId: "s1",
   },
   {
     projectId: "pr3",
@@ -150,6 +152,7 @@ const rows = [
     activityAt: now - 3 * 60 * 60 * 1000,
     workspaceName: "Northwind",
     spaceName: "Growth",
+    spaceId: "s_growth",
   },
   {
     projectId: "pr4",
@@ -166,6 +169,7 @@ const rows = [
     activityAt: now - 26 * 60 * 1000,
     workspaceName: "Northwind",
     spaceName: "Platform",
+    spaceId: "s_platform",
   },
   {
     projectId: "pr5",
@@ -181,6 +185,7 @@ const rows = [
     activityAt: now - 12 * 60 * 1000,
     workspaceName: "Northwind",
     spaceName: "Ops",
+    spaceId: "s_ops",
   },
   {
     projectId: "pr6",
@@ -196,12 +201,22 @@ const rows = [
     activityAt: now - 2 * DAY,
     workspaceName: "Northwind",
     spaceName: "HQ",
+    spaceId: "s1",
   },
 ] as const;
 
 galleryData["projectsDirectory.list"] = {
   rows,
   totalCount: rows.length,
+  // Every space, including two that hold no project yet: grouped by space,
+  // they still get a heading that opens them.
+  spaces: [
+    ...Object.entries({ HQ: "s1", Growth: "s_growth", Platform: "s_platform", Ops: "s_ops" }).map(
+      ([spaceName, spaceId]) => ({ spaceId, spaceName, workspaceName: "Northwind", place: `Northwind · ${spaceName}` }),
+    ),
+    { spaceId: "s_design", spaceName: "Design", workspaceName: "Northwind", place: "Northwind · Design" },
+    { spaceId: "sp_personal", spaceName: "Personal", workspaceName: "Personal", place: "Personal · Personal" },
+  ],
 };
 
 function Page() {

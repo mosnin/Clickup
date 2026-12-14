@@ -223,6 +223,45 @@ describe("projectsDirectory", () => {
     expect(creatorIds).toContain(secretProjectId);
   });
 
+  it("names every space the viewer can open, including spaces with no project", async () => {
+    const t = convexTest(schema, modules);
+    const { workspaceId } = await seed(t);
+    const withProject = await t.withIdentity(CREATOR).mutation(api.spaces.create, {
+      name: "Busy",
+      parentType: "workspace",
+      parentId: workspaceId,
+    });
+    const projectId = await t
+      .withIdentity(CREATOR)
+      .mutation(api.projects.create, { name: "Launch", spaceId: withProject });
+    const empty = await t.withIdentity(CREATOR).mutation(api.spaces.create, {
+      name: "Quiet",
+      parentType: "workspace",
+      parentId: workspaceId,
+    });
+    const secret = await t.withIdentity(CREATOR).mutation(api.spaces.create, {
+      name: "Hidden",
+      parentType: "workspace",
+      parentId: workspaceId,
+    });
+    await t.withIdentity(CREATOR).mutation(api.spaces.updateMeta, {
+      spaceId: secret,
+      private: true,
+    });
+
+    const mine = await t.withIdentity(CREATOR).query(api.projectsDirectory.list, {});
+    expect(mine.rows.find((r) => r.projectId === projectId)?.spaceId).toBe(withProject);
+    const spaceIds = mine.spaces.map((s) => s.spaceId);
+    expect(spaceIds).toContain(withProject);
+    expect(spaceIds).toContain(empty);
+    expect(spaceIds).toContain(secret);
+
+    // The same access gate as the rows: a private space is not named to a non-member.
+    const theirs = await t.withIdentity(OUTSIDER).query(api.projectsDirectory.list, {});
+    expect(theirs.spaces.map((s) => s.spaceId)).toContain(empty);
+    expect(theirs.spaces.map((s) => s.spaceId)).not.toContain(secret);
+  });
+
   it("filters by search text and project status", async () => {
     const t = convexTest(schema, modules);
     const { workspaceId } = await seed(t);
