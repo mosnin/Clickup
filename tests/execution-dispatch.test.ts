@@ -5,6 +5,12 @@ import { api, internal } from "../convex/_generated/api";
 import type { Doc, Id } from "../convex/_generated/dataModel";
 import { sha256Hex } from "../convex/_agentAuth";
 
+// Wake pings resolve their host at delivery and refuse private addresses;
+// keep that offline by answering every lookup with a public address.
+vi.mock("node:dns/promises", () => ({
+  lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+}));
+
 const modules = import.meta.glob("../convex/**/*.*s");
 const OWNER = { subject: "dispatch_owner", email: "owner@example.com" };
 const PLANNER_KEY = "cua_dispatch_planner";

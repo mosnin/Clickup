@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
@@ -54,7 +54,7 @@ describe("invites", () => {
 
     const { inviteId } = await t
       .withIdentity(OWNER)
-      .mutation(api.invites.create, {
+      .action(api.inviteActions.create, {
         workspaceId,
         email: "new-hire@acme.com",
         role: "member",
@@ -63,7 +63,7 @@ describe("invites", () => {
 
     const { inviteId: adminInvite } = await t
       .withIdentity(ADMIN)
-      .mutation(api.invites.create, {
+      .action(api.inviteActions.create, {
         workspaceId,
         email: "second-hire@acme.com",
         role: "member",
@@ -71,7 +71,7 @@ describe("invites", () => {
     expect(adminInvite).toBeTruthy();
 
     await expect(
-      t.withIdentity(MEMBER).mutation(api.invites.create, {
+      t.withIdentity(MEMBER).action(api.inviteActions.create, {
         workspaceId,
         email: "third-hire@acme.com",
         role: "member",
@@ -82,13 +82,13 @@ describe("invites", () => {
   it("rejects a duplicate pending invite to the same email", async () => {
     const t = convexTest(schema, modules);
     const workspaceId = await seed(t);
-    await t.withIdentity(OWNER).mutation(api.invites.create, {
+    await t.withIdentity(OWNER).action(api.inviteActions.create, {
       workspaceId,
       email: "dup@acme.com",
       role: "member",
     });
     await expect(
-      t.withIdentity(OWNER).mutation(api.invites.create, {
+      t.withIdentity(OWNER).action(api.inviteActions.create, {
         workspaceId,
         email: "dup@acme.com",
         role: "member",
@@ -100,7 +100,7 @@ describe("invites", () => {
     const t = convexTest(schema, modules);
     const workspaceId = await seed(t);
     await expect(
-      t.withIdentity(OWNER).mutation(api.invites.create, {
+      t.withIdentity(OWNER).action(api.inviteActions.create, {
         workspaceId,
         email: MEMBER.email,
         role: "member",
@@ -113,7 +113,7 @@ describe("invites", () => {
     const workspaceId = await seed(t);
     const { inviteId } = await t
       .withIdentity(OWNER)
-      .mutation(api.invites.create, {
+      .action(api.inviteActions.create, {
         workspaceId,
         email: OUTSIDER.email,
         role: "member",
@@ -145,7 +145,7 @@ describe("invites", () => {
   it("acceptByToken works for any signed-in holder of the link", async () => {
     const t = convexTest(schema, modules);
     const workspaceId = await seed(t);
-    const { token } = await t.withIdentity(OWNER).mutation(api.invites.create, {
+    const { token } = await t.withIdentity(OWNER).action(api.inviteActions.create, {
       workspaceId,
       email: "link-target@acme.com",
       role: "admin",
@@ -174,7 +174,7 @@ describe("invites", () => {
     const workspaceId = await seed(t);
     const { inviteId, token } = await t
       .withIdentity(OWNER)
-      .mutation(api.invites.create, {
+      .action(api.inviteActions.create, {
         workspaceId,
         email: OUTSIDER.email,
         role: "member",
@@ -193,7 +193,7 @@ describe("invites", () => {
   it("getByToken flips pending:false once the invite is accepted", async () => {
     const t = convexTest(schema, modules);
     const workspaceId = await seed(t);
-    const { token } = await t.withIdentity(OWNER).mutation(api.invites.create, {
+    const { token } = await t.withIdentity(OWNER).action(api.inviteActions.create, {
       workspaceId,
       email: "flip@acme.com",
       role: "member",
@@ -212,5 +212,38 @@ describe("invites", () => {
       .withIdentity(MEMBER)
       .query(api.invites.getByToken, { token });
     expect(after?.pending).toBe(false);
+  });
+});
+
+describe("invite tokens", () => {
+  it("are drawn from a CSPRNG, not Math.random", async () => {
+    // A link token is a capability: whoever holds it joins the workspace. It
+    // must not be predictable from the runtime's seeded Math.random, so two
+    // invites made while Math.random repeats itself still differ.
+    const t = convexTest(schema, modules);
+    const workspaceId = await seed(t);
+    const spy = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      const a = await t
+        .withIdentity(OWNER)
+        .action(api.inviteActions.create, {
+          workspaceId,
+          email: "first@acme.com",
+          role: "member",
+        });
+      const b = await t
+        .withIdentity(OWNER)
+        .action(api.inviteActions.create, {
+          workspaceId,
+          email: "second@acme.com",
+          role: "member",
+        });
+      expect(a.token).not.toBe(b.token);
+      for (const { token } of [a, b]) {
+        expect(token).toMatch(/^[A-Za-z0-9_-]{32,}$/);
+      }
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
