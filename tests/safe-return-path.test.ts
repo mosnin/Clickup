@@ -12,6 +12,8 @@ const ORIGIN = "https://www.operate.test";
 const HOSTILE = [
   "//evil.example",
   "/\\evil.example",
+  "/a/..//evil.example",
+  "/./../..//evil.example/dashboard",
   "/\\/evil.example",
   "/\t/evil.example",
   "/\n/evil.example",

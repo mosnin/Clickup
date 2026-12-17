@@ -4,7 +4,9 @@
 // drop tabs and newlines inside a URL, so "/\evil.example" and
 // "/<tab>/evil.example" both become "//evil.example", another host. Anything
 // with a control character or a backslash is refused outright, and what is
-// left must resolve to the same origin it started from.
+// left must resolve to the same origin it started from. The normalized path
+// is what is returned, so it must not start with "//" either: "/a/..//evil"
+// normalizes to "//evil", which the next reader parses as another host.
 
 const BASE = "https://return.invalid";
 
@@ -17,6 +19,6 @@ export function safeReturnTo(value: string | null, fallback: string): string {
   } catch {
     return fallback;
   }
-  if (url.origin !== BASE) return fallback;
+  if (url.origin !== BASE || url.pathname.startsWith("//")) return fallback;
   return `${url.pathname}${url.search}${url.hash}`;
 }
