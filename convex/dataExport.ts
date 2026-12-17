@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { requireIdentity } from "./_authz";
+import { requireIdentity, visibleSpaces } from "./_authz";
 
 // Workspace data export — portability + compliance. An owner/admin can
 // export their workspace's structure and task data as a single JSON
@@ -25,12 +25,12 @@ export const exportWorkspace = query({
       throw new ConvexError("Only workspace owners and admins can export data");
     }
 
-    const spaces = await ctx.db
-      .query("spaces")
-      .withIndex("by_parent", (q) =>
-        q.eq("parentType", "workspace").eq("parentId", workspaceId),
-      )
-      .collect();
+    // Admin is not a key to private spaces: the export holds the spaces this
+    // person can open (archived included), which for the owner is all of them.
+    const spaces = await visibleSpaces(ctx, identity.subject, {
+      workspaceId,
+      includeArchived: true,
+    });
 
     async function tasksForList(listId: Id<"lists">) {
       const statuses = await ctx.db
@@ -165,10 +165,14 @@ export const exportWorkspace = query({
       )
       .collect();
 
-    const executionPlans = await ctx.db
-      .query("executionPlans")
-      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-      .collect();
+    // A plan lands in one space and names its tasks, so it follows that space.
+    const visibleSpaceIds = new Set(spaces.map((space) => space._id));
+    const executionPlans = (
+      await ctx.db
+        .query("executionPlans")
+        .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+        .collect()
+    ).filter((plan) => visibleSpaceIds.has(plan.spaceId));
     const executionWaves = (
       await Promise.all(
         executionPlans.map((plan) =>

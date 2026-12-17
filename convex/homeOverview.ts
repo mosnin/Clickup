@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
+import { canAccessSpace, getSpaceForList, visibleSpaces } from "./_authz";
 import { getRollup } from "./rollups";
 import { listUserSpaces } from "./_userSpaces";
 
@@ -100,16 +101,13 @@ export const get = query({
     for (const m of memberships) {
       const ws = await ctx.db.get(m.workspaceId);
       if (!ws) continue;
-      const wsSpaces = await ctx.db
-        .query("spaces")
-        .withIndex("by_parent", (q) =>
-          q.eq("parentType", "workspace").eq("parentId", m.workspaceId),
-        )
-        .collect();
+      // Archived spaces disappear from Home tiles (they already leave the
+      // sidebar, see sidebar.ts) but keep their underlying data; private
+      // spaces this person cannot open never reach Home at all.
+      const wsSpaces = await visibleSpaces(ctx, subject, {
+        workspaceId: m.workspaceId,
+      });
       for (const sp of wsSpaces) {
-        // Archived spaces disappear from Home tiles (they already leave the
-        // sidebar — see sidebar.ts) but keep their underlying data.
-        if (sp.archivedAt) continue;
         scopes.push({
           space: sp,
           place: ws.name,
@@ -118,6 +116,20 @@ export const get = query({
         });
       }
     }
+
+    // Whether an event's list sits in a space this person can open, asked
+    // once per list. Archived spaces still count, as they always have.
+    const listVisibility = new Map<string, boolean>();
+    const listVisible = async (listId: Id<"lists">): Promise<boolean> => {
+      const known = listVisibility.get(listId);
+      if (known !== undefined) return known;
+      const list = await ctx.db.get(listId);
+      const space = list ? await getSpaceForList(ctx, list) : null;
+      const visible =
+        space !== null && (await canAccessSpace(ctx, space, { subject }));
+      listVisibility.set(listId, visible);
+      return visible;
+    };
 
     // ── Recent events per scope: recency + the live ticker ──
     const scopeKeys = new Set<string>();
@@ -148,6 +160,8 @@ export const get = query({
         .order("desc")
         .take(200);
       for (const e of events) {
+        // A workspace's events include work in its private spaces.
+        if (e.listId && !(await listVisible(e.listId))) continue;
         if (e.type === "task.completed" && e.createdAt >= todayStart - 6 * DAY_MS) {
           const bucket = Math.floor((e.createdAt - (todayStart - 6 * DAY_MS)) / DAY_MS);
           if (bucket >= 0 && bucket <= 6) completions7d[bucket] += 1;

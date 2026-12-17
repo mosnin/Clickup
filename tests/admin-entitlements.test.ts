@@ -206,9 +206,11 @@ describe("admin complimentary entitlements", () => {
         reason: "compromised",
       });
 
+    // The hold reaches the account's own agents: they are refused outright,
+    // not merely moved off complimentary credit.
     await expect(
       t.mutation(api.agentApi.createSpace, { apiKey, name: "After hold" }),
-    ).rejects.toThrow(/X402_PAYMENT_REQUIRED|insufficient credits/i);
+    ).rejects.toThrow(/Account suspended/);
   });
 });
 

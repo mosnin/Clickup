@@ -119,6 +119,26 @@ function utcMinute(): string {
   return new Date().toISOString().slice(0, 16);
 }
 
+async function assertAgentScopeNotHeld(
+  ctx: QueryCtx | MutationCtx,
+  agent: Doc<"agents">,
+): Promise<void> {
+  if (agent.parentType === "workspace") {
+    const workspace = await ctx.db.get(agent.parentId as Id<"workspaces">);
+    if (!workspace) throw new ConvexError("Invalid API key");
+    if (workspace.suspendedAt !== undefined) {
+      throw new ConvexError("Workspace suspended");
+    }
+    return;
+  }
+  const owner = await ctx.db
+    .query("users")
+    .withIndex("by_clerk_id", (q) => q.eq("clerkId", agent.parentId))
+    .first();
+  if (owner?.suspendedAt) throw new ConvexError("Account suspended");
+  if (owner?.erasedAt) throw new ConvexError("This account was deleted");
+}
+
 // Authenticate an agent API key.
 //
 // mode:
@@ -189,6 +209,10 @@ export async function requireAgentByKey(
   const agent = await ctx.db.get(key.agentId);
   if (!agent) throw new ConvexError("Invalid API key");
   if (agent.status !== "active") throw new ConvexError("Agent is paused");
+  // An account hold stops the agents it covers, not only the people: a
+  // suspended workspace's agents and a suspended person's own agents. Checked
+  // before any usage is counted, so a refusal spends nothing.
+  await assertAgentScopeNotHeld(ctx, agent);
   // The token's scopes cap the agent's role: no write scope, no writes,
   // whatever the row says. The effective permission is the lesser of the
   // two (the role check below still applies to tokens that carry it).

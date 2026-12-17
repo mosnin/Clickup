@@ -1005,11 +1005,52 @@ export const generateUploadUrl = mutation({
   },
 });
 
-/** The public URL for something just uploaded, to write into the markdown. */
+/** How long after an upload its id may still be turned into a URL here. */
+const UPLOAD_URL_WINDOW_MS = 15 * 60 * 1000;
+
+/**
+ * The public URL for something just uploaded, to write into the markdown.
+ *
+ * A URL is the bytes, so this answers only for what a paste needs: a file
+ * attached to a task or clip the caller can open, or one uploaded in the last
+ * few minutes and attached to nothing. Any other id is refused.
+ */
 export const urlForUpload = mutation({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, { storageId }) => {
     await requireIdentity(ctx);
+    const owners = [
+      ...(
+        await ctx.db
+          .query("attachments")
+          .withIndex("by_storage", (q) => q.eq("storageId", storageId))
+          .collect()
+      ).map((a) => a.taskId as string),
+      ...(
+        await ctx.db
+          .query("clips")
+          .withIndex("by_storage", (q) => q.eq("storageId", storageId))
+          .collect()
+      ).map((c) => c.parentId),
+    ];
+    if (owners.length > 0) {
+      for (const owner of owners) {
+        const taskId = ctx.db.normalizeId("tasks", owner);
+        if (!taskId) continue;
+        try {
+          await requireTaskAccess(ctx, taskId);
+          return await ctx.storage.getUrl(storageId);
+        } catch {
+          // Another task holding the same file may still be open to them.
+        }
+      }
+      throw new ConvexError("Forbidden");
+    }
+    const file = await ctx.db.system.get(storageId);
+    if (!file) return null;
+    if (Date.now() - file._creationTime > UPLOAD_URL_WINDOW_MS) {
+      throw new ConvexError("Forbidden");
+    }
     return await ctx.storage.getUrl(storageId);
   },
 });
