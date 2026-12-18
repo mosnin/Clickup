@@ -1,5 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
@@ -12,15 +12,9 @@ import { notify } from "./notificationCenter";
 //   2. Link: /invite/[token] is a capability link — any signed-in user
 //      holding it may accept (Notion-style). Share deliberately.
 //
-// Convex mutations have no CSPRNG; like webhookSubscriptions' default
-// secret, the token is Math.random-derived. It gates workspace membership
-// (not money), is single-use, and is revocable — acceptable here.
-
-function randomToken(): string {
-  return Array.from({ length: 4 }, () =>
-    Math.random().toString(36).slice(2, 10),
-  ).join("");
-}
+// The link token is a capability, so it is drawn in the Node runtime from a
+// CSPRNG (inviteActions.create) and handed to `_create`; a mutation has only
+// the runtime's seeded Math.random, which is not a secret.
 
 async function requireManageAccess(
   ctx: QueryCtx | MutationCtx,
@@ -45,11 +39,12 @@ function isPending(inv: Doc<"invites">): boolean {
   return inv.acceptedAt === undefined && inv.revokedAt === undefined;
 }
 
-export const create = mutation({
+export const _create = internalMutation({
   args: {
     workspaceId: v.id("workspaces"),
     email: v.string(),
     role: v.union(v.literal("admin"), v.literal("member")),
+    token: v.string(),
   },
   handler: async (ctx, args) => {
     const { subject } = await requireIdentity(ctx);
@@ -92,7 +87,7 @@ export const create = mutation({
       .unique();
     const fromName = inviter?.name ?? inviter?.email ?? "A teammate";
 
-    const token = randomToken();
+    const token = args.token;
     const inviteId = await ctx.db.insert("invites", {
       workspaceId: args.workspaceId,
       email,

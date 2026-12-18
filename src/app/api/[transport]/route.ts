@@ -294,6 +294,7 @@ const DESTRUCTIVE_TOOLS = new Set([
   "delete_list",
   "delete_project",
   "delete_context_packet",
+  "cancel_process_instance", // a canceled run cannot be resumed
   "detach_context_packet",
   "supersede_decision",
   "reorder_tasks",

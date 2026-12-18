@@ -5,6 +5,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import { AGENT_PING_RETRY_DELAYS_MS } from "./agentPingDeliveries";
+import { assertSafeWebhookDestination } from "./_webhookNetwork";
 
 const TIMEOUT_MS = 10_000;
 
@@ -41,8 +42,14 @@ export const deliver = internalAction({
           `sha256=${createHmac("sha256", agent.notifySecret).update(body).digest("hex")}`;
       }
       try {
+        // The write-time check reads the URL's text; this one resolves the
+        // name at delivery, so a hostname that points inward (or is rebound
+        // to) is refused, and a redirect is never followed into the network.
+        // The same rules as webhookDelivery.
+        await assertSafeWebhookDestination(agent.notifyUrl);
         const response = await fetch(agent.notifyUrl, {
           method: "POST",
+          redirect: "error",
           headers,
           body,
           signal: AbortSignal.timeout(TIMEOUT_MS),
