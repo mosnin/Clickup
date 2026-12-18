@@ -10,8 +10,7 @@ import { v } from "convex/values";
 import { query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { canAccessSpace } from "./_authz";
-import { listUserSpaces } from "./_userSpaces";
+import { visibleSpaces } from "./_authz";
 
 const CAP = 15;
 
@@ -57,25 +56,11 @@ export const everything = query({
     // Every space the user can see: personal (always, never archived-out
     // of existence) + accessible, non-archived workspace spaces. Private
     // spaces are gated the same way canAccessSpace gates every other read.
-    const spaces: Doc<"spaces">[] = [];
-    spaces.push(...(await listUserSpaces(ctx, subject)));
-
+    const spaces = await visibleSpaces(ctx, subject);
     const memberships = await ctx.db
       .query("memberships")
       .withIndex("by_user", (q) => q.eq("userClerkId", subject))
       .collect();
-    for (const m of memberships) {
-      const wsSpaces = await ctx.db
-        .query("spaces")
-        .withIndex("by_parent", (q) =>
-          q.eq("parentType", "workspace").eq("parentId", m.workspaceId),
-        )
-        .collect();
-      for (const sp of wsSpaces) {
-        if (sp.archivedAt) continue;
-        if (await canAccessSpace(ctx, sp, { subject })) spaces.push(sp);
-      }
-    }
 
     const matches = (name: string) => name.toLowerCase().includes(needle);
 

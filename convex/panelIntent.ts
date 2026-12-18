@@ -1,7 +1,8 @@
 "use node";
 
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { action } from "./_generated/server";
+import { internal } from "./_generated/api";
 import OpenAI from "openai";
 
 // Say what you want the screen to look like.
@@ -31,6 +32,10 @@ import OpenAI from "openai";
 
 const MODEL = "gpt-4o-mini";
 
+// The panel and its vocabulary are a few kilobytes; anything near this is not
+// coming from the composer.
+const MAX_CONTEXT_JSON_CHARS = 32_000;
+
 function client(): OpenAI | null {
   const key = process.env.OPENAI_API_KEY;
   return key ? new OpenAI({ apiKey: key }) : null;
@@ -52,7 +57,7 @@ export const draftPanel = action({
     vocabulary: v.any(),
   },
   handler: async (
-    _ctx,
+    ctx,
     { sentence, current, vocabulary },
   ): Promise<{
     ok: boolean;
@@ -62,6 +67,10 @@ export const draftPanel = action({
     said?: string;
     message?: string;
   }> => {
+    // It spends the deployment's model key, so it is a signed-in person's
+    // request, counted against their assistant budget like every other.
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new ConvexError("Not authenticated");
     const ai = client();
     if (!ai) {
       return {
@@ -73,6 +82,23 @@ export const draftPanel = action({
 
     const text = sentence.trim().slice(0, 400);
     if (!text) return { ok: false, message: "Say what you'd like to see." };
+    const allowed = JSON.stringify(vocabulary) ?? "null";
+    const now = current == null ? undefined : JSON.stringify(current);
+    if (
+      allowed.length > MAX_CONTEXT_JSON_CHARS ||
+      (now?.length ?? 0) > MAX_CONTEXT_JSON_CHARS
+    ) {
+      throw new ConvexError("Panel description is too large");
+    }
+    try {
+      await ctx.runMutation(internal.aiDb._takeHumanAiCall, {});
+    } catch (err) {
+      // The composer shows `message` in place; a refusal is an answer.
+      if (err instanceof ConvexError && typeof err.data === "string") {
+        return { ok: false, message: err.data };
+      }
+      throw err;
+    }
 
     const system = [
       "You translate a person's plain description of a dashboard panel into a",
@@ -87,9 +113,9 @@ export const draftPanel = action({
       "- `said` is one short sentence, in the person's own words, describing",
       "  what you changed. No jargon, no key names.",
       "",
-      `Allowed values: ${JSON.stringify(vocabulary)}`,
-      current
-        ? `The panel right now: ${JSON.stringify(current)}`
+      `Allowed values: ${allowed}`,
+      now
+        ? `The panel right now: ${now}`
         : "There is no panel yet; describe a new one.",
     ].join("\n");
 

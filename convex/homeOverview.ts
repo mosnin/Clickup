@@ -2,6 +2,8 @@ import { v } from "convex/values";
 import { query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
+import { visibleSpaces } from "./_authz";
+import { eventVisibility, takeVisible } from "./_eventAccess";
 import { getRollup } from "./rollups";
 import { listUserSpaces } from "./_userSpaces";
 
@@ -100,16 +102,13 @@ export const get = query({
     for (const m of memberships) {
       const ws = await ctx.db.get(m.workspaceId);
       if (!ws) continue;
-      const wsSpaces = await ctx.db
-        .query("spaces")
-        .withIndex("by_parent", (q) =>
-          q.eq("parentType", "workspace").eq("parentId", m.workspaceId),
-        )
-        .collect();
+      // Archived spaces disappear from Home tiles (they already leave the
+      // sidebar, see sidebar.ts) but keep their underlying data; private
+      // spaces this person cannot open never reach Home at all.
+      const wsSpaces = await visibleSpaces(ctx, subject, {
+        workspaceId: m.workspaceId,
+      });
       for (const sp of wsSpaces) {
-        // Archived spaces disappear from Home tiles (they already leave the
-        // sidebar — see sidebar.ts) but keep their underlying data.
-        if (sp.archivedAt) continue;
         scopes.push({
           space: sp,
           place: ws.name,
@@ -118,6 +117,11 @@ export const get = query({
         });
       }
     }
+
+    // Whether this person may see an event: a workspace's events include
+    // work in its private spaces, and not only work that sits in a list
+    // (projects, plan questions and decisions carry their titles too).
+    const eventVisible = eventVisibility(ctx, subject);
 
     // ── Recent events per scope: recency + the live ticker ──
     const scopeKeys = new Set<string>();
@@ -139,14 +143,20 @@ export const get = query({
       scopeKeys.add(key);
       // 200/scope (was 25): the ticker only shows the newest 10, but the
       // completions chart needs a real 7-day window — at 25, busy scopes
-      // pushed completions out and the chart undercounted.
-      const events = await ctx.db
-        .query("events")
-        .withIndex("by_scope", (q) =>
-          q.eq("scopeType", sc.scopeType).eq("scopeId", sc.scopeId),
-        )
-        .order("desc")
-        .take(200);
+      // pushed completions out and the chart undercounted. The 200 are the
+      // ones this person may see, so private work in a space they cannot open
+      // does not use up the window (read at most 1000 rows to find them).
+      const events = await takeVisible(
+        eventVisible,
+        ctx.db
+          .query("events")
+          .withIndex("by_scope", (q) =>
+            q.eq("scopeType", sc.scopeType).eq("scopeId", sc.scopeId),
+          )
+          .order("desc"),
+        200,
+        1000,
+      );
       for (const e of events) {
         if (e.type === "task.completed" && e.createdAt >= todayStart - 6 * DAY_MS) {
           const bucket = Math.floor((e.createdAt - (todayStart - 6 * DAY_MS)) / DAY_MS);

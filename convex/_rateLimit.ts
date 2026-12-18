@@ -171,6 +171,21 @@ export const CREDENTIAL_FAILURE_RULE: RateLimitRule = {
   windowMs: 60 * 1000,
 };
 
+// A person's calls to the hosted model (Brain, the writer, task drafts, saying
+// what a panel should show). Each one spends the deployment's model key, so a
+// signed-in account gets a burst and a day's ceiling far above what a person
+// typing ever reaches, and a script looping on it stops there.
+export const HUMAN_AI_BURST_RULE: RateLimitRule = {
+  name: "ai_human_burst",
+  limit: 20,
+  windowMs: 60 * 1000,
+};
+export const HUMAN_AI_DAILY_RULE: RateLimitRule = {
+  name: "ai_human_day",
+  limit: 300,
+  windowMs: 24 * 60 * 60 * 1000,
+};
+
 /** The stable code of every refusal for rate (ADR 0062). */
 export const RATE_LIMITED = "rate_limited";
 

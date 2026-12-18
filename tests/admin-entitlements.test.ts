@@ -206,6 +206,65 @@ describe("admin complimentary entitlements", () => {
         reason: "compromised",
       });
 
+    // The hold reaches the account's own agents: they are refused outright,
+    // not merely moved off complimentary credit.
+    await expect(
+      t.mutation(api.agentApi.createSpace, { apiKey, name: "After hold" }),
+    ).rejects.toThrow(/Account suspended/);
+  });
+
+  it("meters a staff-owned workspace's agents once the owner is held", async () => {
+    // The owner's personal hold does not stop a workspace's agents (the
+    // workspace is not suspended), so what changes for them is billing: the
+    // workspace stops being complimentary the moment its staff owner is held.
+    const t = convexTest(schema, modules);
+    await seedUsers(t);
+    await t
+      .withIdentity(ROOT)
+      .mutation(api.admin.grantAdmin, {
+        email: SUPPORT.email,
+        role: "support",
+      });
+    await enableMetering(t, 2);
+    const apiKey = "cua_staff_workspace_key";
+    await t.run(async (ctx) => {
+      const workspaceId = await ctx.db.insert("workspaces", {
+        name: "Staff workspace",
+        slug: "staff-workspace",
+        ownerClerkId: SUPPORT.subject,
+        createdAt: Date.now(),
+      });
+      await ctx.db.insert("memberships", {
+        workspaceId,
+        userClerkId: SUPPORT.subject,
+        role: "owner",
+        joinedAt: Date.now(),
+      });
+      const agentId = await ctx.db.insert("agents", {
+        name: "Workspace bot",
+        parentType: "workspace",
+        parentId: workspaceId,
+        status: "active",
+        createdByClerkId: SUPPORT.subject,
+        createdAt: Date.now(),
+      });
+      await ctx.db.insert("agentKeys", {
+        agentId,
+        keyHash: sha256Hex(apiKey),
+        keyPrefix: apiKey.slice(0, 8),
+        createdAt: Date.now(),
+      });
+    });
+
+    await t.mutation(api.agentApi.createSpace, { apiKey, name: "Before hold" });
+
+    await t
+      .withIdentity(ROOT)
+      .mutation(api.admin.suspendUser, {
+        clerkId: SUPPORT.subject,
+        reason: "compromised",
+      });
+
     await expect(
       t.mutation(api.agentApi.createSpace, { apiKey, name: "After hold" }),
     ).rejects.toThrow(/X402_PAYMENT_REQUIRED|insufficient credits/i);
