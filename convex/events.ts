@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { canAccessSpace, getSpaceForList } from "./_authz";
+import { visibleEvents } from "./_eventAccess";
 import type { Actor } from "./_agentAuth";
 import { ADMETOS_EVENT_TYPES, admetosBusConfig } from "./_admetosBus";
 import { admetosAgentProofFor } from "./_admetosAgentProof";
@@ -306,9 +307,13 @@ export const feed = query({
           .take(limit),
       ),
     );
-    return chunks
-      .flat()
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, limit);
+    // Membership is not access to a workspace's private spaces, and an event
+    // carries its subject's title and payload.
+    const visible = await visibleEvents(
+      ctx,
+      identity.subject,
+      chunks.flat().sort((a, b) => b.createdAt - a.createdAt),
+    );
+    return visible.slice(0, limit);
   },
 });

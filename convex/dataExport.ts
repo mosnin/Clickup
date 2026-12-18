@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { query } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
-import { requireIdentity, visibleSpaces } from "./_authz";
+import type { Doc, Id } from "./_generated/dataModel";
+import { getSpaceForList, requireIdentity, visibleSpaces } from "./_authz";
 
 // Workspace data export — portability + compliance. An owner/admin can
 // export their workspace's structure and task data as a single JSON
@@ -213,10 +213,51 @@ export const exportWorkspace = query({
         ),
       )
     ).flat();
-    const agentPingDeliveries = await ctx.db
+    // A delivery names the task or comment that woke the agent, so it follows
+    // the space that task sits in, like everything else in the export.
+    const exportedAssignmentIds = new Set(
+      executionAssignments.map((assignment) => assignment._id as string),
+    );
+    const taskInVisibleSpace = async (
+      taskId: Id<"tasks"> | string | undefined,
+    ): Promise<boolean> => {
+      const id = taskId ? ctx.db.normalizeId("tasks", taskId) : null;
+      const task = id ? await ctx.db.get(id) : null;
+      const list = task ? await ctx.db.get(task.listId) : null;
+      const space = list ? await getSpaceForList(ctx, list) : null;
+      return space !== null && visibleSpaceIds.has(space._id);
+    };
+    const deliveryVisible = async (
+      delivery: Doc<"agentPingDeliveries">,
+    ): Promise<boolean> => {
+      if (
+        delivery.executionAssignmentId &&
+        !exportedAssignmentIds.has(delivery.executionAssignmentId)
+      ) {
+        return false;
+      }
+      if (delivery.taskId && !(await taskInVisibleSpace(delivery.taskId))) {
+        return false;
+      }
+      if (delivery.messageId) {
+        const message = await ctx.db.get(delivery.messageId);
+        if (!message) return false;
+        if (message.parentType === "task") {
+          return await taskInVisibleSpace(message.parentId);
+        }
+        if (message.parentType === "space") {
+          return visibleSpaceIds.has(message.parentId as Id<"spaces">);
+        }
+      }
+      return true;
+    };
+    const agentPingDeliveries: Doc<"agentPingDeliveries">[] = [];
+    for (const delivery of await ctx.db
       .query("agentPingDeliveries")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-      .collect();
+      .collect()) {
+      if (await deliveryVisible(delivery)) agentPingDeliveries.push(delivery);
+    }
     const outcomeChecks = (
       await Promise.all(
         executionPlans.map((plan) =>

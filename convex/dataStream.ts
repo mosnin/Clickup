@@ -3,6 +3,7 @@ import { query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireScopeAccess } from "./_authz";
+import { visibleEvents } from "./_eventAccess";
 import { allListsInScope, listsInScope, listsInScopeAs } from "./_scope";
 import { awaitingApproval } from "../src/lib/call-approval";
 import { revertibleAgentChange } from "./_agentChange";
@@ -1067,13 +1068,21 @@ async function resolveOther(
   }
 
   if (q.from === "activity") {
-    const events = await ctx.db
+    const raw = await ctx.db
       .query("events")
       .withIndex("by_scope", (qb) =>
         qb.eq("scopeType", scopeType).eq("scopeId", scopeId),
       )
       .order("desc")
       .take(500);
+    // A row is the event's title, so it is shown only where its reader may
+    // look: a workspace's events include its private spaces. Grading reads
+    // `unscoped` and narrows on its own; with no reader, nothing is shown.
+    const events = ctxo.unscoped
+      ? raw
+      : ctxo.subject
+        ? await visibleEvents(ctx, ctxo.subject, raw)
+        : [];
     const matched = events.filter(
       (e) =>
         (from === null || e.createdAt >= from) &&
@@ -1100,7 +1109,7 @@ async function resolveOther(
       ),
       scalar: matched.length,
       total: matched.length,
-      truncated: events.length === 500,
+      truncated: raw.length === 500,
       meta,
     };
   }

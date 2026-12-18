@@ -1383,7 +1383,10 @@ export const quickSearch = query({
     const needle = text.trim().toLowerCase();
     if (!identity || needle.length < 2) return [];
 
-    const spaces = await visibleSpaces(ctx, identity.subject);
+    // Archived workspace spaces stay searchable, as they always were.
+    const spaces = await visibleSpaces(ctx, identity.subject, {
+      includeArchived: true,
+    });
 
     const LIMIT = 12;
     const results: {

@@ -81,7 +81,19 @@ async function seed() {
     title: "Zephyr kickoff",
   });
 
-  return { t, workspaceId, secretTaskId, openTaskId };
+  // Work in the private space that is not in a list: a project (its name is
+  // the event's title) and a message in the space's own chat.
+  await t.withIdentity(CREATOR).mutation(api.projects.create, {
+    spaceId: secretSpaceId,
+    name: `${SECRET} project`,
+  });
+  await t.withIdentity(CREATOR).mutation(api.messages.create, {
+    parentType: "space",
+    parentId: secretSpaceId,
+    body: `${SECRET} chat`,
+  });
+
+  return { t, workspaceId, secretSpaceId, secretListId, secretTaskId, openTaskId };
 }
 
 describe("private spaces stay private on aggregate reads", () => {
@@ -121,18 +133,46 @@ describe("private spaces stay private on aggregate reads", () => {
   });
 
   it("the workspace export by an admin who is not in the space", async () => {
-    const { t, workspaceId } = await seed();
+    const { t, workspaceId, secretTaskId, openTaskId } = await seed();
+    // An agent woken about each task: the delivery names the task.
+    await t.run(async (ctx) => {
+      const agentId = await ctx.db.insert("agents", {
+        name: "Worker",
+        parentType: "workspace",
+        parentId: workspaceId,
+        status: "active",
+        createdByClerkId: CREATOR.subject,
+        createdAt: Date.now(),
+      });
+      for (const taskId of [secretTaskId, openTaskId]) {
+        await ctx.db.insert("agentPingDeliveries", {
+          workspaceId,
+          scopeType: "workspace",
+          scopeId: workspaceId,
+          sourceKind: "task_assignment",
+          agentId,
+          taskId,
+          type: "task.assigned",
+          payload: {},
+          status: "delivered",
+          attempts: 1,
+          createdAt: Date.now(),
+        });
+      }
+    });
     const admin = await t
       .withIdentity(ADMIN)
       .query(api.dataExport.exportWorkspace, { workspaceId });
     expect(JSON.stringify(admin)).not.toContain(SECRET);
     expect(JSON.stringify(admin)).toContain("Zephyr kickoff");
+    expect(admin.agentWakeDeliveries.map((d) => d.taskId)).toEqual([openTaskId]);
 
     // The owner can enter every private space, so the owner's export is whole.
     const owner = await t
       .withIdentity(OWNER)
       .query(api.dataExport.exportWorkspace, { workspaceId });
     expect(JSON.stringify(owner)).toContain(`${SECRET} task`);
+    expect(owner.agentWakeDeliveries).toHaveLength(2);
   });
 
   it("Home's project cards and ticker", async () => {
@@ -143,6 +183,96 @@ describe("private spaces stay private on aggregate reads", () => {
 
     const creator = await t.withIdentity(CREATOR).query(api.homeOverview.get, {});
     expect(JSON.stringify(creator)).toContain(`${SECRET} task`);
+  });
+
+  it("Home's ticker, for events that are not in a list", async () => {
+    const { t } = await seed();
+    const creator = await t.withIdentity(CREATOR).query(api.homeOverview.get, {});
+    const creatorTicker = JSON.stringify(creator?.ticker);
+    expect(creatorTicker).toContain("project.created");
+    expect(creatorTicker).toContain("comment.created");
+
+    const member = await t.withIdentity(MEMBER).query(api.homeOverview.get, {});
+    expect(member).not.toBeNull();
+    const types = (member?.ticker ?? []).map((e) => e.type);
+    expect(types).not.toContain("project.created");
+    expect(types).not.toContain("comment.created");
+    expect(JSON.stringify(member)).not.toContain(SECRET);
+  });
+
+  it("the activity feed", async () => {
+    const { t, workspaceId } = await seed();
+    for (const args of [{}, { scopeType: "workspace" as const, scopeId: workspaceId }]) {
+      const member = await t.withIdentity(MEMBER).query(api.events.feed, args);
+      expect(JSON.stringify(member)).not.toContain(SECRET);
+      expect(JSON.stringify(member)).toContain("Zephyr kickoff");
+
+      const creator = await t.withIdentity(CREATOR).query(api.events.feed, args);
+      const titles = JSON.stringify(creator);
+      expect(titles).toContain(`${SECRET} task`);
+      expect(titles).toContain(`${SECRET} project`);
+    }
+  });
+
+  it("an activity panel", async () => {
+    const { t, workspaceId } = await seed();
+    const query = { from: "activity", limit: 60 };
+    const member = await t.withIdentity(MEMBER).query(api.dataStream.resolve, {
+      scopeType: "workspace",
+      scopeId: workspaceId,
+      query,
+    });
+    expect(JSON.stringify(member.rows)).not.toContain(SECRET);
+    expect(JSON.stringify(member.rows)).toContain("Zephyr kickoff");
+
+    const creator = await t.withIdentity(CREATOR).query(api.dataStream.resolve, {
+      scopeType: "workspace",
+      scopeId: workspaceId,
+      query,
+    });
+    expect(JSON.stringify(creator.rows)).toContain(`${SECRET} project`);
+  });
+
+  it("an agent's page", async () => {
+    const { t, workspaceId, secretListId, secretTaskId } = await seed();
+    // Agents are governed by their own fences, not the human-side space
+    // check, so an agent can work in a private space.
+    const agentId = await t.run(async (ctx) => {
+      const agentId = await ctx.db.insert("agents", {
+        name: "Worker",
+        parentType: "workspace",
+        parentId: workspaceId,
+        status: "active",
+        createdByClerkId: CREATOR.subject,
+        createdAt: Date.now(),
+      });
+      await ctx.db.patch(secretTaskId, {
+        claimedByActorId: agentId,
+        claimedAt: Date.now(),
+      });
+      await ctx.db.insert("events", {
+        scopeType: "workspace",
+        scopeId: workspaceId,
+        type: "task.updated",
+        actorType: "agent",
+        actorId: agentId,
+        actorName: "Worker",
+        entityType: "task",
+        entityId: secretTaskId,
+        entityTitle: `${SECRET} task`,
+        listId: secretListId,
+        createdAt: Date.now(),
+      });
+      return agentId;
+    });
+
+    const member = await t.withIdentity(MEMBER).query(api.agents.detail, { agentId });
+    expect(member).not.toBeNull();
+    expect(JSON.stringify(member)).not.toContain(SECRET);
+
+    const creator = await t.withIdentity(CREATOR).query(api.agents.detail, { agentId });
+    expect(creator?.events.map((e) => e.entityTitle)).toContain(`${SECRET} task`);
+    expect(creator?.claimed.map((c) => c.title)).toContain(`${SECRET} task`);
   });
 
   it("Brain sources", async () => {

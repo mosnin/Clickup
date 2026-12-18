@@ -2,7 +2,8 @@ import { v } from "convex/values";
 import { query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { canAccessSpace, getSpaceForList, visibleSpaces } from "./_authz";
+import { visibleSpaces } from "./_authz";
+import { eventVisibility } from "./_eventAccess";
 import { getRollup } from "./rollups";
 import { listUserSpaces } from "./_userSpaces";
 
@@ -117,19 +118,10 @@ export const get = query({
       }
     }
 
-    // Whether an event's list sits in a space this person can open, asked
-    // once per list. Archived spaces still count, as they always have.
-    const listVisibility = new Map<string, boolean>();
-    const listVisible = async (listId: Id<"lists">): Promise<boolean> => {
-      const known = listVisibility.get(listId);
-      if (known !== undefined) return known;
-      const list = await ctx.db.get(listId);
-      const space = list ? await getSpaceForList(ctx, list) : null;
-      const visible =
-        space !== null && (await canAccessSpace(ctx, space, { subject }));
-      listVisibility.set(listId, visible);
-      return visible;
-    };
+    // Whether this person may see an event: a workspace's events include
+    // work in its private spaces, and not only work that sits in a list
+    // (projects, plan questions and decisions carry their titles too).
+    const eventVisible = eventVisibility(ctx, subject);
 
     // ── Recent events per scope: recency + the live ticker ──
     const scopeKeys = new Set<string>();
@@ -160,8 +152,7 @@ export const get = query({
         .order("desc")
         .take(200);
       for (const e of events) {
-        // A workspace's events include work in its private spaces.
-        if (e.listId && !(await listVisible(e.listId))) continue;
+        if (!(await eventVisible(e))) continue;
         if (e.type === "task.completed" && e.createdAt >= todayStart - 6 * DAY_MS) {
           const bucket = Math.floor((e.createdAt - (todayStart - 6 * DAY_MS)) / DAY_MS);
           if (bucket >= 0 && bucket <= 6) completions7d[bucket] += 1;

@@ -7,7 +7,13 @@ import {
 } from "./_generated/server";
 import type { QueryCtx, MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { requireIdentity, requireListAccess, requireTaskAccess } from "./_authz";
+import {
+  canAccessSpace,
+  requireIdentity,
+  requireListAccess,
+  requireTaskAccess,
+} from "./_authz";
+import { visibleEvents } from "./_eventAccess";
 import { DEFAULT_DAILY_ACTION_LIMIT } from "./_agentAuth";
 import { assertCanCreateAgent } from "./_adminEntitlements";
 import { validateWebhookUrl } from "./webhooks";
@@ -301,8 +307,12 @@ export const detail = query({
   handler: async (ctx, { agentId }) => {
     let agent;
     let canManage;
+    let subject;
     try {
-      ({ agent, canManage } = await requireAgentReadAccess(ctx, agentId));
+      ({ agent, canManage, subject } = await requireAgentReadAccess(
+        ctx,
+        agentId,
+      ));
     } catch {
       return null;
     }
@@ -319,13 +329,19 @@ export const detail = query({
       .withIndex("by_agent_day", (q) => q.eq("agentId", agentId).eq("day", day))
       .unique();
 
-    const events = await ctx.db
-      .query("events")
-      .withIndex("by_actor", (q) =>
-        q.eq("actorType", "agent").eq("actorId", agentId),
-      )
-      .order("desc")
-      .take(50);
+    // An agent works wherever its own governance lets it, private spaces
+    // included; whoever reads its page sees only what they could open.
+    const events = await visibleEvents(
+      ctx,
+      subject,
+      await ctx.db
+        .query("events")
+        .withIndex("by_actor", (q) =>
+          q.eq("actorType", "agent").eq("actorId", agentId),
+        )
+        .order("desc")
+        .take(50),
+    );
 
     const deliveries = await ctx.db
       .query("agentPingDeliveries")
@@ -345,6 +361,7 @@ export const detail = query({
       )
       .collect();
     for (const space of spaces) {
+      if (!(await canAccessSpace(ctx, space, { subject }))) continue;
       const parents: { type: "space" | "project"; id: string }[] = [
         { type: "space", id: space._id },
       ];
@@ -869,6 +886,7 @@ export const remove = mutation({
       )
       .collect();
     for (const space of spaces) {
+      if (!(await canAccessSpace(ctx, space, { subject }))) continue;
       const parents: { type: "space" | "project"; id: string }[] = [
         { type: "space", id: space._id },
       ];
