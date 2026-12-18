@@ -102,6 +102,7 @@ export const OPERATE_OBJECTS = {
   // A process definition, and one run of it (src/lib/process.ts).
   process: "document",
   process_instance: "run",
+  sprint: "work",
 } as const satisfies Record<string, UniversalKind>;
 export type OperateKind = keyof typeof OPERATE_OBJECTS;
 

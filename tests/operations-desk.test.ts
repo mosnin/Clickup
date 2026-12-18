@@ -346,6 +346,24 @@ describe("operator recovery", () => {
     expect(d.receipts).toMatchObject([{ state: "unknown", sequence: 1 }]);
     expect(JSON.stringify(d)).not.toContain(effect.actionKey);
     expect(d.remaining).toContain("receipt pending");
+    // A busy history must not push either unresolved state off the first page.
+    await f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...entry } = (await ctx.db.get(effect._id))!;
+      for (let i = 0; i < 12; i++) {
+        await ctx.db.insert("executionEffects", {
+          ...entry,
+          actionKey: "history-" + i,
+          state: i === 0 ? "awaiting" : "settled",
+        });
+      }
+    });
+    const busy = await details(f);
+    expect(busy.receiptsMore).toBe(true);
+    expect(busy.receipts).toHaveLength(8);
+    expect(busy.receipts.slice(0, 2).map((r) => r.state)).toEqual([
+      "unknown",
+      "awaiting",
+    ]);
     expect((await page(f))!.items[0].issues[0].severity).toBe("stop");
     expect(
       (await f.t.run((ctx) => ctx.db.get(f.taskId)))!.executionRecovery,

@@ -1,3 +1,4 @@
+import { transitionVisible } from "./_admetosTransitions";
 import { v } from "convex/values";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import type { ActionCtx, QueryCtx } from "./_generated/server";
@@ -117,10 +118,10 @@ async function factsFor(ctx: QueryCtx, event: Doc<"events">): Promise<BusFacts> 
 }
 
 export const _event = internalQuery({
-  args: { eventId: v.id("events") },
-  handler: async (ctx, { eventId }) => {
+  args: { eventId: v.id("events"), orgId: v.optional(v.string()) },
+  handler: async (ctx, { eventId, orgId }) => {
     const event = await ctx.db.get(eventId);
-    if (!event) return null;
+    if (!event || !(await transitionVisible(ctx, event, orgId))) return null;
     return { event, facts: await factsFor(ctx, event) };
   },
 });
@@ -266,7 +267,7 @@ async function attempt(
 
   let found;
   try {
-    found = await ctx.runQuery(internal.admetosBus._event, { eventId: row.eventId });
+    found = await ctx.runQuery(internal.admetosBus._event, { eventId: row.eventId, orgId: row.orgId });
   } catch (err) {
     await settle("retry", { error: `could not read the event: ${err instanceof Error ? err.message : String(err)}` });
     return;

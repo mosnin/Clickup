@@ -438,6 +438,11 @@ describe("an agent", () => {
 
     const after = await s.t.mutation(api.agentApi.cancelProcessInstance, { apiKey: s.apiKey, instanceId });
     expect(after.status).toBe("canceled");
+    const [cancel] = await events(s.t, "process_instance.canceled");
+    expect(await buildEnvelope(cancel!, "org_1")).toMatchObject({
+      type: "com.admetos.operate.process_instance.canceled",
+      data: { schemaVersion: 1, instanceId, object: { is: "run", state: "canceled" } },
+    });
     expect(after.steps.map((st) => st.category)).toEqual(["closed", "closed"]);
     expect((await events(s.t, "process_instance.")).map((e) => e.type)).toEqual([
       "process_instance.started",

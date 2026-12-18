@@ -42,6 +42,13 @@ export const AGENT_TOKEN_HEADER = "admetos-agent-token";
  * type. Anything not here never leaves the deployment.
  */
 export const ADMETOS_EVENT_TYPES: Readonly<Record<string, string>> = {
+  "task.assigned": `com.admetos.${ADMETOS_APP_ID}.task.assigned`,
+  "task.status_changed": `com.admetos.${ADMETOS_APP_ID}.task.status_changed`,
+  "task.deleted": `com.admetos.${ADMETOS_APP_ID}.task.deleted`,
+  "sprint.created": `com.admetos.${ADMETOS_APP_ID}.sprint.created`,
+  "sprint.started": `com.admetos.${ADMETOS_APP_ID}.sprint.started`,
+  "sprint.completed": `com.admetos.${ADMETOS_APP_ID}.sprint.completed`,
+  "process_instance.canceled": `com.admetos.${ADMETOS_APP_ID}.process_instance.canceled`,
   "task.created": `com.admetos.${ADMETOS_APP_ID}.task.created`,
   "task.completed": `com.admetos.${ADMETOS_APP_ID}.task.completed`,
   // A person approved a gated task. Govern reads it as a vote on a held tool
@@ -307,6 +314,35 @@ export function busObject(
   facts: BusFacts = {},
 ): { subject: string; object: ObjectCard; links: Link[] } | null {
   switch (row.type) {
+    case "task.deleted":
+      return {
+        subject: operateUrn("task", row.entityId),
+        object: { is: "work", title: "Deleted task", state: "canceled" },
+        links: [],
+      };
+    case "task.assigned":
+    case "task.status_changed": {
+      const category = (row.payload as { statusCategory?: unknown } | null)?.statusCategory;
+      const state = category === "open" || category === "closed" ||
+        category === "in_progress" || category === "complete" ? workState(category) : "open";
+      return {
+        subject: operateUrn("task", row.entityId),
+        object: { is: "work", title: clip(row.entityTitle || "Task"), state },
+        links: [],
+      };
+    }
+    case "sprint.created":
+    case "sprint.started":
+    case "sprint.completed":
+      return {
+        subject: operateUrn("sprint", row.entityId),
+        object: {
+          is: "work",
+          title: clip(row.entityTitle || "Sprint"),
+          state: row.type === "sprint.completed" ? "done" : row.type === "sprint.started" ? "active" : "open",
+        },
+        links: [],
+      };
     case "task.created":
     case "task.completed":
     case "task.approved": {
@@ -387,6 +423,7 @@ export function busObject(
       };
     }
     case "process_instance.started":
+    case "process_instance.canceled":
     case "process_instance.completed": {
       const p =
         row.payload && typeof row.payload === "object"
@@ -403,7 +440,8 @@ export function busObject(
         object: {
           is: "run",
           title: clip(row.entityTitle || "Process run"),
-          state: row.type === "process_instance.completed" ? "succeeded" : "running",
+          state: row.type === "process_instance.canceled" ? "canceled" :
+            row.type === "process_instance.completed" ? "succeeded" : "running",
         },
         links,
       };
@@ -478,6 +516,14 @@ export function busData(
     ...(shared.links.length ? { links: shared.links } : {}),
   };
   switch (row.type) {
+    case "task.assigned":
+    case "task.status_changed":
+    case "task.deleted":
+      return { schemaVersion: 1, taskId: row.entityId, ...base };
+    case "sprint.created":
+    case "sprint.started":
+    case "sprint.completed":
+      return { schemaVersion: 1, sprintId: row.entityId, ...base };
     case "task.created":
     case "task.completed":
     case "task.approved":
@@ -517,9 +563,11 @@ export function busData(
     case "agent.removed":
       return { agentId: row.entityId, ...base };
     case "process_instance.started":
+    case "process_instance.canceled":
     case "process_instance.completed": {
       const p = row.payload as Record<string, unknown>;
       return {
+        ...(row.type === "process_instance.canceled" ? { schemaVersion: 1 } : {}),
         instanceId: row.entityId,
         processId: str(p.processId),
         ...(typeof p.steps === "number" ? { steps: p.steps } : {}),

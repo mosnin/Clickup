@@ -248,7 +248,7 @@ describe("opening a record by id", () => {
       .filter((o) => o.url.includes("/dashboard/o/"))
       .map((o) => o.kind)
       .sort();
-    expect(redirected).toEqual(["channel", "claim", "comment", "decision", "process", "process_instance", "question", "run", "task"]);
+    expect(redirected).toEqual(["channel", "claim", "comment", "decision", "process", "process_instance", "question", "run", "sprint", "task"]);
     for (const o of manifest.objects) {
       if (o.url.includes("/dashboard/o/")) {
         expect(o.url).toBe(`https://operate.to/dashboard/o/${o.kind}/{id}`);

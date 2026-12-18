@@ -1,3 +1,4 @@
+import { transitionVisible } from "./_admetosTransitions";
 import { v } from "convex/values";
 import { query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -111,7 +112,7 @@ export async function emitEvent(
     },
   });
 
-  await queueAdmetosPublish(ctx, eventId, e);
+  await queueAdmetosPublish(ctx, eventId, { ...e, spaceId });
 
   return eventId;
 }
@@ -146,7 +147,7 @@ async function queueAdmetosPublish(
   if (!admetosBusConfig()) return;
   const workspaceId = ctx.db.normalizeId("workspaces", e.scopeId);
   const workspace = workspaceId ? await ctx.db.get(workspaceId) : null;
-  if (!workspace?.admetosOrgId) return;
+  if (!workspace?.admetosOrgId || !(await transitionVisible(ctx, e))) return;
   const now = Date.now();
   const proof = admetosAgentProofFor(ctx.db, e.actor, workspace._id, now);
   const traceId = traceFor(ctx.db);

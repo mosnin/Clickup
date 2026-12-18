@@ -213,6 +213,12 @@ async function emitTaskEvent(
   if (!list) return;
   const scope = await scopeForList(ctx, list);
   if (!scope) return;
+  // Capture the category at the transition. A delayed delivery may follow
+  // a second change or the deletion of this task.
+  if (type === "task.assigned" || type === "task.status_changed") {
+    const status = await ctx.db.get(task.statusId);
+    payload = { ...(payload as Record<string, unknown>), statusCategory: status?.category };
+  }
   await emitEvent(ctx, {
     ...scope,
     type,

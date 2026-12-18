@@ -45,7 +45,8 @@
       { "type": "com.admetos.operate.agent.updated", "description": "An agent was paused, resumed, stopped or came online." },
       { "type": "com.admetos.operate.agent.deleted", "description": "An agent was removed." },
       { "type": "com.admetos.operate.process_instance.started", "description": "A run of a process started." },
-      { "type": "com.admetos.operate.process_instance.completed", "description": "Every step of a process run finished." }
+      { "type": "com.admetos.operate.process_instance.completed", "description": "Every step of a process run finished." },
+      { "type": "com.admetos.operate.process_instance.canceled", "description": "A process run was canceled before completion." }
     ],
     "subscribes": [
       { "filter": "com.admetos.events.agent.held", "endpoint": "https://www.operate.to/admetos/events" },
@@ -288,6 +289,7 @@
     { "kind": "decision", "is": "document", "url": "https://operate.to/dashboard/o/decision/{id}", "description": "The decision that settled a plan question." },
     { "kind": "claim", "is": "claim", "url": "https://operate.to/dashboard/o/claim/{id}", "description": "What an agent expected a decision to change, and how it turned out." },
     { "kind": "process", "is": "document", "url": "https://operate.to/dashboard/o/process/{id}", "description": "A process: the ordered steps a recurring operation runs." },
+    { "kind": "sprint", "is": "work", "url": "https://operate.to/dashboard/o/sprint/{id}", "description": "A planned, active or completed workspace sprint." },
     { "kind": "process_instance", "is": "run", "url": "https://operate.to/dashboard/o/process_instance/{id}", "description": "One run of a process, its steps as tasks." }
   ],
   "categories": ["productivity"]

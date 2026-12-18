@@ -135,6 +135,13 @@ export const locate = query({
         case "question":
         case "decision":
           return await locatePlanNode(ctx, id, kind);
+        case "sprint": {
+          const key = ctx.db.normalizeId("sprints", id);
+          const sprint = key ? await ctx.db.get(key) : null;
+          if (!sprint) return null;
+          await requireScopeAccess(ctx, { scopeType: "workspace", scopeId: sprint.workspaceId });
+          return `/dashboard/w/${sprint.workspaceId}?tab=sprints`;
+        }
         case "process":
         case "process_instance":
           return await locateProcess(ctx, id, kind);
