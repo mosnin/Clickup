@@ -25,6 +25,11 @@ const MAX_PROMPT_CHARS = 4_000;
 const MAX_CONTEXT_CHARS = 12_000;
 const MAX_TITLE_CHARS = 300;
 
+// How many sources an answer is built from, and how many nearest matches are
+// read to find them.
+const BRAIN_SOURCES = 6;
+const BRAIN_CANDIDATES = 48;
+
 function makeClient(): OpenAI | null {
   const key = process.env.OPENAI_API_KEY;
   // AI enrichment is optional in local/test deployments.
@@ -230,9 +235,13 @@ export const brainSearch = action({
     // is uniquely identifying on its own — Clerk subject IDs and Convex
     // workspace IDs never collide — so filtering by scopeId is enough to
     // contain results to the requested boundary.
+    //
+    // More candidates than sources: the hits are checked against private
+    // spaces after the search, and ones this person cannot open must not use
+    // up the places their own work would have taken.
     const hits = await ctx.vectorSearch("embeddings", "by_embedding", {
       vector,
-      limit: 6,
+      limit: BRAIN_CANDIDATES,
       filter: (q) => q.eq("scopeId", scopeId),
     });
 
@@ -241,7 +250,7 @@ export const brainSearch = action({
     });
     // The vector filter is the workspace; private spaces inside it are not.
     // Only what this person could open reaches the answer or the model.
-    const sources: BrainSource[] = await ctx.runQuery(
+    const visible: BrainSource[] = await ctx.runQuery(
       internal.aiDb._filterHitsForViewer,
       {
         hits: rows.map(
@@ -253,6 +262,7 @@ export const brainSearch = action({
         ),
       },
     );
+    const sources = visible.slice(0, BRAIN_SOURCES);
 
     if (sources.length === 0) {
       return {
