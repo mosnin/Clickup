@@ -886,7 +886,6 @@ export const remove = mutation({
       )
       .collect();
     for (const space of spaces) {
-      if (!(await canAccessSpace(ctx, space, { subject }))) continue;
       const parents: { type: "space" | "project"; id: string }[] = [
         { type: "space", id: space._id },
       ];

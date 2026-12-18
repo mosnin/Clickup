@@ -214,6 +214,52 @@ describe("private spaces stay private on aggregate reads", () => {
     }
   });
 
+  it("the activity feed after the private list is deleted", async () => {
+    const { t, workspaceId, secretListId } = await seed();
+    await t.withIdentity(CREATOR).mutation(api.lists.remove, { listId: secretListId });
+    const args = { scopeType: "workspace" as const, scopeId: workspaceId };
+
+    // The space is still there and named on every event, so the people who
+    // can open it keep the history, deletion included.
+    for (const who of [CREATOR, OWNER]) {
+      const feed = await t.withIdentity(who).query(api.events.feed, args);
+      const types = feed.map((e) => e.type);
+      expect(types).toContain("list.deleted");
+      expect(types).toContain("task.created");
+    }
+    for (const who of [MEMBER, ADMIN]) {
+      const feed = await t.withIdentity(who).query(api.events.feed, args);
+      expect(JSON.stringify(feed)).not.toContain(SECRET);
+    }
+  });
+
+  it("an older event whose list is gone reaches only the workspace owner", async () => {
+    const { t, workspaceId, secretListId } = await seed();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("events", {
+        scopeType: "workspace",
+        scopeId: workspaceId,
+        type: "task.created",
+        actorType: "user",
+        actorId: CREATOR.subject,
+        actorName: "Creator",
+        entityType: "task",
+        entityId: "gone",
+        entityTitle: `${SECRET} old task`,
+        listId: secretListId,
+        createdAt: Date.now(),
+      });
+      await ctx.db.delete(secretListId);
+    });
+    const args = { scopeType: "workspace" as const, scopeId: workspaceId };
+    const owner = await t.withIdentity(OWNER).query(api.events.feed, args);
+    expect(JSON.stringify(owner)).toContain(`${SECRET} old task`);
+    for (const who of [CREATOR, ADMIN, MEMBER]) {
+      const feed = await t.withIdentity(who).query(api.events.feed, args);
+      expect(JSON.stringify(feed)).not.toContain(`${SECRET} old task`);
+    }
+  });
+
   it("an activity panel", async () => {
     const { t, workspaceId } = await seed();
     const query = { from: "activity", limit: 60 };
@@ -273,6 +319,28 @@ describe("private spaces stay private on aggregate reads", () => {
     const creator = await t.withIdentity(CREATOR).query(api.agents.detail, { agentId });
     expect(creator?.events.map((e) => e.entityTitle)).toContain(`${SECRET} task`);
     expect(creator?.claimed.map((c) => c.title)).toContain(`${SECRET} task`);
+  });
+
+  it("removing an agent unassigns it in spaces the remover cannot open", async () => {
+    const { t, workspaceId, secretTaskId } = await seed();
+    const agentId = await t.run(async (ctx) => {
+      const agentId = await ctx.db.insert("agents", {
+        name: "Worker",
+        parentType: "workspace",
+        parentId: workspaceId,
+        status: "active",
+        createdByClerkId: CREATOR.subject,
+        createdAt: Date.now(),
+      });
+      const task = await ctx.db.get(secretTaskId);
+      await ctx.db.patch(secretTaskId, {
+        assigneeClerkIds: [...(task?.assigneeClerkIds ?? []), agentId],
+      });
+      return agentId;
+    });
+    await t.withIdentity(ADMIN).mutation(api.agents.remove, { agentId });
+    const task = await t.run((ctx) => ctx.db.get(secretTaskId));
+    expect(task?.assigneeClerkIds).not.toContain(agentId);
   });
 
   it("Brain sources", async () => {

@@ -1,5 +1,5 @@
 import type { QueryCtx, MutationCtx } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { canAccessSpace, getSpaceForList } from "./_authz";
 
 // Whether a person may see one row of the activity log.
@@ -12,10 +12,14 @@ import { canAccessSpace, getSpaceForList } from "./_authz";
 // to a person (Home's ticker, the activity feed, an agent's page, an activity
 // panel) asks this first.
 //
-// The rule fails closed: an event that belongs to a space is shown only when
-// that space can be found and the person can open it, and an entity type this
-// file does not know is not shown at all. A new kind of event that should be
-// visible to the whole workspace is added to WORKSPACE_WIDE on purpose.
+// Where an event happened is read from the space emitEvent stored on it, and
+// for older rows from what it names (its list, task, project, plan or the
+// parent of a message). The rule fails closed: when that space cannot be
+// worked out any more (the list, task or space was deleted, or the entity type
+// is one this file does not know), only the workspace owner sees the event,
+// because the owner can open every space in the workspace. Deletion history
+// stays readable to the one person it cannot leak to. A new kind of event that
+// belongs to the whole workspace is added to WORKSPACE_WIDE on purpose.
 
 /** Entity types whose events are about the workspace, not anything in a space. */
 const WORKSPACE_WIDE = new Set([
@@ -30,19 +34,24 @@ const WORKSPACE_WIDE = new Set([
   "page",
 ]);
 
+/** A space id, the whole workspace, or nothing that can be found any more. */
+type Where = Id<"spaces"> | "workspace" | null;
+
 export type EventVisibility = (e: Doc<"events">) => Promise<boolean>;
 
 export function eventVisibility(
   ctx: QueryCtx | MutationCtx,
   subject: string,
 ): EventVisibility {
-  const memberOf = new Map<string, boolean>();
-  const spaceOk = new Map<string, boolean>();
-  const listOk = new Map<string, boolean>();
+  const memberOf = new Map<string, Doc<"workspaces"> | null>();
+  const spaceOk = new Map<string, boolean | null>();
+  const listSpace = new Map<string, Id<"spaces"> | null>();
 
-  const isMember = async (workspaceId: string): Promise<boolean> => {
-    const known = memberOf.get(workspaceId);
-    if (known !== undefined) return known;
+  /** The workspace, when this person belongs to it. */
+  const workspaceFor = async (
+    workspaceId: string,
+  ): Promise<Doc<"workspaces"> | null> => {
+    if (memberOf.has(workspaceId)) return memberOf.get(workspaceId) ?? null;
     const id = ctx.db.normalizeId("workspaces", workspaceId);
     const row = id
       ? await ctx.db
@@ -52,88 +61,91 @@ export function eventVisibility(
           )
           .first()
       : null;
-    memberOf.set(workspaceId, row !== null);
-    return row !== null;
+    const workspace = id && row ? await ctx.db.get(id) : null;
+    memberOf.set(workspaceId, workspace);
+    return workspace;
   };
 
-  const spaceVisible = async (raw: unknown): Promise<boolean> => {
-    if (typeof raw !== "string") return false;
-    const known = spaceOk.get(raw);
+  /** True or false for a space that exists, null for one that does not. */
+  const spaceVisible = async (spaceId: Id<"spaces">): Promise<boolean | null> => {
+    const known = spaceOk.get(spaceId);
     if (known !== undefined) return known;
-    const id = ctx.db.normalizeId("spaces", raw);
-    const space = id ? await ctx.db.get(id) : null;
-    const ok = space !== null && (await canAccessSpace(ctx, space, { subject }));
-    spaceOk.set(raw, ok);
+    const space = await ctx.db.get(spaceId);
+    const ok = space ? await canAccessSpace(ctx, space, { subject }) : null;
+    spaceOk.set(spaceId, ok);
     return ok;
   };
 
-  const listVisible = async (raw: unknown): Promise<boolean> => {
-    if (typeof raw !== "string") return false;
-    const known = listOk.get(raw);
-    if (known !== undefined) return known;
+  const spaceOf = (raw: unknown): Where =>
+    typeof raw === "string" ? ctx.db.normalizeId("spaces", raw) : null;
+
+  const spaceOfList = async (raw: unknown): Promise<Where> => {
+    if (typeof raw !== "string") return null;
+    if (listSpace.has(raw)) return listSpace.get(raw) ?? null;
     const id = ctx.db.normalizeId("lists", raw);
     const list = id ? await ctx.db.get(id) : null;
     const space = list ? await getSpaceForList(ctx, list) : null;
-    const ok = space !== null && (await spaceVisible(space._id));
-    listOk.set(raw, ok);
-    return ok;
+    listSpace.set(raw, space?._id ?? null);
+    return space?._id ?? null;
   };
 
-  const taskVisible = async (raw: unknown): Promise<boolean> => {
-    if (typeof raw !== "string") return false;
-    const id = ctx.db.normalizeId("tasks", raw);
+  const spaceOfTask = async (raw: unknown): Promise<Where> => {
+    const id = typeof raw === "string" ? ctx.db.normalizeId("tasks", raw) : null;
     const task = id ? await ctx.db.get(id) : null;
-    return task !== null && (await listVisible(task.listId));
+    return task ? await spaceOfList(task.listId) : null;
   };
 
-  const projectVisible = async (
-    raw: unknown,
-    fallbackSpaceId: unknown,
-  ): Promise<boolean> => {
-    const id = typeof raw === "string" ? ctx.db.normalizeId("projects", raw) : null;
-    const project = id ? await ctx.db.get(id) : null;
-    // A deleted project still has the space it lived in on its events.
-    return await spaceVisible(project ? project.spaceId : fallbackSpaceId);
+  const where = async (e: Doc<"events">): Promise<Where> => {
+    if (e.spaceId) return e.spaceId;
+    if (e.listId) return await spaceOfList(e.listId);
+    const payload = (e.payload ?? {}) as Record<string, unknown>;
+    switch (e.entityType) {
+      case "task":
+        return await spaceOfTask(e.entityId);
+      case "list":
+        return await spaceOfList(e.entityId);
+      case "project": {
+        const id = ctx.db.normalizeId("projects", e.entityId);
+        const project = id ? await ctx.db.get(id) : null;
+        // A deleted project still names the space it lived in.
+        return project ? project.spaceId : spaceOf(payload.spaceId);
+      }
+      case "space":
+        return spaceOf(e.entityId);
+      case "executionPlan": {
+        const id = ctx.db.normalizeId("executionPlans", e.entityId);
+        const plan = id ? await ctx.db.get(id) : null;
+        return plan ? plan.spaceId : null;
+      }
+      case "message":
+        switch (payload.parentType) {
+          case "task":
+            return await spaceOfTask(payload.parentId);
+          case "space":
+            return spaceOf(payload.parentId);
+          case "workspace":
+          case "channel":
+          case "page":
+            return "workspace";
+          default:
+            return null;
+        }
+      default:
+        return WORKSPACE_WIDE.has(e.entityType) ? "workspace" : null;
+    }
   };
 
   return async (e) => {
     // A personal scope is only ever its owner's.
     if (e.scopeType === "user") return e.scopeId === subject;
-    if (!(await isMember(e.scopeId))) return false;
+    const workspace = await workspaceFor(e.scopeId);
+    if (!workspace) return false;
 
-    if (e.listId) return await listVisible(e.listId);
-
-    const payload = (e.payload ?? {}) as Record<string, unknown>;
-    switch (e.entityType) {
-      case "task":
-        return await taskVisible(e.entityId);
-      case "list":
-        return await listVisible(e.entityId);
-      case "project":
-        return await projectVisible(e.entityId, payload.spaceId);
-      case "space":
-        return await spaceVisible(e.entityId);
-      case "executionPlan": {
-        const id = ctx.db.normalizeId("executionPlans", e.entityId);
-        const plan = id ? await ctx.db.get(id) : null;
-        return plan !== null && (await spaceVisible(plan.spaceId));
-      }
-      case "message":
-        switch (payload.parentType) {
-          case "task":
-            return await taskVisible(payload.parentId);
-          case "space":
-            return await spaceVisible(payload.parentId);
-          case "workspace":
-          case "channel":
-          case "page":
-            return true;
-          default:
-            return false;
-        }
-      default:
-        return WORKSPACE_WIDE.has(e.entityType);
-    }
+    const place = await where(e);
+    if (place === "workspace") return true;
+    const visible = place ? await spaceVisible(place) : null;
+    if (visible !== null) return visible;
+    return workspace.ownerClerkId === subject;
   };
 }
 

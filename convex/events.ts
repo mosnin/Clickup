@@ -26,6 +26,11 @@ export type EventInput = {
   entityId: string;
   entityTitle?: string;
   listId?: Id<"lists">;
+  /**
+   * The space the event happened in. Worked out from `listId` when left out;
+   * pass it when the list is already gone (a deletion's own event).
+   */
+  spaceId?: Id<"spaces">;
   payload?: unknown;
 };
 
@@ -33,6 +38,14 @@ export async function emitEvent(
   ctx: MutationCtx,
   e: EventInput,
 ): Promise<Id<"events">> {
+  // Kept on the row so who may read it can still be answered after the list
+  // (or the task, or the project) it was about has been deleted.
+  let spaceId = e.spaceId;
+  if (spaceId === undefined && e.listId !== undefined) {
+    const list = await ctx.db.get(e.listId);
+    const space = list ? await getSpaceForList(ctx, list) : null;
+    spaceId = space?._id;
+  }
   const eventId = await ctx.db.insert("events", {
     scopeType: e.scopeType,
     scopeId: e.scopeId,
@@ -44,6 +57,7 @@ export async function emitEvent(
     entityId: e.entityId,
     entityTitle: e.entityTitle,
     listId: e.listId,
+    ...(spaceId !== undefined ? { spaceId } : {}),
     payload: e.payload,
     createdAt: Date.now(),
   });

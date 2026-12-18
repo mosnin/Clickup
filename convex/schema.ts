@@ -2587,6 +2587,9 @@ export default defineSchema({
     entityTitle: v.optional(v.string()),
     // Optional listId lets webhook subscriptions filter to a single list.
     listId: v.optional(v.id("lists")),
+    // The space the event happened in, written by emitEvent, so who may read
+    // the event is still known once its list or project is deleted.
+    spaceId: v.optional(v.id("spaces")),
     payload: v.optional(v.any()),
     createdAt: v.number(),
   })
