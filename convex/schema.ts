@@ -1533,7 +1533,9 @@ export default defineSchema({
     mimeType: v.optional(v.string()),
     sizeBytes: v.optional(v.number()),
     createdAt: v.number(),
-  }).index("by_parent", ["parentType", "parentId"]),
+  })
+    .index("by_parent", ["parentType", "parentId"])
+    .index("by_storage", ["storageId"]),
 
   // Goals support three target shapes — numerical, money, and
   // true/false. The wire shape is the same for all three: a target
@@ -2585,6 +2587,9 @@ export default defineSchema({
     entityTitle: v.optional(v.string()),
     // Optional listId lets webhook subscriptions filter to a single list.
     listId: v.optional(v.id("lists")),
+    // The space the event happened in, written by emitEvent, so who may read
+    // the event is still known once its list or project is deleted.
+    spaceId: v.optional(v.id("spaces")),
     payload: v.optional(v.any()),
     createdAt: v.number(),
   })
@@ -2996,7 +3001,9 @@ export default defineSchema({
     sizeBytes: v.number(),
     uploadedByActorId: v.string(),
     createdAt: v.number(),
-  }).index("by_task", ["taskId"]),
+  })
+    .index("by_task", ["taskId"])
+    .index("by_storage", ["storageId"]),
 
   // Public intake forms: a tokenized form per list that outsiders can
   // submit without an account; each submission becomes a task. Token is a

@@ -18,6 +18,18 @@ import { markdownToText } from "./_markdown";
 const EMBEDDING_MODEL = "text-embedding-3-small";
 const CHAT_MODEL = "gpt-4o-mini";
 
+// What one person's request may carry to the model. Each is far above what
+// the app sends; the bound is on what a script could send.
+const MAX_QUESTION_CHARS = 1_000;
+const MAX_PROMPT_CHARS = 4_000;
+const MAX_CONTEXT_CHARS = 12_000;
+const MAX_TITLE_CHARS = 300;
+
+// How many sources an answer is built from, and how many nearest matches are
+// read to find them.
+const BRAIN_SOURCES = 6;
+const BRAIN_CANDIDATES = 48;
+
 function makeClient(): OpenAI | null {
   const key = process.env.OPENAI_API_KEY;
   // AI enrichment is optional in local/test deployments.
@@ -185,7 +197,10 @@ export const brainSearch = action({
     scopeId: v.string(),
     query: v.string(),
   },
-  handler: async (ctx, { scopeType, scopeId, query }): Promise<BrainResult> => {
+  handler: async (
+    ctx,
+    { scopeType, scopeId, query },
+  ): Promise<BrainResult> => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new ConvexError("Not authenticated");
 
@@ -207,6 +222,9 @@ export const brainSearch = action({
       };
     }
 
+    await ctx.runMutation(internal.aiDb._takeHumanAiCall, {});
+    query = query.slice(0, MAX_QUESTION_CHARS);
+
     const queryEmbedding = await client.embeddings.create({
       model: EMBEDDING_MODEL,
       input: query,
@@ -217,22 +235,34 @@ export const brainSearch = action({
     // is uniquely identifying on its own — Clerk subject IDs and Convex
     // workspace IDs never collide — so filtering by scopeId is enough to
     // contain results to the requested boundary.
+    //
+    // More candidates than sources: the hits are checked against private
+    // spaces after the search, and ones this person cannot open must not use
+    // up the places their own work would have taken.
     const hits = await ctx.vectorSearch("embeddings", "by_embedding", {
       vector,
-      limit: 6,
+      limit: BRAIN_CANDIDATES,
       filter: (q) => q.eq("scopeId", scopeId),
     });
 
     const rows = await ctx.runQuery(internal.aiDb._embeddingsByIds, {
       ids: hits.map((h) => h._id),
     });
-    const sources: BrainSource[] = rows.map(
-      (r: Doc<"embeddings">): BrainSource => ({
-        parentType: r.parentType,
-        parentId: r.parentId,
-        textPreview: r.textPreview,
-      }),
+    // The vector filter is the workspace; private spaces inside it are not.
+    // Only what this person could open reaches the answer or the model.
+    const visible: BrainSource[] = await ctx.runQuery(
+      internal.aiDb._filterHitsForViewer,
+      {
+        hits: rows.map(
+          (r: Doc<"embeddings">): BrainSource => ({
+            parentType: r.parentType,
+            parentId: r.parentId,
+            textPreview: r.textPreview,
+          }),
+        ),
+      },
     );
+    const sources = visible.slice(0, BRAIN_SOURCES);
 
     if (sources.length === 0) {
       return {
@@ -275,13 +305,17 @@ export const brainSearch = action({
 
 export const writerContinue = action({
   args: { prompt: v.string(), context: v.optional(v.string()) },
-  handler: async (ctx, { prompt, context }) => {
+  handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new ConvexError("Not authenticated");
     const client = makeClient();
     if (!client) {
       return "AI is not configured on this server.";
     }
+    await ctx.runMutation(internal.aiDb._takeHumanAiCall, {});
+    const prompt = args.prompt.slice(0, MAX_PROMPT_CHARS);
+    // The end of the document is what a continuation needs.
+    const context = args.context?.slice(-MAX_CONTEXT_CHARS);
     const completion = await client.chat.completions.create({
       model: CHAT_MODEL,
       messages: [
@@ -308,13 +342,15 @@ export const writerContinue = action({
 
 export const taskAutofill = action({
   args: { title: v.string() },
-  handler: async (ctx, { title }) => {
+  handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new ConvexError("Not authenticated");
     const client = makeClient();
     if (!client) {
       return { description: "" };
     }
+    await ctx.runMutation(internal.aiDb._takeHumanAiCall, {});
+    const title = args.title.slice(0, MAX_TITLE_CHARS);
     const completion = await client.chat.completions.create({
       model: CHAT_MODEL,
       messages: [

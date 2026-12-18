@@ -1,6 +1,7 @@
 import { ConvexError } from "convex/values";
 import type { QueryCtx, MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
+import { listUserSpaces } from "./_userSpaces";
 
 // Helpers for resolving a list/folder/space up the hierarchy and confirming
 // the current Clerk identity is allowed to read or write it.
@@ -82,6 +83,47 @@ export async function canAccessSpace(
     return ws?.ownerClerkId === identity.subject;
   }
   return true;
+}
+
+/**
+ * Every space this person can see into: their own spaces and, for each
+ * workspace they belong to (or only `workspaceId`), the spaces that pass
+ * `canAccessSpace`. Archived spaces are left out unless asked for.
+ *
+ * Any read that enumerates spaces across a scope (search, Home, the `#` menu,
+ * an export) goes through this. Membership in a workspace is not access to
+ * its private spaces, and every hand-rolled copy of the loop forgot that.
+ */
+export async function visibleSpaces(
+  ctx: QueryCtx | MutationCtx,
+  subject: string,
+  opts: { workspaceId?: Id<"workspaces">; includeArchived?: boolean } = {},
+): Promise<Doc<"spaces">[]> {
+  const out: Doc<"spaces">[] = [];
+  let workspaceIds: Id<"workspaces">[];
+  if (opts.workspaceId) {
+    workspaceIds = [opts.workspaceId];
+  } else {
+    out.push(...(await listUserSpaces(ctx, subject)));
+    const memberships = await ctx.db
+      .query("memberships")
+      .withIndex("by_user", (q) => q.eq("userClerkId", subject))
+      .collect();
+    workspaceIds = memberships.map((m) => m.workspaceId);
+  }
+  for (const workspaceId of workspaceIds) {
+    const spaces = await ctx.db
+      .query("spaces")
+      .withIndex("by_parent", (q) =>
+        q.eq("parentType", "workspace").eq("parentId", workspaceId),
+      )
+      .collect();
+    for (const space of spaces) {
+      if (space.archivedAt && !opts.includeArchived) continue;
+      if (await canAccessSpace(ctx, space, { subject })) out.push(space);
+    }
+  }
+  return out;
 }
 
 /**

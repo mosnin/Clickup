@@ -212,14 +212,3 @@ export const current = query({
   },
 });
 
-export const listByClerkIds = query({
-  args: { clerkIds: v.array(v.string()) },
-  handler: async (ctx, { clerkIds }) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return [];
-    const results = await Promise.all(
-      clerkIds.map((id) => userByClerkId(ctx, id)),
-    );
-    return results.filter((u): u is NonNullable<typeof u> => u !== null);
-  },
-});

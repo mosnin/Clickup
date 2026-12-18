@@ -2,7 +2,8 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { requireIdentity } from "./_authz";
+import { requireIdentity, visibleSpaces } from "./_authz";
+import { listUserSpaces } from "./_userSpaces";
 import { markChannelReadCore } from "./messages";
 import { bodyToText } from "./_refs";
 
@@ -263,8 +264,9 @@ export const referenceTargets = query({
     scopeId: v.string(),
   },
   handler: async (ctx, { scopeType, scopeId }) => {
+    let subject: string;
     try {
-      await scopeAccess(ctx, scopeType, scopeId);
+      subject = await scopeAccess(ctx, scopeType, scopeId);
     } catch {
       return [];
     }
@@ -276,15 +278,16 @@ export const referenceTargets = query({
       context?: string;
     }[] = [];
 
-    const spaces = await ctx.db
-      .query("spaces")
-      .withIndex("by_parent", (q) =>
-        q.eq("parentType", scopeType).eq("parentId", scopeId),
-      )
-      .collect();
+    // Membership is not access: a private space's projects and lists are
+    // offered only to the people who can open it.
+    const spaces =
+      scopeType === "workspace"
+        ? await visibleSpaces(ctx, subject, {
+            workspaceId: scopeId as Id<"workspaces">,
+          })
+        : await listUserSpaces(ctx, subject);
 
     for (const space of spaces) {
-      if (space.archivedAt !== undefined) continue;
       const projects = await ctx.db
         .query("projects")
         .withIndex("by_space", (q) => q.eq("spaceId", space._id))

@@ -165,7 +165,7 @@ export function BoardView({
 
   // Resolve display names for assignee lanes — humans AND agents, so an
   // agent-assigned task gets its real name/badge instead of falling back to
-  // a generic "Teammate" (users.listByClerkIds can't see agents at all).
+  // a generic "Teammate".
   // Only fetched in assignee mode; matches gantt/timeline/workload views.
   const assignable = useQuery(
     api.agents.listAssignableForList,

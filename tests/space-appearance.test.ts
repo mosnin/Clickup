@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
+import * as realtimeModule from "../convex/realtime";
 import type { Id } from "../convex/_generated/dataModel";
 import { DEFAULT_APPEARANCE, resolveLayered } from "../src/lib/appearance";
 
@@ -413,12 +414,14 @@ describe("watching someone change a space's look", () => {
   });
 
   it("keeps the look channel out of reach of a caller naming it directly", async () => {
-    // publishFromClient is reachable from a signed-in client, so its namespace
-    // guard is the thing standing between a member and a channel they were
-    // never authorized for.
+    // The raw publish holds the server's Ably key and checks no identity, so
+    // no client may call it: only the actions that did the access check do.
+    expect(realtimeModule.publishFromClient.isInternal).toBe(true);
+    // Its namespace guard stays, so a buggy caller still cannot aim the key
+    // at a channel outside the client-signal namespaces.
     const { t } = await seed();
     await expect(
-      t.withIdentity(BOB).action(api.realtime.publishFromClient, {
+      t.action(internal.realtime.publishFromClient, {
         channel: "operate:workspace:anything",
         name: "look.preview",
         data: {},

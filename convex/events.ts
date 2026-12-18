@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { canAccessSpace, getSpaceForList } from "./_authz";
+import { eventVisibility, takeVisible } from "./_eventAccess";
 import type { Actor } from "./_agentAuth";
 import { ADMETOS_EVENT_TYPES, admetosBusConfig } from "./_admetosBus";
 import { admetosAgentProofFor } from "./_admetosAgentProof";
@@ -25,6 +26,11 @@ export type EventInput = {
   entityId: string;
   entityTitle?: string;
   listId?: Id<"lists">;
+  /**
+   * The space the event happened in. Worked out from `listId` when left out;
+   * pass it when the list is already gone (a deletion's own event).
+   */
+  spaceId?: Id<"spaces">;
   payload?: unknown;
 };
 
@@ -32,6 +38,14 @@ export async function emitEvent(
   ctx: MutationCtx,
   e: EventInput,
 ): Promise<Id<"events">> {
+  // Kept on the row so who may read it can still be answered after the list
+  // (or the task, or the project) it was about has been deleted.
+  let spaceId = e.spaceId;
+  if (spaceId === undefined && e.listId !== undefined) {
+    const list = await ctx.db.get(e.listId);
+    const space = list ? await getSpaceForList(ctx, list) : null;
+    spaceId = space?._id;
+  }
   const eventId = await ctx.db.insert("events", {
     scopeType: e.scopeType,
     scopeId: e.scopeId,
@@ -43,6 +57,7 @@ export async function emitEvent(
     entityId: e.entityId,
     entityTitle: e.entityTitle,
     listId: e.listId,
+    ...(spaceId !== undefined ? { spaceId } : {}),
     payload: e.payload,
     createdAt: Date.now(),
   });
@@ -191,6 +206,8 @@ export async function userActor(
 // ── Human-facing feed ──────────────────────────────────────────────────
 
 const MAX_FEED = 100;
+// The most events one feed read looks at per scope to find visible ones.
+const FEED_SCAN = 1000;
 
 // Activity feed across everything the current user can see: their personal
 // scope plus every workspace they belong to. Optionally narrowed to one
@@ -295,17 +312,26 @@ export const feed = query({
       ];
     }
 
-    const chunks = await Promise.all(
-      scopes.map((s) =>
-        ctx.db
-          .query("events")
-          .withIndex("by_scope", (q) =>
-            q.eq("scopeType", s.scopeType).eq("scopeId", s.scopeId),
-          )
-          .order("desc")
-          .take(limit),
-      ),
-    );
+    // Membership is not access to a workspace's private spaces, and an event
+    // carries its subject's title and payload, so each scope is read until it
+    // has `limit` events this person may see (bounded by FEED_SCAN).
+    const visible = eventVisibility(ctx, identity.subject);
+    const chunks: Doc<"events">[][] = [];
+    for (const s of scopes) {
+      chunks.push(
+        await takeVisible(
+          visible,
+          ctx.db
+            .query("events")
+            .withIndex("by_scope", (q) =>
+              q.eq("scopeType", s.scopeType).eq("scopeId", s.scopeId),
+            )
+            .order("desc"),
+          limit,
+          FEED_SCAN,
+        ),
+      );
+    }
     return chunks
       .flat()
       .sort((a, b) => b.createdAt - a.createdAt)
