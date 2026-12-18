@@ -3,7 +3,7 @@ import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { requireListAccess, requireTaskAccess } from "./_authz";
+import { requireListAccess, requireTaskAccess, visibleSpaces } from "./_authz";
 import { applyAutomations } from "./listAutomations";
 import type { Actor } from "./_agentAuth";
 import { emitEvent, scopeForList, userActor } from "./events";
@@ -17,7 +17,6 @@ import {
 import { requireDecisionImpactsResolved } from "./decisions";
 import { enforceGate, statusGate, supersedeOnLeave } from "./_gates";
 import { enqueueAgentPingDelivery } from "./agentPingDeliveries";
-import { listUserSpaces } from "./_userSpaces";
 import { inApprovingTeam, requireApprovingTeam } from "./_admetosTeams";
 import { publishCorrection } from "./_corrections";
 import { revertibleChange, stillAsAgentLeft } from "./_agentChange";
@@ -1384,21 +1383,10 @@ export const quickSearch = query({
     const needle = text.trim().toLowerCase();
     if (!identity || needle.length < 2) return [];
 
-    const spaces: Doc<"spaces">[] = [];
-    spaces.push(...(await listUserSpaces(ctx, identity.subject)));
-    const memberships = await ctx.db
-      .query("memberships")
-      .withIndex("by_user", (q) => q.eq("userClerkId", identity.subject))
-      .collect();
-    for (const m of memberships) {
-      const wsSpaces = await ctx.db
-        .query("spaces")
-        .withIndex("by_parent", (q) =>
-          q.eq("parentType", "workspace").eq("parentId", m.workspaceId),
-        )
-        .collect();
-      spaces.push(...wsSpaces);
-    }
+    // Archived workspace spaces stay searchable, as they always were.
+    const spaces = await visibleSpaces(ctx, identity.subject, {
+      includeArchived: true,
+    });
 
     const LIMIT = 12;
     const results: {

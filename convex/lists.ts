@@ -467,6 +467,7 @@ export async function removeListCore(
     // Deleting a project is the most destructive structure op there is —
     // capture the scope for the audit event BEFORE the cascade runs.
     const scope = await scopeForList(ctx, list);
+    const space = await getSpaceForList(ctx, list);
 
     // Goals tracking this list: freeze each at its current derived value
     // BEFORE the cascade destroys the tasks/statuses it derives from —
@@ -567,6 +568,7 @@ export async function removeListCore(
         entityType: "list",
         entityId: list._id,
         entityTitle: list.name,
+        ...(space ? { spaceId: space._id } : {}),
         payload: { taskCount: tasks.length },
       });
     }
