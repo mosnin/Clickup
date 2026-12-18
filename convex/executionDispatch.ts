@@ -17,6 +17,7 @@ import {
   EXECUTION_ASSIGNMENT_LEASE_MS,
   executionAssignmentFreshnessAt,
   isExecutionAssignmentStale,
+  latestExecutionAssignmentForTask,
   type ExecutionAssignmentStatus,
 } from "./executionLifecycle";
 
@@ -68,6 +69,91 @@ async function contextLoadForTask(
   return contextLoadFromPackets(await listPacketsForTask(ctx, taskId));
 }
 
+// Only waves predating lifecycle receipts need this fallback. Readiness
+// already has the daily window. Pull and claim need just the lease window.
+function freshWaveOwners(waves: Doc<"executionWaves">[], now: number) {
+  const owners = new Map<Id<"tasks">, Id<"agents">>();
+  // Callers supply oldest first, so a later wave supersedes an earlier one.
+  for (const wave of waves) {
+    if (now - wave.createdAt >= DISPATCH_LEASE_MS) continue;
+    for (const { taskId, agentId } of wave.assignments)
+      owners.set(taskId, agentId);
+  }
+  return owners;
+}
+
+// An unclaimed dispatch already reserves a slot. Read the same indexed
+// ranges inside claim and dispatch mutations so a competing admission writes
+// into their read set. The currentTaskId presence hint can outlive a release.
+export async function agentTaskLoad(
+  ctx: ReadCtx,
+  agent: Doc<"agents">,
+  now: number,
+  statusCache = new Map<string, boolean>(),
+  waveOwners?: ReturnType<typeof freshWaveOwners>,
+) {
+  const occupied = new Set<Id<"tasks">>();
+  const pending = new Set<Id<"tasks">>();
+  const claims = await ctx.db
+    .query("tasks")
+    .withIndex("by_claimed", (q) => q.eq("claimedByActorId", agent._id))
+    .collect();
+  for (const task of claims) {
+    if (task.claimedAt === undefined || now - task.claimedAt >= CLAIM_TTL_MS)
+      continue;
+    if (!(await isTaskComplete(ctx, task, statusCache))) occupied.add(task._id);
+  }
+
+  if (agent.parentType === "workspace") {
+    const workspaceId = agent.parentId as Id<"workspaces">;
+    waveOwners ??= freshWaveOwners(
+      await ctx.db
+        .query("executionWaves")
+        .withIndex("by_workspace", (q) =>
+          q
+            .eq("workspaceId", workspaceId)
+            .gt("createdAt", now - DISPATCH_LEASE_MS),
+        )
+        .collect(),
+      now,
+    );
+    for (const status of ACTIVE_EXECUTION_STATUSES) {
+      const attempts = ctx.db
+        .query("executionAssignments")
+        .withIndex("by_workspace_agent_status", (q) =>
+          q
+            .eq("workspaceId", workspaceId)
+            .eq("agentId", agent._id)
+            .eq("status", status),
+        );
+      for await (const attempt of attempts) {
+        const id = attempt.taskId;
+        if (occupied.has(id) || isExecutionAssignmentStale(attempt, now))
+          continue;
+        // A newer terminal attempt wins over an older unreconciled one.
+        if (
+          (await latestExecutionAssignmentForTask(ctx, id))?._id !== attempt._id
+        )
+          continue;
+        const task = await ctx.db.get(id);
+        if (!task || (await isTaskComplete(ctx, task, statusCache))) continue;
+        occupied.add(id);
+        if (status === "dispatched") pending.add(id);
+      }
+    }
+    for (const [id, owner] of waveOwners) {
+      if (owner !== agent._id || occupied.has(id)) continue;
+      // A terminal or expired receipt must never be revived by its wave.
+      if (await latestExecutionAssignmentForTask(ctx, id)) continue;
+      const task = await ctx.db.get(id);
+      if (!task || (await isTaskComplete(ctx, task, statusCache))) continue;
+      occupied.add(id);
+      pending.add(id);
+    }
+  }
+  return { occupied, pending, waveOwners };
+}
+
 export async function executionReadinessCore(
   ctx: ReadCtx,
   plan: Doc<"executionPlans">,
@@ -82,12 +168,7 @@ export async function executionReadinessCore(
     .query("executionWaves")
     .withIndex("by_plan", (q) => q.eq("planId", plan._id))
     .order("desc")
-    .take(200);
-  const executionAssignments = await ctx.db
-    .query("executionAssignments")
-    .withIndex("by_plan", (q) => q.eq("planId", plan._id))
-    .order("desc")
-    .take(1_000);
+    .take(10);
   const recentWorkspaceWaves = await ctx.db
     .query("executionWaves")
     .withIndex("by_workspace", (q) =>
@@ -104,31 +185,7 @@ export async function executionReadinessCore(
     0,
     executionPolicy.dailyTaskLimit - tasksDispatchedLast24Hours,
   );
-  const latestAssignmentByTask = new Map<
-    string,
-    Doc<"executionAssignments">
-  >();
-  for (const assignment of executionAssignments) {
-    const current = latestAssignmentByTask.get(assignment.taskId);
-    if (!current || current.dispatchedAt < assignment.dispatchedAt) {
-      latestAssignmentByTask.set(assignment.taskId, assignment);
-    }
-  }
-  const latestWaveByTask = new Map<
-    string,
-    { createdAt: number; agentId: Id<"agents"> }
-  >();
-  for (const wave of waves) {
-    for (const assignment of wave.assignments) {
-      const current = latestWaveByTask.get(assignment.taskId);
-      if (!current || current.createdAt < wave.createdAt) {
-        latestWaveByTask.set(assignment.taskId, {
-          createdAt: wave.createdAt,
-          agentId: assignment.agentId,
-        });
-      }
-    }
-  }
+  const waveOwners = freshWaveOwners(recentWorkspaceWaves, now);
 
   const agents = (
     await ctx.db
@@ -140,44 +197,22 @@ export async function executionReadinessCore(
   ).filter(
     (agent) =>
       agent.status === "active" &&
+      agent.stopRequestedAt === undefined &&
       (agent.role ?? "member") === "member" &&
       (allowedAgentIds === undefined || allowedAgentIds.has(agent._id)),
   );
 
-  const activeTaskIdsByAgent = new Map<string, Set<string>>();
-  for (const agent of agents) {
-    const ids = new Set<string>();
-    if (agent.currentTaskId) ids.add(agent.currentTaskId);
-    const claimed = await ctx.db
-      .query("tasks")
-      .withIndex("by_claimed", (q) => q.eq("claimedByActorId", agent._id))
-      .collect();
-    for (const task of claimed) {
-      if (
-        task.claimedAt !== undefined &&
-        now - task.claimedAt < CLAIM_TTL_MS
-      ) {
-        ids.add(task._id);
-      }
-    }
-    activeTaskIdsByAgent.set(agent._id, ids);
-  }
-
   const statusCache = new Map<string, boolean>();
-  for (const [taskId, assignment] of latestAssignmentByTask) {
-    if (!ACTIVE_EXECUTION_STATUSES.has(assignment.status)) continue;
-    const freshness = executionAssignmentFreshnessAt(assignment);
-    if (now - freshness >= DISPATCH_LEASE_MS) continue;
-    const task = await ctx.db.get(taskId as Id<"tasks">);
-    if (!task || (await isTaskComplete(ctx, task, statusCache))) continue;
-    activeTaskIdsByAgent.get(assignment.agentId)?.add(taskId);
-  }
-  for (const [taskId, lease] of latestWaveByTask) {
-    if (latestAssignmentByTask.has(taskId)) continue;
-    if (now - lease.createdAt >= DISPATCH_LEASE_MS) continue;
-    const task = await ctx.db.get(taskId as Id<"tasks">);
-    if (!task || (await isTaskComplete(ctx, task, statusCache))) continue;
-    activeTaskIdsByAgent.get(lease.agentId)?.add(taskId);
+  const activeTaskIdsByAgent = new Map<Id<"agents">, Set<Id<"tasks">>>();
+  for (const agent of agents) {
+    const { occupied } = await agentTaskLoad(
+      ctx,
+      agent,
+      now,
+      statusCache,
+      waveOwners,
+    );
+    activeTaskIdsByAgent.set(agent._id, occupied);
   }
 
   const agentRows = agents.map((agent) => {
@@ -221,6 +256,7 @@ export async function executionReadinessCore(
     }>;
   }[] = [];
   const skipped: { taskRef: string; reason: string }[] = [];
+  const attempts = new Map<string, string>();
 
   for (const manifestTask of plan.tasks) {
     const task = await ctx.db.get(manifestTask.taskId);
@@ -230,6 +266,14 @@ export async function executionReadinessCore(
     }
     if (await isTaskComplete(ctx, task, statusCache)) {
       skipped.push({ taskRef: manifestTask.ref, reason: "complete" });
+      continue;
+    }
+    if (task.executionRecovery==="cancelled" || task.executionRecovery==="pending"){
+      skipped.push({taskRef:manifestTask.ref,reason:"recovery_"+task.executionRecovery});
+      continue;
+    }
+    if (task.executionHoldId) {
+      skipped.push({ taskRef: manifestTask.ref, reason: "awaiting_receipt" });
       continue;
     }
     let blocked = false;
@@ -258,7 +302,11 @@ export async function executionReadinessCore(
       skipped.push({ taskRef: manifestTask.ref, reason: "already_claimed" });
       continue;
     }
-    const latestAssignment = latestAssignmentByTask.get(task._id);
+    const latestAssignment = await latestExecutionAssignmentForTask(
+      ctx,
+      task._id,
+    );
+    if (latestAssignment) attempts.set(task._id, latestAssignment._id);
     if (
       latestAssignment &&
       ACTIVE_EXECUTION_STATUSES.has(latestAssignment.status)
@@ -275,17 +323,19 @@ export async function executionReadinessCore(
         continue;
       }
     }
-    const previous = latestWaveByTask.get(task._id);
-    if (
-      !latestAssignment &&
-      previous &&
-      now - previous.createdAt < DISPATCH_LEASE_MS
-    ) {
+    if (!latestAssignment && waveOwners.has(task._id)) {
       skipped.push({ taskRef: manifestTask.ref, reason: "dispatch_lease" });
       continue;
     }
 
+    // A full workspace budget cannot be fixed by changing worker.
+    if (policyCapacityRemaining === 0) {
+      skipped.push({ taskRef: manifestTask.ref, reason: "policy_limit" });
+      continue;
+    }
+
     const compatible = agentRows
+      .filter(agent=>!task.executionTargetId || task.executionTargetId===agent.agentId)
       .filter((agent) => agentCanTouchList(agent.doc, task.listId))
       .filter((agent) =>
         hasCapabilities(
@@ -354,7 +404,16 @@ export async function executionReadinessCore(
     });
   }
 
+  // Bind the preview to decisions, never the wall clock, poll counters
+  // or unrelated worker activity. Dispatch always recomputes it.
+  const previewId = sha256Hex(JSON.stringify([
+    plan._id, plan.contextRevision ?? 0, executionPolicy.version,
+    authorization.authorized, authorization.source, policyCapacityRemaining,
+    recommendations.map(r => [r.taskId, r.listId, r.recommendedAgentId,
+      r.requiredCapabilities, r.contextVersionFingerprint, attempts.get(r.taskId)]),
+  ]));
   return {
+    previewId,
     plan: executionPlanSummary(plan),
     dispatchAuthorized: authorization.authorized,
     authorization,
@@ -428,6 +487,11 @@ export async function executionControlCore(
     const freshnessAt = executionAssignmentFreshnessAt(row);
     assignments.push({
       assignmentId: row._id,
+      handoffId: row.handoffId,
+      generation: row.generation,
+      awaitingReceipt: Boolean(task?.executionHoldId),
+      recovery: task?.executionRecovery,
+      replacementId: task?.executionTargetId,
       waveId: row.waveId,
       taskId: row.taskId,
       taskRef: row.taskRef,

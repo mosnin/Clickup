@@ -1273,8 +1273,8 @@
     "transport": "stdio"
   },
   "instructions": {
-    "length": 4441,
-    "sha256": "3a55c8e0209be4de89772026d1bec8940569bf89140fcfd99165abc30942a161"
+    "length": 4464,
+    "sha256": "159b0e90cbc9224eca8e2c5a2cc429bb53d49f062156b0143938d5860c888308"
   },
   "kind": "server-snapshot",
   "prompts": [],
@@ -1381,12 +1381,12 @@
       }
     },
     {
-      "description": "Confirm that I consumed a signed runtime wake. Call immediately with the deliveryId from a task.assigned, task.ready, or mention.created payload, before fetching the authoritative task or collaboration context. Idempotent and presence-budget exempt.",
+      "description": "Confirm receipt of a wake from push or list_wake_inbox after saving its deliveryId. Only the first call returns firstAcknowledgment true. On replay, check existing work before resuming. A receipt does not claim a task or prove completion. Exempt from the action budget.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
           "deliveryId": {
-            "description": "deliveryId from the signed wake body",
+            "description": "deliveryId from the inbox or signed wake body",
             "type": "string"
           }
         },
@@ -2707,6 +2707,10 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
           "note": {
+            "type": "string"
+          },
+          "runId": {
+            "description": "Successful run ID from start_run. Required on a dispatched retry.",
             "type": "string"
           },
           "taskId": {
@@ -4668,6 +4672,10 @@
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
+          "runId": {
+            "description": "Current run ID for a dispatched retry.",
+            "type": "string"
+          },
           "taskId": {
             "type": "string"
           }
@@ -4781,6 +4789,10 @@
             "type": "string"
           },
           "planId": {
+            "type": "string"
+          },
+          "previewId": {
+            "description": "Pass previewId from get_execution_readiness to reject changed routing, policy or plan revisions.",
             "type": "string"
           }
         },
@@ -5653,7 +5665,17 @@
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
+          "generation": {
+            "description": "Attempt number from the wake for a release before start_run.",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          },
           "note": {
+            "type": "string"
+          },
+          "runId": {
+            "description": "Current run ID for a dispatched retry.",
             "type": "string"
           },
           "taskId": {
@@ -6601,10 +6623,23 @@
       }
     },
     {
-      "description": "My unconsumed assignment, execution-ready, and mention wakes, newest first. Use at session start and after reconnecting so a missed push cannot lose work. Each row includes its authoritative deliveryId, payload, push status, attempts, and error; call acknowledge_wake for each row before fetching current task or collaboration context.",
+      "description": "Recover pending notifications at startup and after reconnecting. Pass pageSize to read oldest first as {deliveries, nextCursor}. Store each deliveryId before acknowledge_wake. After handling the page, pass nextCursor as cursor until null. Start a new pass for later arrivals. With no arguments, returns the newest 50 as an array.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "properties": {},
+        "properties": {
+          "cursor": {
+            "description": "Resume this agent's current pass with the previous nextCursor.",
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "pageSize": {
+            "description": "Number of deliveries in a recovery page, from 1 to 50.",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "name": "list_wake_inbox",
@@ -7790,6 +7825,16 @@
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
+          "generation": {
+            "description": "Attempt number from the wake for a release before start_run.",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          },
+          "runId": {
+            "description": "Current run ID for a dispatched retry.",
+            "type": "string"
+          },
           "taskId": {
             "type": "string"
           }
@@ -8103,6 +8148,10 @@
             "description": "what to review / where to look",
             "type": "string"
           },
+          "runId": {
+            "description": "Successful run ID from start_run. Required on a dispatched retry.",
+            "type": "string"
+          },
           "taskId": {
             "type": "string"
           }
@@ -8194,6 +8243,10 @@
           },
           "note": {
             "description": "what the person should look at",
+            "type": "string"
+          },
+          "runId": {
+            "description": "Successful run ID from start_run. Required on a dispatched retry.",
             "type": "string"
           },
           "statusId": {
@@ -9802,6 +9855,10 @@
           "requiresApproval": {
             "description": "true = gate completion behind human approval (only a human can set false)",
             "type": "boolean"
+          },
+          "runId": {
+            "description": "Current run ID for a dispatched retry.",
+            "type": "string"
           },
           "sprintId": {
             "type": [

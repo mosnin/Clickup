@@ -4,6 +4,9 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireIdentity, requireListAccess, requireTaskAccess } from "./_authz";
 import { emitEvent } from "./events";
+import { requireDeferredWriteAccess } from "./_agentAuth";
+import { requireApprovingTeam } from "./_admetosTeams";
+import { latestExecutionAssignmentForTask } from "./executionLifecycle";
 import { updateTaskCore } from "./tasks";
 import { awaitingApproval } from "../src/lib/call-approval";
 
@@ -83,6 +86,8 @@ export async function proposeCompletion(
   args: {
     task: Doc<"tasks">;
     agent: Doc<"agents">;
+    assignmentId?: Id<"executionAssignments">;
+    runId?: Id<"agentRuns">;
     targetStatusId: Id<"listStatuses">;
     reason: string;
   },
@@ -106,6 +111,8 @@ export async function proposeCompletion(
     // of one task is a coordination problem, not a queue problem — surfacing
     // both would ask a person to arbitrate something the claim system exists
     // to prevent.
+    if (existing.assignmentId !== args.assignmentId || existing.runId !== args.runId)
+      throw new ConvexError("Pending proposal belongs to another attempt");
     if (existing.agentId !== args.agent._id) {
       throw new ConvexError(
         `${existing.agentName} already has a completion awaiting approval on this task.`,
@@ -143,6 +150,8 @@ export async function proposeCompletion(
     taskId: args.task._id,
     agentId: args.agent._id,
     agentName: args.agent.name,
+    assignmentId: args.assignmentId,
+    runId: args.runId,
     reason,
     basedOnStatusId: args.task.statusId,
     targetStatusId: args.targetStatusId,
@@ -446,7 +455,10 @@ export const decide = mutation({
       const task = await ctx.db.get(effect.taskId);
       if (!task) continue;
 
-      if (task.statusId !== effect.basedOnStatusId) {
+      const latest = await latestExecutionAssignmentForTask(ctx, task._id);
+      const assignmentId = latest?.handoffId ? latest._id : undefined;
+      if (task.statusId !== effect.basedOnStatusId || effect.assignmentId !== assignmentId ||
+        (assignmentId && latest?.runId !== effect.runId)) {
         await ctx.db.patch(id, {
           state: "superseded",
           decidedAt: Date.now(),
@@ -481,6 +493,13 @@ export const decide = mutation({
         continue;
       }
 
+      const agent = await ctx.db.get(effect.agentId);
+      if (!agent || agent.parentType !== effect.scopeType || agent.parentId !== effect.scopeId)
+        throw new ConvexError("Proposal author is no longer in this scope");
+      await requireDeferredWriteAccess(ctx, agent, task.listId);
+      await requireApprovingTeam(ctx, task, identity.subject);
+      if (task.callApproval !== undefined || ((task.approvalsRequired ?? 1) > 1 && task.approvedAt === undefined))
+        throw new ConvexError("Complete the required approvals on this task first");
       // Approving is consent, and consent is what the gate was waiting for —
       // so lift it first, then apply through the ordinary core AS THE AGENT.
       // Order matters: the core refuses an agent completing an unapproved
@@ -498,6 +517,7 @@ export const decide = mutation({
           id: effect.agentId,
           name: effect.agentName,
         },
+        { runId: effect.runId },
       );
       await ctx.db.patch(id, {
         state: "approved",

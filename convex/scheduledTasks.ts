@@ -8,7 +8,8 @@ import {
 import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { requireListAccess } from "./_authz";
+import { requireDeferredWriteAccess } from "./_agentAuth";
+import { assertNotSuspended, canAccessSpace, getSpaceForList, requireListAccess } from "./_authz";
 import { createTaskCore, validateTaskAssignees } from "./tasks";
 import { blueprintTaskFields } from "./taskBlueprints";
 import { emitEvent, scopeForList, userActor } from "./events";
@@ -282,6 +283,28 @@ export const _materializeOne = internalMutation({
       });
       return;
     }
+    // An enabled definition is not a permanent grant. Resolve the creator
+    // again inside the same mutation that creates work and sends a wake.
+    const space = await getSpaceForList(ctx, list);
+    if (!space || space.archivedAt !== undefined) throw new ConvexError("Schedule space unavailable");
+    const creatorId = ctx.db.normalizeId("agents", st.createdByActorId);
+    if (creatorId) {
+      const creator = await ctx.db.get(creatorId);
+      if (!creator) throw new ConvexError("Schedule agent unavailable");
+      await requireDeferredWriteAccess(ctx, creator, list._id);
+    } else {
+      const subject = st.createdByActorId;
+      await assertNotSuspended(ctx, subject);
+      if (!(await canAccessSpace(ctx, space, { subject })))
+        throw new ConvexError("Schedule creator no longer has access");
+    }
+    for (const id of st.assigneeIds) {
+      const agentId = ctx.db.normalizeId("agents", id);
+      if (!agentId) continue;
+      const assignee = await ctx.db.get(agentId);
+      if (!assignee) throw new ConvexError("Schedule assignee unavailable");
+      await requireDeferredWriteAccess(ctx, assignee, list._id);
+    }
     const actor: Actor = {
       type: "system",
       id: "scheduler",
@@ -291,6 +314,8 @@ export const _materializeOne = internalMutation({
     // list, estimate, approval gate); the schedule's own fields cover the
     // bare-title case and act as the fallback if the blueprint was deleted.
     const bp = st.blueprintId ? await ctx.db.get(st.blueprintId) : null;
+    if (bp && (bp.scopeType !== space.parentType || bp.scopeId !== space.parentId))
+      throw new ConvexError("Blueprint belongs to a different scope");
     await createTaskCore(
       ctx,
       bp

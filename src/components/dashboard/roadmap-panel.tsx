@@ -1,5 +1,6 @@
 "use client";
 
+import { PlanWork } from "@/components/dashboard/plan-work";
 import Link from "next/link";
 import {
   useCallback,
@@ -12,6 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { useMutation, useQuery } from "convex/react";
 import { Add, BookOpen, CheckmarkCircle, ChevronDown, ChevronUp, Delete, DismissCircle, More, Open, ShieldCheckmark } from "@/components/jiggicons";
+import { CommitmentPanel } from "./commitment-panel";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -525,6 +527,8 @@ function ExecutionPlanProvenance({
         </span>
         <ChevronDown className="mt-1 size-4 flex-shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
       </summary>
+      <PlanWork source={{ kind: "plan", id: planId }} />
+      <CommitmentPanel source={{kind:"plan",id:planId}} />
       <div className="grid gap-4 border-t border-brand-500/15 px-4 py-4 text-sm md:grid-cols-2">
         <div className="md:col-span-2 rounded-xl bg-background/60 p-3">
           <div className="flex flex-wrap items-start gap-3">

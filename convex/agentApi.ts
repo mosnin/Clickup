@@ -174,6 +174,7 @@ import {
   missingCapabilities,
 } from "./capabilities";
 import {
+  agentTaskLoad,
   executionControlCore,
   executionReadinessCore,
 } from "./executionDispatch";
@@ -186,6 +187,8 @@ import {
   abandonExecutionAssignmentForTask,
   finishExecutionAssignment,
   latestExecutionAssignmentForTask,
+  ACTIVE_EXECUTION_STATUSES,
+  isExecutionAssignmentStale,
   markExecutionAssignmentClaimed,
   markExecutionAssignmentRunning,
   reconcileStaleExecutionAssignments,
@@ -215,6 +218,9 @@ import {
   requireDecisionImpactsResolved,
   supersedeDecisionCore,
 } from "./decisions";
+import { requireExecutionWrite, requireCurrentPlan } from "./executionAuthority";
+import { requireDeferredWriteAccess } from "./_agentAuth";
+import { recordAttempt, retryFailedClaim } from "./executionHandoffs";
 import { enqueueAgentPingDelivery } from "./agentPingDeliveries";
 import {
   addressRevisionCore,
@@ -1579,16 +1585,18 @@ export const acknowledgeWakeDelivery = mutation({
     if (!delivery || delivery.agentId !== agent._id) {
       throw new ConvexError("Wake delivery not found");
     }
+    const firstAcknowledgment = delivery.acknowledgedAt === undefined;
     const acknowledgedAt = delivery.acknowledgedAt ?? Date.now();
-    if (delivery.acknowledgedAt === undefined) {
+    if (firstAcknowledgment) {
       await ctx.db.patch(deliveryId, { acknowledgedAt });
+      await ctx.db.patch(agent._id, {
+        lastSeenAt: Math.max(acknowledgedAt, agent.lastSeenAt ?? 0),
+        lastConnectedAt: Math.max(acknowledgedAt, agent.lastConnectedAt ?? 0),
+      });
     }
-    await ctx.db.patch(agent._id, {
-      lastSeenAt: acknowledgedAt,
-      lastConnectedAt: acknowledgedAt,
-    });
     return {
       deliveryId,
+      firstAcknowledgment,
       type: delivery.type,
       taskId: delivery.taskId,
       messageId: delivery.messageId,
@@ -1598,9 +1606,21 @@ export const acknowledgeWakeDelivery = mutation({
   },
 });
 
-// Pull fallback for runtimes that were offline, restarted between HTTP accept
-// and processing, or intentionally operate without a notify URL. Unconsumed
-// wakes remain available until the target agent acknowledges each receipt.
+function wakeView(delivery: Doc<"agentPingDeliveries">) {
+  return {
+    deliveryId: delivery._id,
+    type: delivery.type,
+    payload: delivery.payload,
+    taskId: delivery.taskId,
+    messageId: delivery.messageId,
+    pushStatus: delivery.status,
+    pushAttempts: delivery.attempts,
+    pushError: delivery.lastError,
+    createdAt: delivery.createdAt,
+  };
+}
+
+// Preserve the original array and newest-first order for unpaged clients.
 export const listWakeInbox = query({
   args: { apiKey: v.string() },
   handler: async (ctx, { apiKey }) => {
@@ -1612,17 +1632,81 @@ export const listWakeInbox = query({
       )
       .order("desc")
       .take(50);
-    return deliveries.map((delivery) => ({
-      deliveryId: delivery._id,
-      type: delivery.type,
-      payload: delivery.payload,
-      taskId: delivery.taskId,
-      messageId: delivery.messageId,
-      pushStatus: delivery.status,
-      pushAttempts: delivery.attempts,
-      pushError: delivery.lastError,
-      createdAt: delivery.createdAt,
-    }));
+    return deliveries.map(wakeView);
+  },
+});
+
+// Each sweep ends at the newest pending delivery seen on its first read.
+// Acknowledging that delivery removes it from the pending index but keeps
+// the receipt, including its immutable insertion time, available by ID.
+async function wakeWindow(
+  ctx: QueryCtx,
+  agentId: Id<"agents">,
+  cursor?: string,
+) {
+  if (cursor === undefined) {
+    const end = await ctx.db
+      .query("agentPingDeliveries")
+      .withIndex("by_agent_arrival", (q) =>
+        q.eq("agentId", agentId).eq("acknowledgedAt", undefined),
+      )
+      .order("desc")
+      .first();
+    return { end, position: null };
+  }
+
+  const invalid = () =>
+    new ConvexError("Invalid wake cursor. Start a new sweep.");
+  if (cursor.length > 4096) throw invalid();
+  let parts: unknown;
+  try {
+    parts = JSON.parse(cursor);
+  } catch {
+    throw invalid();
+  }
+  if (!Array.isArray(parts) || parts.length !== 3) throw invalid();
+  const [version, endId, position] = parts;
+  if (
+    version !== 1 ||
+    typeof endId !== "string" ||
+    typeof position !== "string" ||
+    !position
+  )
+    throw invalid();
+  const id = ctx.db.normalizeId("agentPingDeliveries", endId);
+  if (!id) throw invalid();
+  const end = await ctx.db.get(id);
+  if (!end || end.agentId !== agentId) throw invalid();
+  return { end, position };
+}
+
+export const listWakeInboxPage = query({
+  args: {
+    apiKey: v.string(),
+    pageSize: v.optional(v.number()),
+    cursor: v.optional(v.string()),
+  },
+  handler: async (ctx, { apiKey, pageSize = 50, cursor }) => {
+    const { agent } = await requireAgentByKey(ctx, apiKey);
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 50) {
+      throw new ConvexError("pageSize must be an integer from 1 to 50.");
+    }
+    const { end, position } = await wakeWindow(ctx, agent._id, cursor);
+    if (!end) return { deliveries: [], nextCursor: null };
+    const { page, isDone, continueCursor } = await ctx.db
+      .query("agentPingDeliveries")
+      .withIndex("by_agent_arrival", (q) =>
+        q
+          .eq("agentId", agent._id)
+          .eq("acknowledgedAt", undefined)
+          .lte("_creationTime", end._creationTime),
+      )
+      .order("asc")
+      .paginate({ numItems: pageSize, cursor: position });
+    return {
+      deliveries: page.map(wakeView),
+      nextCursor: isDone ? null : JSON.stringify([1, end._id, continueCursor]),
+    };
   },
 });
 
@@ -2617,6 +2701,7 @@ export const updateTask = mutation({
   args: {
     apiKey: v.string(),
     taskId: v.id("tasks"),
+    runId: v.optional(v.id("agentRuns")),
     title: v.optional(v.string()),
     description: v.optional(v.string()),
     statusId: v.optional(v.id("listStatuses")),
@@ -2642,7 +2727,10 @@ export const updateTask = mutation({
   },
   handler: async (ctx, args) => {
     const { agent } = await requireAgentByKey(ctx, args.apiKey, "write");
-    await requireTaskAccessForAgent(ctx, args.taskId, agent);
+    const { task } = await requireTaskAccessForAgent(ctx, args.taskId, agent);
+    if (args.assigneeIds !== undefined || args.requiresApproval !== undefined ||
+        args.requiredCapabilities !== undefined || args.blockedByTaskIds !== undefined)
+      await requireExecutionWrite(ctx, task, agentActor(agent), "edit", args);
     await markPresence(ctx, "task", args.taskId, agentActor(agent), {
       editing: true,
       detail: agent.statusText ?? undefined,
@@ -2656,8 +2744,8 @@ export const updateTask = mutation({
         await requireTaskExecutionReady(ctx, args.taskId, agent._id);
       }
     }
-    const { apiKey: _apiKey, ...rest } = args;
-    await updateTaskCore(ctx, rest, agentActor(agent));
+    const { apiKey: _apiKey, runId, ...rest } = args;
+    await updateTaskCore(ctx, rest, agentActor(agent), { runId });
   },
 });
 
@@ -2685,13 +2773,15 @@ export const completeTask = mutation({
   args: {
     apiKey: v.string(),
     taskId: v.id("tasks"),
+    runId: v.optional(v.id("agentRuns")),
     /** What you did. Only read when the completion has to wait for a human —
      *  it is what they see instead of re-doing your work to find out. */
     note: v.optional(v.string()),
   },
-  handler: async (ctx, { apiKey, taskId, note }) => {
+  handler: async (ctx, { apiKey, taskId, note, runId }) => {
     const { agent } = await requireAgentByKey(ctx, apiKey, "write");
     const { task } = await requireTaskAccessForAgent(ctx, taskId, agent);
+    const assignment = await requireExecutionWrite(ctx, task, agentActor(agent), "finish", { runId });
     await requireTaskExecutionReady(ctx, taskId, agent._id);
     const statuses = await ctx.db
       .query("listStatuses")
@@ -2723,6 +2813,8 @@ export const completeTask = mutation({
       const effectId = await proposeCompletion(ctx, {
         task,
         agent,
+        assignmentId: assignment?._id,
+        runId: assignment?.runId ?? runId,
         targetStatusId: complete._id,
         reason: note?.trim() || agent.statusText?.trim() || "Work finished.",
       });
@@ -2751,6 +2843,7 @@ export const completeTask = mutation({
       ctx,
       { taskId, statusId: complete._id },
       agentActor(agent),
+      { runId },
     );
     if (agent.currentTaskId === taskId) {
       await ctx.db.patch(agent._id, {
@@ -2766,11 +2859,11 @@ export const completeTask = mutation({
 });
 
 export const deleteTask = mutation({
-  args: { apiKey: v.string(), taskId: v.id("tasks") },
-  handler: async (ctx, { apiKey, taskId }) => {
+  args: { apiKey: v.string(), taskId: v.id("tasks"), runId: v.optional(v.id("agentRuns")) },
+  handler: async (ctx, { apiKey, taskId, runId }) => {
     const { agent } = await requireAgentByKey(ctx, apiKey, "write");
     await requireTaskAccessForAgent(ctx, taskId, agent);
-    await removeTaskCore(ctx, taskId, agentActor(agent));
+    await removeTaskCore(ctx, taskId, agentActor(agent), { runId });
   },
 });
 
@@ -2789,8 +2882,38 @@ export const claimTask = mutation({
       );
     }
     await requireTaskExecutionReady(ctx, taskId, agent._id);
+    const now = Date.now();
+    const { occupied, waveOwners } = await agentTaskLoad(ctx, agent, now);
+    const latest = await latestExecutionAssignmentForTask(ctx, taskId);
+    let reservedBy = latest ? undefined : waveOwners?.get(taskId);
+    if (
+      latest &&
+      ACTIVE_EXECUTION_STATUSES.has(latest.status) &&
+      !isExecutionAssignmentStale(latest, now)
+    ) {
+      reservedBy = latest.agentId;
+    }
+    if (reservedBy && reservedBy !== agent._id) {
+      throw new ConvexError(
+        "Task reserved for another worker. Wait for release or handoff.",
+      );
+    }
+    if (latest?.handoffId && latest.agentId === agent._id &&
+      (ACTIVE_EXECUTION_STATUSES.has(latest.status) || latest.status === "failed"))
+      await requireCurrentPlan(ctx, task, latest);
+    if (
+      !occupied.has(taskId) &&
+      occupied.size >= (agent.maxConcurrentTasks ?? 1)
+    ) {
+      throw new ConvexError(
+        "Agent capacity exhausted. Finish or release work before claiming another task.",
+      );
+    }
     await claimTaskCore(ctx, taskId, agentActor(agent));
-    await markExecutionAssignmentClaimed(ctx, taskId, agent._id);
+    if (latest?.handoffId && latest.agentId === agent._id && latest.status === "failed")
+      await retryFailedClaim(ctx, latest);
+    else
+      await markExecutionAssignmentClaimed(ctx, taskId, agent._id);
     // Claiming is the clearest "I am working on this" there is, so it puts the
     // agent in the task's rail without waiting for a heartbeat.
     await markPresence(ctx, "task", taskId, agentActor(agent), {
@@ -2801,10 +2924,11 @@ export const claimTask = mutation({
 });
 
 export const releaseTask = mutation({
-  args: { apiKey: v.string(), taskId: v.id("tasks") },
-  handler: async (ctx, { apiKey, taskId }) => {
+  args: { apiKey: v.string(), taskId: v.id("tasks"), runId: v.optional(v.id("agentRuns")), generation: v.optional(v.number()) },
+  handler: async (ctx, { apiKey, taskId, runId, generation }) => {
     const { agent } = await requireAgentByKey(ctx, apiKey, "write");
-    await requireTaskAccessForAgent(ctx, taskId, agent);
+    const { task } = await requireTaskAccessForAgent(ctx, taskId, agent);
+    await requireExecutionWrite(ctx, task, agentActor(agent), "release", { runId, generation });
     await abandonExecutionAssignmentForTask(
       ctx,
       taskId,
@@ -3917,32 +4041,9 @@ export const nextTask = query({
     const now = Date.now();
     const prioRank = { urgent: 0, high: 1, normal: 2, low: 3 };
 
-    // ── The concurrency ceiling, honoured on the PULL path too ──────────
-    //
-    // `executionDispatch` has always respected `maxConcurrentTasks`; this
-    // query — the path every self-directed agent actually uses — did not, so
-    // an agent configured to hold one task at a time would happily be handed
-    // a fifth. Two selectors with different rules is the drift this codebase
-    // has already paid for once (the plan compiler's cycle check).
-    //
-    // Load is what this agent is holding RIGHT NOW: fresh claims, counted
-    // over the same claim TTL the rest of the system uses. Deliberately not
-    // "assignments ever made" — a stale claim is released by the watchdog and
-    // must not keep a slot occupied forever.
     const maxConcurrent = agent.maxConcurrentTasks ?? 1;
-    const heldNow = await ctx.db
-      .query("tasks")
-      .withIndex("by_claimed", (q) => q.eq("claimedByActorId", agent._id))
-      .collect();
-    let activeLoad = 0;
-    for (const t of heldNow) {
-      if (t.claimedAt === undefined || now - t.claimedAt >= CLAIM_TTL_MS) {
-        continue;
-      }
-      const st = await ctx.db.get(t.statusId);
-      if (st?.category === "complete" || st?.category === "closed") continue;
-      activeLoad += 1;
-    }
+    const { occupied, pending } = await agentTaskLoad(ctx, agent, now);
+    const activeLoad = occupied.size;
     const availableSlots = Math.max(0, maxConcurrent - activeLoad);
 
     // Why nothing came back, counted while scanning. An empty answer with no
@@ -3955,6 +4056,7 @@ export const nextTask = query({
       missingCapabilities: 0,
       assignedToOthers: 0,
       awaitingApproval: 0,
+      awaitingReceipt: 0,
       heldForReview: 0,
     };
 
@@ -4027,6 +4129,14 @@ export const nextTask = query({
             ) {
               continue;
             }
+            if (t.executionRecovery) continue;
+            if (t.executionHoldId) {
+              skipped.awaitingReceipt += 1;
+              continue;
+            }
+            // A dispatched worker can pick up its own reserved task even
+            // at capacity. Never offer a second copy of work already claimed.
+            if (occupied.has(t._id) && !pending.has(t._id)) continue;
             // Claimed and fresh → someone else's work.
             if (
               t.claimedByActorId !== undefined &&
@@ -4124,6 +4234,9 @@ export const nextTask = query({
     );
 
     candidates.sort((a, b) => {
+      const reserved =
+        Number(pending.has(b.task._id)) - Number(pending.has(a.task._id));
+      if (reserved !== 0) return reserved;
       if (a.mine !== b.mine) return a.mine ? -1 : 1;
       if (a.inActiveSprint !== b.inActiveSprint) {
         return a.inActiveSprint ? -1 : 1;
@@ -4140,11 +4253,14 @@ export const nextTask = query({
       return a.task.createdAt - b.task.createdAt;
     });
 
-    // The ceiling caps what is handed out, never what is ranked: a full agent
-    // still gets a truthful "nothing for you, you are at your limit" instead
-    // of an empty list that reads as an empty backlog.
-    const limit = Math.min(args.limit ?? 1, 10, availableSlots);
-    if (availableSlots === 0) skipped.atConcurrencyLimit = candidates.length;
+    // Reservations already occupy their slots. Only count eligible
+    // reservations here, never an inaccessible or newly blocked task.
+    const reservedCount = candidates.filter((c) =>
+      pending.has(c.task._id),
+    ).length;
+    const capacity = reservedCount + availableSlots;
+    const limit = Math.min(args.limit ?? 1, 10, capacity);
+    skipped.atConcurrencyLimit = Math.max(0, candidates.length - capacity);
     const tasks: Awaited<ReturnType<typeof taskView>>[] = [];
     for (const c of candidates.slice(0, Math.max(0, limit))) {
       tasks.push(await taskView(ctx, c.task));
@@ -4175,12 +4291,16 @@ export const handoffTask = mutation({
   args: {
     apiKey: v.string(),
     taskId: v.id("tasks"),
+    runId: v.optional(v.id("agentRuns")),
+    generation: v.optional(v.number()),
     toId: v.string(),
     note: v.string(),
   },
   handler: async (ctx, args) => {
     const { agent } = await requireAgentByKey(ctx, args.apiKey, "write");
-    await requireTaskAccessForAgent(ctx, args.taskId, agent);
+    const { task } = await requireTaskAccessForAgent(ctx, args.taskId, agent);
+    await requireExecutionWrite(ctx, task, agentActor(agent), "release", args);
+    if (task.executionHoldId) throw new ConvexError("Unresolved external effect");
     // Recipient must be a member or agent in this scope.
     const targetAgentId = ctx.db.normalizeId("agents", args.toId);
     if (targetAgentId) {
@@ -4229,11 +4349,13 @@ export const requestApproval = mutation({
   args: {
     apiKey: v.string(),
     taskId: v.id("tasks"),
+    runId: v.optional(v.id("agentRuns")),
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { agent } = await requireAgentByKey(ctx, args.apiKey, "write");
     const { task } = await requireTaskAccessForAgent(ctx, args.taskId, agent);
+    await requireExecutionWrite(ctx, task, agentActor(agent), "finish", args);
     await requireTaskExecutionReady(ctx, args.taskId, agent._id);
     if (!task.requiresApproval) {
       await updateTaskCore(
@@ -4340,6 +4462,7 @@ export const requestGate = mutation({
   args: {
     apiKey: v.string(),
     taskId: v.id("tasks"),
+    runId: v.optional(v.id("agentRuns")),
     statusId: v.id("listStatuses"),
     title: v.optional(v.string()),
     criteria: v.optional(v.any()),
@@ -4348,6 +4471,7 @@ export const requestGate = mutation({
   handler: async (ctx, args) => {
     const { agent } = await requireAgentByKey(ctx, args.apiKey, "write");
     const { task } = await requireTaskAccessForAgent(ctx, args.taskId, agent);
+    await requireExecutionWrite(ctx, task, agentActor(agent), "finish", args);
     await requireTaskExecutionReady(ctx, args.taskId, agent._id);
     const actor = agentActor(agent);
     const gateId = await requestGateCore(
@@ -4436,6 +4560,9 @@ export const startRun = mutation({
         args.taskId,
         agent,
       );
+      if (task.executionRecovery || task.executionHoldId) throw new ConvexError("Execution held for recovery");
+      await requireDeferredWriteAccess(ctx, agent, task.listId);
+      await requireExecutionWrite(ctx, task, agentActor(agent), "start");
       await requireTaskExecutionReady(ctx, args.taskId, agent._id);
       if (
         task.claimedByActorId !== agent._id ||
@@ -4444,16 +4571,17 @@ export const startRun = mutation({
       ) {
         throw new ConvexError("Claim this task before starting a run");
       }
-      const recentRuns = await ctx.db
+      // A replay can arrive long after this worker's recent runs changed.
+      // Read the exact slot that this mutation is about to occupy.
+      const activeRun = await ctx.db
         .query("agentRuns")
-        .withIndex("by_agent", (q) => q.eq("agentId", agent._id))
-        .order("desc")
-        .take(20);
-      if (
-        recentRuns.some(
-          (run) => run.taskId === args.taskId && run.status === "running",
+        .withIndex("by_agent_task_status", (q) =>
+          q.eq("agentId", agent._id)
+            .eq("taskId", args.taskId)
+            .eq("status", "running"),
         )
-      ) {
+        .first();
+      if (activeRun) {
         throw new ConvexError(
           "A run is already active for this agent and task",
         );
@@ -4753,6 +4881,20 @@ export const finishRun = mutation({
         }
       }
     }
+    // A late result still belongs on its run, including spend. Only the
+    // current attempt may drop the worker's claim or clear its presence.
+    let releaseCurrentClaim = args.status !== "succeeded";
+    if (releaseCurrentClaim && run.taskId) {
+      const latest = await latestExecutionAssignmentForTask(ctx, run.taskId);
+      if (run.executionAssignmentId) {
+        releaseCurrentClaim =
+          latest?._id === run.executionAssignmentId &&
+          latest.runId === run._id &&
+          latest.status === "running";
+      } else if (latest && latest.dispatchedAt >= run.startedAt) {
+        releaseCurrentClaim = false;
+      }
+    }
     if (run.executionAssignmentId) {
       await finishExecutionAssignment(
         ctx,
@@ -4766,10 +4908,7 @@ export const finishRun = mutation({
         },
       );
     }
-    if (
-      args.status !== "succeeded" &&
-      run.taskId
-    ) {
+    if (releaseCurrentClaim && run.taskId) {
       const task = await ctx.db.get(run.taskId);
       if (task?.claimedByActorId === agent._id) {
         await releaseTaskCore(ctx, run.taskId, agentActor(agent));
@@ -8018,7 +8157,7 @@ export const getExecutionReadiness = query({
     return await executionReadinessCore(
       ctx,
       plan,
-      args.agentIds ? new Set(args.agentIds) : undefined,
+      args.agentIds?.length ? new Set(args.agentIds) : undefined,
     );
   },
 });
@@ -8133,6 +8272,7 @@ export const dispatchExecutionWave = mutation({
     idempotencyKey: v.string(),
     planId: v.id("executionPlans"),
     maxTasks: v.optional(v.number()),
+    previewId: v.optional(v.string()),
     agentIds: v.optional(v.array(v.id("agents"))),
     openQuestionDisposition: v.optional(v.string()),
   },
@@ -8204,6 +8344,7 @@ export const dispatchExecutionWave = mutation({
       canonicalJson({
         planId: args.planId,
         maxTasks,
+        ...(args.previewId === undefined ? {} : { previewId: args.previewId }),
         agentIds: requestedAgentIds,
         openQuestionDisposition,
       }),
@@ -8233,6 +8374,8 @@ export const dispatchExecutionWave = mutation({
         ? new Set(requestedAgentIds)
         : undefined,
     );
+    if (args.previewId !== undefined && args.previewId !== readiness.previewId)
+      throw new ConvexError("Dispatch preview changed. Review current readiness before assigning work.");
     const selected = readiness.recommendations.slice(0, maxTasks);
     if (selected.length === 0) {
       const reasons = [
@@ -8251,6 +8394,7 @@ export const dispatchExecutionWave = mutation({
           `Dispatch artifact disappeared for ${recommendation.taskRef}; retry with a new wave key`,
         );
       }
+      await requireDeferredWriteAccess(ctx, target, task.listId);
       const humanAssignees = task.assigneeClerkIds.filter(
         (assigneeId) => !ctx.db.normalizeId("agents", assigneeId),
       );
@@ -8322,13 +8466,7 @@ export const dispatchExecutionWave = mutation({
       ]),
     );
     for (const assignment of assignments) {
-      const previousAttempts = await ctx.db
-        .query("executionAssignments")
-        .withIndex("by_task", (q) => q.eq("taskId", assignment.taskId))
-        .collect();
-      const executionAssignmentId = await ctx.db.insert(
-        "executionAssignments",
-        {
+      const { id: executionAssignmentId, handoffId, generation } = await recordAttempt(ctx, plan, {
         workspaceId: plan.workspaceId,
         planId: plan._id,
         waveId,
@@ -8340,10 +8478,8 @@ export const dispatchExecutionWave = mutation({
         estimatedContextTokens: assignment.estimatedContextTokens,
         contextVersionFingerprint: assignment.contextVersionFingerprint,
         status: "dispatched",
-        attempt: previousAttempts.length + 1,
         dispatchedAt,
-        },
-      );
+      });
       const recommendation = recommendationByTaskId.get(
         assignment.taskId as string,
       );
@@ -8364,6 +8500,8 @@ export const dispatchExecutionWave = mutation({
         push: assignment.delivery === "notify_url",
         type: "task.ready",
         payload: {
+          handoffId,
+          generation,
           planId: plan._id,
           taskId: assignment.taskId,
           listId: recommendation.listId,

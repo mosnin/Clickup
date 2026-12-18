@@ -395,7 +395,7 @@ export const watchdog = internalMutation({
 
     for (const assignment of abandoned) {
       const task = await ctx.db.get(assignment.taskId);
-      if (!task) continue;
+      if (!task || task.executionRecovery || task.executionHoldId) continue;
       const status = await ctx.db.get(task.statusId);
       // Somebody finished it after the attempt died. Nothing to recover.
       if (status?.category === "complete" || status?.category === "closed") {

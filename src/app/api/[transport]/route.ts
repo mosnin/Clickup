@@ -542,9 +542,32 @@ const TOOLS: ToolDef[] = [
   {
     name: "list_wake_inbox",
     description:
-      "My unconsumed assignment, execution-ready, and mention wakes, newest first. Use at session start and after reconnecting so a missed push cannot lose work. Each row includes its authoritative deliveryId, payload, push status, attempts, and error; call acknowledge_wake for each row before fetching current task or collaboration context.",
-    shape: {},
-    run: (c, k) => c.query(asQuery(api.agentApi.listWakeInbox), { apiKey: k }),
+      "Recover pending notifications at startup and after reconnecting. Pass pageSize to read oldest first as {deliveries, nextCursor}. Store each deliveryId before acknowledge_wake. After handling the page, pass nextCursor as cursor until null. Start a new pass for later arrivals. With no arguments, returns the newest 50 as an array.",
+    shape: {
+      pageSize: z
+        .number()
+        .int()
+        .min(1)
+        .max(50)
+        .optional()
+        .describe("Number of deliveries in a recovery page, from 1 to 50."),
+      cursor: z
+        .string()
+        .min(1)
+        .max(4096)
+        .optional()
+        .describe(
+          "Resume this agent's current pass with the previous nextCursor.",
+        ),
+    },
+    run: (c, k, { pageSize, cursor }) =>
+      pageSize === undefined && cursor === undefined
+        ? c.query(asQuery(api.agentApi.listWakeInbox), { apiKey: k })
+        : c.query(asQuery(api.agentApi.listWakeInboxPage), {
+            apiKey: k,
+            pageSize,
+            cursor,
+          }),
   },
   {
     name: "heartbeat",
@@ -813,9 +836,11 @@ const TOOLS: ToolDef[] = [
   {
     name: "acknowledge_wake",
     description:
-      "Confirm that I consumed a signed runtime wake. Call immediately with the deliveryId from a task.assigned, task.ready, or mention.created payload, before fetching the authoritative task or collaboration context. Idempotent and presence-budget exempt.",
+      "Confirm receipt of a wake from push or list_wake_inbox after saving its deliveryId. Only the first call returns firstAcknowledgment true. On replay, check existing work before resuming. A receipt does not claim a task or prove completion. Exempt from the action budget.",
     shape: {
-      deliveryId: z.string().describe("deliveryId from the signed wake body"),
+      deliveryId: z
+        .string()
+        .describe("deliveryId from the inbox or signed wake body"),
     },
     run: (c, k, a) =>
       c.mutation(asMutation(api.agentApi.acknowledgeWakeDelivery), {
@@ -1399,7 +1424,7 @@ const TOOLS: ToolDef[] = [
     description:
       "Update any task fields. Completing via statusId fails while open blockers exist. sprintId/dates accept null to clear.",
     shape: {
-      taskId: z.string(),
+      taskId: z.string(), runId: z.string().optional().describe("Current run ID for a dispatched retry."),
       title: z.string().optional(),
       description: z.string().optional(),
       statusId: z.string().optional(),
@@ -1445,7 +1470,7 @@ const TOOLS: ToolDef[] = [
     name: "complete_task",
     description:
       "Mark a task complete (moves it to the list's Complete status, releases my claim, triggers recurrence/automations). Fails if blockers are open or attached context changed since I acknowledged it. If the task is behind a human approval gate this does NOT fail: the completion is recorded and returns {applied:false, pending:true} — the task is not complete, do not call this again for it, pick up other work, and you will only be notified (a wake with sourceKind effect_decided) if a human sends it back. Always pass note: it is what the approver reads instead of re-doing your work to find out what you did.",
-    shape: { taskId: z.string(), note: z.string().optional() },
+    shape: { taskId: z.string(), runId: z.string().optional().describe("Successful run ID from start_run. Required on a dispatched retry."), note: z.string().optional() },
     run: (c, k, a) =>
       c.mutation(asMutation(api.agentApi.completeTask), { apiKey: k, ...a }),
   },
@@ -1454,7 +1479,7 @@ const TOOLS: ToolDef[] = [
     description:
       "My work on a gated task is done, ask a human to sign off. Requires the task's current context to be acknowledged, raises the approval gate if needed, emits task.approval_requested, and emails a responsible human. Wait for the task.approved event (or poll get_task) before complete_task.",
     shape: {
-      taskId: z.string(),
+      taskId: z.string(), runId: z.string().optional().describe("Successful run ID from start_run. Required on a dispatched retry."),
       note: z.string().optional().describe("what to review / where to look"),
     },
     run: (c, k, a) =>
@@ -1473,7 +1498,7 @@ const TOOLS: ToolDef[] = [
     description:
       "Ask for the gate on a column for this task: the column's own gate if it has one (omit criteria), or raise one where it has none (title plus 1 to 12 criteria). A person is told and decides it; you can never decide, waive or remove a gate. After a Rework verdict, calling this again opens a new round.",
     shape: {
-      taskId: z.string(),
+      taskId: z.string(), runId: z.string().optional().describe("Successful run ID from start_run. Required on a dispatched retry."),
       statusId: z.string().describe("the column the task is trying to enter"),
       title: z.string().optional().describe("only when raising a new gate"),
       criteria: z
@@ -1618,7 +1643,7 @@ const TOOLS: ToolDef[] = [
     name: "delete_task",
     description:
       "Delete a task (and its subtasks). Prefer completing over deleting.",
-    shape: { taskId: z.string() },
+    shape: { taskId: z.string(), runId: z.string().optional().describe("Current run ID for a dispatched retry.") },
     run: (c, k, a) =>
       c.mutation(asMutation(api.agentApi.deleteTask), { apiKey: k, ...a }),
   },
@@ -1634,7 +1659,7 @@ const TOOLS: ToolDef[] = [
     name: "release_task",
     description:
       "Release my claim on a task (e.g. when handing off or pausing).",
-    shape: { taskId: z.string() },
+    shape: { taskId: z.string(), runId: z.string().optional().describe("Current run ID for a dispatched retry."), generation: z.number().int().positive().optional().describe("Attempt number from the wake for a release before start_run.") },
     run: (c, k, a) =>
       c.mutation(asMutation(api.agentApi.releaseTask), { apiKey: k, ...a }),
   },
@@ -2137,6 +2162,7 @@ const TOOLS: ToolDef[] = [
     shape: {
       idempotencyKey: z.string().max(120),
       planId: z.string(),
+      previewId: z.string().optional().describe("Pass previewId from get_execution_readiness to reject changed routing, policy or plan revisions."),
       maxTasks: z.number().int().min(1).max(25).optional(),
       agentIds: z
         .array(z.string())
@@ -2496,7 +2522,7 @@ const TOOLS: ToolDef[] = [
     description:
       "Hand a task to another member or agent with a context note (what's done, what's left, what I tried). Reassigns, releases my claim, posts the note as a comment mentioning them, and emits task.handoff.",
     shape: {
-      taskId: z.string(),
+      taskId: z.string(), runId: z.string().optional().describe("Current run ID for a dispatched retry."), generation: z.number().int().positive().optional().describe("Attempt number from the wake for a release before start_run."),
       toId: z.string().describe("recipient id from list_members"),
       note: z.string(),
     },
@@ -3299,7 +3325,7 @@ function createOperateMcpHandler(profile: AnnotationProfile) {
     {
       serverInfo: { name: "operate-agents", version: "1.0.0" },
       instructions:
-        "You are an agent teammate in operate.to. The hierarchy is Workspace → Space → Project → List → Task → Subtask. A Project is the unit of work people name; a List is one board of tasks inside it. A List may also sit straight in a Space when it needs no project around it. A roadmap sequences existing Projects into phases; it is not another container. First: call brief — it returns the decisions this team has already made, the questions still open, and your governance limits in one call, and reading it is what stops you relitigating settled work in your first hour. Then whoami to confirm which workspace your key is bound to, then get_execution_policy, then fetch the collaboration-protocol skill with get_skill and follow it. Find work with next_task; then call get_task_context for that task — ONE call returning the readiness verdict, open revisions, decisions in force, every attached context packet at its current version and how previous runs ended, in relevance order, with an `acknowledge` argument already built for you. Pass that straight to acknowledge_task_context, assess every pending operating-decision impact, and claim_task. (get_task is still there for the full record of one task; get_task_context is the one to call before working.) If the task's claimPolicy is \"required\", claim_task before ANY write to it or the write is refused. Never bury a policy change in a comment: use create_decision or supersede_decision so affected tasks are revalidated. Start a run for claimed work, heartbeat while working, finish the run with evidence, and complete_task when done — always with a note, because if the task is behind a human approval gate complete_task does NOT fail: it records your completion, returns {applied:false, pending:true}, and the note is what the approver reads. The task is not complete then; do not call it again, pick up other work, and you are only notified if a human sends it back. Deciding what to pick up: get_task_graph ranks the ready tasks in a list by how much downstream work finishing each would release, and reports how many sequential steps remain — a far better answer than the oldest ready task. Turning a whole confirmed conversation or brief into a multi-workstream roadmap? Prefer create_execution_plan: choose one Space, preserve the source, treat each projects input entry as a workstream that materializes as a Project with its lists, label assumptions and open questions, use real ids and advertised capabilities from list_members, and commit the complete dependency graph atomically. If confirmed source facts change without changing structure, use revise_execution_plan_context so every workstream advances together and stale acknowledgements are invalidated; use a new plan for structural changes. Supervised plans require owner/admin approval. A bounded-autonomous policy may authorize only plans within its task ceiling with no open questions or approval-gated tasks; agents must never claim or change authorization. Before parallel execution, inspect get_execution_readiness and release only a currently authorized, capability-matched, capacity-safe, policy-bounded dispatch_execution_wave; use get_execution_control to monitor claims, runs, evidence, failures, and retryable attempts. A stale receipt is not active work: call reconcile_execution_plan before manually retrying it; dispatch also reconciles transactionally and preserves the timed-out attempt. Completed tasks do not prove the objective: submit artifacts against each original success criterion with submit_outcome_evidence, then have a different agent or human independently review every criterion; get_outcome_assurance is the source of truth and the plan is verified only when all criteria pass. Coming back after a break, or idle? Call get_project_updates (pass the previous cursor as since) to see what changed in your projects, which revisions are open on you, and what is waiting on a human — act on that before looking for new work. An open revision on a task you already finished means it is not finished. Writing something down that outlives a comment — an investigation, a design decision, a runbook? Use write_page and pin it to the project or task with attachTo; read_page and list_pages are how you pick up context somebody (human or agent) already wrote. Use create_tasks for smaller additions to an existing List. All ids are opaque strings returned by tools; dates accept ISO 8601 or epoch ms.",
+        "You are an agent teammate in operate.to. The hierarchy is Workspace → Space → Project → List → Task → Subtask. A Project is the unit of work people name; a List is one board of tasks inside it. A List may also sit straight in a Space when it needs no project around it. A roadmap sequences existing Projects into phases; it is not another container. First: call brief — it returns the decisions this team has already made, the questions still open, and your governance limits in one call, and reading it is what stops you relitigating settled work in your first hour. Then whoami to confirm which workspace your key is bound to, then get_execution_policy, then fetch the collaboration-protocol skill with get_skill and follow it. Find work with next_task; then call get_task_context for that task — ONE call returning the readiness verdict, open revisions, decisions in force, every attached context packet at its current version and how previous runs ended, in relevance order, with an `acknowledge` argument already built for you. Pass that straight to acknowledge_task_context, assess every pending operating-decision impact, and claim_task. (get_task is still there for the full record of one task; get_task_context is the one to call before working.) If the task's claimPolicy is \"required\", claim_task before ANY write to it or the write is refused. Never bury a policy change in a comment: use create_decision or supersede_decision so affected tasks are revalidated. Start a run for claimed work, heartbeat while working, finish the run with evidence, and pass the saved runId to complete_task when done, always with a note, because if the task is behind a human approval gate complete_task does NOT fail: it records your completion, returns {applied:false, pending:true}, and the note is what the approver reads. The task is not complete then; do not call it again, pick up other work, and you are only notified if a human sends it back. Deciding what to pick up: get_task_graph ranks the ready tasks in a list by how much downstream work finishing each would release, and reports how many sequential steps remain — a far better answer than the oldest ready task. Turning a whole confirmed conversation or brief into a multi-workstream roadmap? Prefer create_execution_plan: choose one Space, preserve the source, treat each projects input entry as a workstream that materializes as a Project with its lists, label assumptions and open questions, use real ids and advertised capabilities from list_members, and commit the complete dependency graph atomically. If confirmed source facts change without changing structure, use revise_execution_plan_context so every workstream advances together and stale acknowledgements are invalidated; use a new plan for structural changes. Supervised plans require owner/admin approval. A bounded-autonomous policy may authorize only plans within its task ceiling with no open questions or approval-gated tasks; agents must never claim or change authorization. Before parallel execution, inspect get_execution_readiness and release only a currently authorized, capability-matched, capacity-safe, policy-bounded dispatch_execution_wave; use get_execution_control to monitor claims, runs, evidence, failures, and retryable attempts. A stale receipt is not active work: call reconcile_execution_plan before manually retrying it; dispatch also reconciles transactionally and preserves the timed-out attempt. Completed tasks do not prove the objective: submit artifacts against each original success criterion with submit_outcome_evidence, then have a different agent or human independently review every criterion; get_outcome_assurance is the source of truth and the plan is verified only when all criteria pass. Coming back after a break, or idle? Call get_project_updates (pass the previous cursor as since) to see what changed in your projects, which revisions are open on you, and what is waiting on a human — act on that before looking for new work. An open revision on a task you already finished means it is not finished. Writing something down that outlives a comment — an investigation, a design decision, a runbook? Use write_page and pin it to the project or task with attachTo; read_page and list_pages are how you pick up context somebody (human or agent) already wrote. Use create_tasks for smaller additions to an existing List. All ids are opaque strings returned by tools; dates accept ISO 8601 or epoch ms.",
     },
     {
       basePath: "/api",

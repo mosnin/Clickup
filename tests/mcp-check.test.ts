@@ -251,8 +251,8 @@ async function toolsList(bearer: string): Promise<Tool[]> {
 }
 
 /** A write through the MCP, the way an agent makes the records the reads then find. */
-async function make(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const { result, error } = await rpc(KEY, "tools/call", { name, arguments: args });
+async function make(name: string, args: Record<string, unknown>, bearer = KEY): Promise<Record<string, unknown>> {
+  const { result, error } = await rpc(bearer, "tools/call", { name, arguments: args });
   if (error || !result || result.isError) throw new Error(`${name}: ${JSON.stringify(error ?? result)}`);
   const out = (result.structuredContent ?? JSON.parse(result.content?.find((c) => c.type === "text")?.text ?? "{}")) as Record<string, unknown>;
   // A tool that returns a bare id or list is wrapped as { result }.
@@ -364,6 +364,94 @@ async function listen(): Promise<{ url: string; close: () => Promise<void> }> {
 const snapshot = (name: string) => new URL(`./mcp-surface/${name}.json`, import.meta.url).pathname;
 
 describe("/api/mcp under MCPJam", () => {
+  it("carries the original run identity through a retry on the MCP route",async()=>{
+    const key="cua_mcp_attempt_check";
+    const agentId=await t.run(async ctx=>{
+      const agentId=await ctx.db.insert("agents",{
+        name:"Review worker",parentType:"workspace",parentId:seeded.workspaceId,
+        status:"active",capabilities:["review"],createdByClerkId:ALICE.subject,createdAt:Date.now()
+      });
+      await ctx.db.insert("agentKeys",{agentId,keyHash:sha256Hex(key),keyPrefix:key.slice(0,12),createdAt:Date.now()});
+      return agentId;
+    });
+    const plan=await t.mutation(api.agentApi.createExecutionPlan,{
+      apiKey:KEY,idempotencyKey:"retry-proof",spaceId,name:"Delivery",objective:"Complete a review",
+      sourceContext:"Review the work",successCriteria:["Checked"],phases:[{ref:"work",name:"Work"}],
+      projects:[{ref:"app",name:"App",phaseRef:"work",tasks:[{ref:"check",title:"Review",assigneeIds:[agentId],requiredCapabilities:["review"]}]}],
+    });
+    const taskId=plan.tasks[0].taskId;
+    await alice.mutation(api.executionPlans.review,{planId:plan.planId,decision:"approved",note:"Accepted the review plan and task scope."});
+    await t.mutation(api.agentApi.dispatchExecutionWave,{apiKey:KEY,planId:plan.planId,idempotencyKey:"start-review"});
+    const task=await t.query(api.agentApi.getTask,{apiKey:key,taskId});
+    await t.mutation(api.agentApi.acknowledgeTaskContext,{apiKey:key,taskId,packets:task.contextPackets.map(p=>({packetId:p.packetId,version:p.version}))});
+    const start=async()=>{
+      await make("claim_task",{taskId},key);
+      return id(await make("start_run",{taskId,title:"Review"},key),"runId","id");
+    };
+    const previous=await start();
+    await make("finish_run",{runId:previous,status:"failed",error:"interrupted"},key);
+    const current=await start();
+    await make("finish_run",{runId:current,status:"succeeded",summary:"Reviewed"},key);
+    await expect(make("complete_task",{taskId},key)).rejects.toThrow(/run/i);
+    await expect(make("complete_task",{taskId,runId:previous},key)).rejects.toThrow(/run/i);
+    expect(await make("complete_task",{taskId,runId:current},key)).toMatchObject({applied:true});
+  });
+
+  it("preserves inbox arrays and resumes a paged read through the actual MCP route", async () => {
+    const key = "cua_mcp_inbox_check";
+    const ids = await t.run(async (ctx) => {
+      const agentId = await ctx.db.insert("agents", {
+        name: "Inbox reader",
+        parentType: "workspace",
+        parentId: seeded.workspaceId,
+        createdByClerkId: ALICE.subject,
+        status: "active",
+        createdAt: Date.now(),
+      });
+      await ctx.db.insert("agentKeys", {
+        agentId,
+        keyHash: sha256Hex(key),
+        keyPrefix: key.slice(0, 12),
+        createdAt: Date.now(),
+      });
+      const ids = [];
+      for (let i = 0; i < 51; i++) {
+        ids.push(
+          await ctx.db.insert("agentPingDeliveries", {
+            agentId,
+            workspaceId: seeded.workspaceId,
+            type: "task.ready",
+            payload: { i },
+            status: "poll_required",
+            attempts: 0,
+            createdAt: 1,
+          }),
+        );
+      }
+      return ids;
+    });
+    const list = (args: Record<string, unknown>) =>
+      make("list_wake_inbox", args, key);
+    const legacy = await list({});
+    expect(Array.isArray(legacy)).toBe(true);
+    expect(legacy).toHaveLength(50);
+    expect(legacy[0]).toMatchObject({ deliveryId: ids[50] });
+    const first = await list({ pageSize: 1 });
+    expect(first.deliveries).toMatchObject([{ deliveryId: ids[0] }]);
+    expect(first.nextCursor).toEqual(expect.any(String));
+    const ack = () => make("acknowledge_wake", { deliveryId: ids[0] }, key);
+    expect((await ack()).firstAcknowledgment).toBe(true);
+    expect((await ack()).firstAcknowledgment).toBe(false);
+    const last = await list({ cursor: first.nextCursor });
+    expect(last.deliveries).toHaveLength(50);
+    expect(last.deliveries).toMatchObject(
+      ids.slice(1).map((deliveryId) => ({ deliveryId })),
+    );
+    expect(last.nextCursor).toBeNull();
+    await expect(list({ pageSize: 51 })).rejects.toThrow(/pageSize/i);
+    await expect(list({ cursor: "broken" })).rejects.toThrow(/cursor/i);
+  });
+
   it("passes the MCP check with an Operate key", { timeout: 300_000 }, async () => {
     const tools = await toolsList(KEY);
     const report = await runMcpCheck({

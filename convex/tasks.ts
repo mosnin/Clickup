@@ -14,6 +14,7 @@ import {
   missingCapabilities,
   normalizeCapabilities,
 } from "./capabilities";
+import { requireExecutionWrite, type Evidence } from "./executionAuthority";
 import { requireDecisionImpactsResolved } from "./decisions";
 import { enforceGate, statusGate, supersedeOnLeave } from "./_gates";
 import { enqueueAgentPingDelivery } from "./agentPingDeliveries";
@@ -693,7 +694,7 @@ export async function updateTaskCore(
   ctx: MutationCtx,
   args: UpdateTaskArgs,
   actor: Actor,
-  options?: { suppressAgentPing?: boolean },
+  options?: { suppressAgentPing?: boolean } & Evidence,
 ): Promise<void> {
   const task = await ctx.db.get(args.taskId);
   if (!task) throw new ConvexError("Task not found");
@@ -720,7 +721,9 @@ export async function updateTaskCore(
     willBeComplete =
       newStatus.category === "complete" || newStatus.category === "closed";
     willBeDone = newStatus.category === "complete";
+    await requireExecutionWrite(ctx, task, actor, willBeComplete ? "finish" : "edit", options);
     if (!wasComplete && willBeComplete) {
+      if (task.executionHoldId) throw new ConvexError("Unresolved external effect");
       await requireDecisionImpactsResolved(ctx, task._id);
       const blockers = await openBlockers(ctx, task);
       if (blockers.length > 0) {
@@ -1027,6 +1030,8 @@ export async function claimTaskCore(
 ): Promise<void> {
   const task = await ctx.db.get(taskId);
   if (!task) throw new ConvexError("Task not found");
+  if (task.executionHoldId) throw new ConvexError("Unresolved external effect");
+  if (task.executionRecovery) throw new ConvexError("Execution held for recovery");
   const now = Date.now();
   if (
     task.claimedByActorId !== undefined &&
@@ -1206,10 +1211,13 @@ export async function removeTaskCore(
   ctx: MutationCtx,
   taskId: Id<"tasks">,
   actor: Actor,
+  evidence?: Evidence,
 ): Promise<void> {
   const task = await ctx.db.get(taskId);
   if (!task) return;
 
+  if (task.executionHoldId) throw new ConvexError("Unresolved external effect");
+  await requireExecutionWrite(ctx, task, actor, "delete", evidence);
   // Full-depth cascade: the UI allows nested subtasks, so a one-level
   // sweep would orphan grandchildren (invisible rows + rollup drift).
   const queue = [taskId];
@@ -1222,6 +1230,8 @@ export async function removeTaskCore(
       .collect();
     for (const s of subtasks) {
       queue.push(s._id);
+      if (s.executionHoldId) throw new ConvexError("Unresolved external effect");
+      await requireExecutionWrite(ctx, s, actor, "delete");
       deleted.push(s);
       await cleanupTaskArtifacts(ctx, s._id);
       await decrementRollupForTask(ctx, s);
@@ -1786,6 +1796,7 @@ export async function reorderTasksCore(
           oldStatus?.category === "complete" ||
           oldStatus?.category === "closed";
         if (wasComplete || !willBeComplete) continue;
+        if (task.executionHoldId) throw new ConvexError("Unresolved external effect");
         const blockers = await openBlockers(ctx, task);
         if (blockers.length > 0) {
           refused.push(

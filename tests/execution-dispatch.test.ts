@@ -1,9 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
-import { convexTest } from "convex-test";
-import schema from "../convex/schema";
 import { api, internal } from "../convex/_generated/api";
-import type { Doc, Id } from "../convex/_generated/dataModel";
-import { sha256Hex } from "../convex/_agentAuth";
+import type { Doc } from "../convex/_generated/dataModel";
+import {
+  setup,
+  planArgs,
+  acknowledgePlanTask,
+  approvePlan,
+  capacityFixture,
+  PLANNER_KEY,
+  BACKEND_KEY,
+  QA_KEY,
+} from "./support/dispatch";
 
 // Wake pings resolve their host at delivery and refuse private addresses;
 // keep that offline by answering every lookup with a public address.
@@ -11,180 +18,495 @@ vi.mock("node:dns/promises", () => ({
   lookup: async () => [{ address: "93.184.216.34", family: 4 }],
 }));
 
-const modules = import.meta.glob("../convex/**/*.*s");
-const OWNER = { subject: "dispatch_owner", email: "owner@example.com" };
-const PLANNER_KEY = "cua_dispatch_planner";
-const BACKEND_KEY = "cua_dispatch_backend";
-const QA_KEY = "cua_dispatch_qa";
+describe("workspace capacity", () => {
+  it("keeps one active run when an old wake is replayed after 20 newer runs", async () => {
+    const { t, plan, backendId } = await capacityFixture();
+    const a = await plan("wake-recovery");
+    await a.dispatch();
+    const apiKey = BACKEND_KEY;
+    const inbox = await t.query(api.agentApi.listWakeInboxPage, { apiKey });
+    const wake = inbox.deliveries.find((d) => d.type === "task.ready");
+    expect(wake?.taskId).toBe(a.taskId);
+    const receipt = { apiKey, deliveryId: wake!.deliveryId };
+    const first = await t.mutation(
+      api.agentApi.acknowledgeWakeDelivery,
+      receipt,
+    );
+    expect(first.firstAcknowledgment).toBe(true);
+    await acknowledgePlanTask(t, apiKey, a.taskId);
+    const claim = { apiKey, taskId: a.taskId };
+    await t.mutation(api.agentApi.claimTask, claim);
+    const start = { ...claim, title: "Process recovered task" };
+    const runId = await t.mutation(api.agentApi.startRun, start);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 20; i++) {
+        await ctx.db.insert("agentRuns", {
+          agentId: backendId,
+          title: "Other completed work",
+          status: "succeeded",
+          startedAt: Date.now(),
+          finishedAt: Date.now(),
+        });
+      }
+    });
+    const replay = await t.mutation(
+      api.agentApi.acknowledgeWakeDelivery,
+      receipt,
+    );
+    expect(replay).toMatchObject({
+      firstAcknowledgment: false,
+      acknowledgedAt: first.acknowledgedAt,
+    });
+    expect(
+      (await t.query(api.agentApi.listWakeInboxPage, { apiKey })).deliveries,
+    ).toHaveLength(0);
+    // Even a caller that ignores the replay result cannot duplicate the run.
+    await t.mutation(api.agentApi.claimTask, claim);
+    await expect(t.mutation(api.agentApi.startRun, start)).rejects.toThrow(
+      /already active/i,
+    );
+    const active = await t.run((ctx) =>
+      ctx.db
+        .query("agentRuns")
+        .withIndex("by_task", (q) => q.eq("taskId", a.taskId))
+        .unique(),
+    );
+    expect(active?._id).toBe(runId);
+    await t.mutation(api.agentApi.finishRun, {
+      apiKey,
+      runId,
+      status: "failed",
+      error: "Retry required",
+    });
+    await t.mutation(api.agentApi.claimTask, claim);
+    await expect(t.mutation(api.agentApi.startRun, start)).resolves.not.toBe(
+      runId,
+    );
+  });
 
-async function setup() {
-  const t = convexTest(schema, modules);
-  const ids = await t.run(async (ctx) => {
-    await ctx.db.insert("users", {
-      clerkId: OWNER.subject,
-      email: OWNER.email,
-      name: "Owner",
+  it("counts an unacknowledged dispatch on another plan without exposing its task", async () => {
+    const { t, owner, plan, backendId } = await capacityFixture();
+    const a = await plan("a");
+    const b = await plan("b");
+    await a.dispatch();
+    const readiness = await b.preview();
+    const human = await owner.query(api.executionDispatch.readiness, {
+      planId: b.planId,
     });
-    const workspaceId = await ctx.db.insert("workspaces", {
-      name: "Dispatch Co",
-      slug: "dispatch-co",
-      ownerClerkId: OWNER.subject,
-      createdAt: Date.now(),
-    });
-    await ctx.db.insert("memberships", {
-      workspaceId,
-      userClerkId: OWNER.subject,
-      role: "owner",
-      joinedAt: Date.now(),
-    });
-    const spaceId = await ctx.db.insert("spaces", {
-      name: "HQ",
-      parentType: "workspace",
-      parentId: workspaceId,
-      position: 0,
-      createdByClerkId: OWNER.subject,
-      createdAt: Date.now(),
-    });
-    const plannerId = await ctx.db.insert("agents", {
-      name: "Planner",
-      parentType: "workspace",
-      parentId: workspaceId,
-      status: "active",
-      role: "member",
-      capabilities: ["project-management"],
-      maxConcurrentTasks: 2,
-      createdByClerkId: OWNER.subject,
-      createdAt: Date.now(),
-    });
-    const backendId = await ctx.db.insert("agents", {
-      name: "Backend",
-      parentType: "workspace",
-      parentId: workspaceId,
-      status: "active",
-      role: "member",
-      capabilities: ["typescript", "backend"],
-      maxConcurrentTasks: 2,
-      createdByClerkId: OWNER.subject,
-      createdAt: Date.now(),
-    });
-    const qaId = await ctx.db.insert("agents", {
-      name: "QA",
-      parentType: "workspace",
-      parentId: workspaceId,
-      status: "active",
-      role: "member",
-      capabilities: ["quality-assurance"],
-      maxConcurrentTasks: 1,
-      createdByClerkId: OWNER.subject,
-      createdAt: Date.now(),
-    });
-    for (const [agentId, key] of [
-      [plannerId, PLANNER_KEY],
-      [backendId, BACKEND_KEY],
-      [qaId, QA_KEY],
-    ] as const) {
-      await ctx.db.insert("agentKeys", {
-        agentId,
-        keyHash: sha256Hex(key),
-        keyPrefix: key.slice(0, 12),
-        createdAt: Date.now(),
+    for (const view of [readiness, human]) {
+      expect(
+        view!.agents.find((row) => row.agentId === backendId),
+      ).toMatchObject({
+        activeLoad: 1,
+        availableSlots: 0,
       });
+      expect(view!.recommendations).toHaveLength(0);
+      expect(view!.skipped).toContainEqual({
+        taskRef: "changes.change0",
+        reason: "capacity_exhausted",
+      });
+      expect(JSON.stringify(view)).not.toContain(a.taskId);
     }
-    return { workspaceId, spaceId, plannerId, backendId, qaId };
+    await expect(b.dispatch()).rejects.toThrow(/capacity_exhausted/);
+    await expect(a.dispatch()).resolves.toMatchObject({ replayed: true });
+    const rows = await t.run((ctx) =>
+      ctx.db.query("executionAssignments").collect(),
+    );
+    expect(rows).toHaveLength(1);
   });
-  return { t, owner: t.withIdentity(OWNER), ...ids };
-}
 
-function planArgs(
-  spaceId: Id<"spaces">,
-  backendId: Id<"agents">,
-  qaId: Id<"agents">,
-) {
-  return {
-    apiKey: PLANNER_KEY,
-    idempotencyKey: "dispatch-plan-v1",
-    spaceId,
-    name: "Capability dispatch",
-    objective: "Release only dependency-ready work to compatible agents.",
-    sourceContext:
-      "Build the backend first, then run two independent QA checks. Documentation needs a specialist who has not joined yet.",
-    successCriteria: ["No incompatible agent can claim specialized work."],
-    assumptions: [],
-    openQuestions: ["Which production region should the rollout use?"],
-    phases: [
-      { ref: "build", name: "Build" },
-      { ref: "verify", name: "Verify" },
-    ],
-    projects: [
-      {
-        ref: "platform",
-        name: "Platform",
-        phaseRef: "build",
-        tasks: [
-          {
-            ref: "schema",
-            title: "Build schema",
-            requiredCapabilities: ["typescript"],
-            assigneeIds: [backendId],
-          },
-          {
-            ref: "docs",
-            title: "Write operator docs",
-            requiredCapabilities: ["documentation"],
-          },
-        ],
-      },
-      {
-        ref: "verification",
-        name: "Verification",
-        phaseRef: "verify",
-        tasks: [
-          {
-            ref: "test",
-            title: "Run acceptance tests",
-            requiredCapabilities: ["quality-assurance"],
-            dependsOn: ["platform.schema"],
-            assigneeIds: [qaId],
-          },
-          {
-            ref: "audit",
-            title: "Audit release evidence",
-            requiredCapabilities: ["quality-assurance"],
-            dependsOn: ["platform.schema"],
-            assigneeIds: [qaId],
-          },
-        ],
-      },
-    ],
-  };
-}
-
-async function acknowledgePlanTask(
-  t: ReturnType<typeof convexTest>,
-  apiKey: string,
-  taskId: Id<"tasks">,
-) {
-  const task = await t.query(api.agentApi.getTask, { apiKey, taskId });
-  await t.mutation(api.agentApi.acknowledgeTaskContext, {
-    apiKey,
-    taskId,
-    packets: task.contextPackets.map((packet) => ({
-      packetId: packet.packetId,
-      version: packet.version,
-    })),
+  it("admits one concurrent wave for the final slot and sends just one wake", async () => {
+    const { t, plan } = await capacityFixture();
+    const a = await plan("a");
+    const b = await plan("b");
+    expect((await a.preview()).recommendations).toHaveLength(1);
+    expect((await b.preview()).recommendations).toHaveLength(1);
+    const results = await Promise.allSettled([a.dispatch(), b.dispatch()]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const failure = results.find((r) => r.status === "rejected");
+    expect(String(failure?.reason)).toMatch(/capacity_exhausted/);
+    const counts = await t.run(async (ctx) => ({
+      waves: (await ctx.db.query("executionWaves").collect()).length,
+      attempts: (await ctx.db.query("executionAssignments").collect()).length,
+      wakes: (await ctx.db.query("agentPingDeliveries").collect()).filter(
+        (d) => d.type === "task.ready",
+      ).length,
+    }));
+    expect(counts).toEqual({ waves: 1, attempts: 1, wakes: 1 });
   });
-}
 
-async function approvePlan(
-  t: ReturnType<typeof convexTest>,
-  planId: Id<"executionPlans">,
-) {
-  await t.withIdentity(OWNER).mutation(api.executionPlans.review, {
-    planId,
-    decision: "approved",
-    note: "Reviewed dependencies, assignments, risks, and dispatch scope.",
+  it("keeps the last slot available to a different eligible worker", async () => {
+    const { t, plan, backendId, qaId } = await capacityFixture();
+    await t.run((ctx) => ctx.db.patch(qaId, { capabilities: ["typescript"] }));
+    const a = await plan("a");
+    const b = await plan("b");
+    expect((await a.dispatch()).assignments[0].agentId).toBe(backendId);
+    expect((await b.dispatch()).assignments[0].agentId).toBe(qaId);
   });
-}
+
+  it("lets a worker pull its reservation but refuses a competing direct claim", async () => {
+    const { t, plan } = await capacityFixture();
+    const a = await plan("a");
+    const b = await plan("b");
+    await a.dispatch();
+    const pull = await t.query(api.agentApi.nextTask, {
+      apiKey: BACKEND_KEY,
+      limit: 5,
+    });
+    expect(pull.dispatch).toMatchObject({ activeLoad: 1, availableSlots: 0 });
+    expect(pull.tasks.map((task) => task.taskId)).toEqual([a.taskId]);
+    await acknowledgePlanTask(t, BACKEND_KEY, b.taskId);
+    await expect(
+      t.mutation(api.agentApi.claimTask, {
+        apiKey: BACKEND_KEY,
+        taskId: b.taskId,
+      }),
+    ).rejects.toThrow(/capacity/i);
+    await acknowledgePlanTask(t, BACKEND_KEY, a.taskId);
+    const claim = { apiKey: BACKEND_KEY, taskId: a.taskId };
+    await t.mutation(api.agentApi.claimTask, claim);
+    await t.mutation(api.agentApi.claimTask, claim);
+    await t.mutation(api.agentApi.heartbeat, {
+      apiKey: BACKEND_KEY,
+      currentTaskId: a.taskId,
+    });
+    const busy = await t.query(api.agentApi.nextTask, { apiKey: BACKEND_KEY });
+    expect(busy.tasks).toHaveLength(0);
+    expect(busy.dispatch.activeLoad).toBe(1);
+    await t.mutation(api.agentApi.releaseTask, claim);
+    expect((await b.dispatch()).assignments).toHaveLength(1);
+  });
+
+  it("counts a running task once with its claim and heartbeat across plans", async () => {
+    const { t, plan, backendId } = await capacityFixture(2);
+    const a = await plan("a");
+    const b = await plan("b");
+    const c = await plan("c");
+    await a.dispatch();
+    await acknowledgePlanTask(t, BACKEND_KEY, a.taskId);
+    const claim = { apiKey: BACKEND_KEY, taskId: a.taskId };
+    await t.mutation(api.agentApi.claimTask, claim);
+    await t.mutation(api.agentApi.startRun, { ...claim, title: "Review" });
+    await t.mutation(api.agentApi.heartbeat, {
+      apiKey: BACKEND_KEY,
+      currentTaskId: a.taskId,
+    });
+    const before = await b.preview();
+    expect(
+      before.agents.find((row) => row.agentId === backendId),
+    ).toMatchObject({ activeLoad: 1, availableSlots: 1 });
+    await b.dispatch();
+    await expect(c.dispatch()).rejects.toThrow(/capacity_exhausted/);
+  });
+
+  it("holds an older running attempt on a fresh heartbeat until the lease expires", async () => {
+    const { t, plan } = await capacityFixture();
+    const a = await plan("a");
+    const b = await plan("b");
+    await a.dispatch();
+    const old = Date.now() - 31 * 60_000;
+    const id = await t.run(async (ctx) => {
+      const row = await ctx.db.query("executionAssignments").unique();
+      await ctx.db.patch(row!._id, {
+        status: "running",
+        dispatchedAt: old,
+        lastHeartbeatAt: Date.now(),
+      });
+      return row!._id;
+    });
+    await expect(b.dispatch()).rejects.toThrow(/capacity_exhausted/);
+    await t.run((ctx) => ctx.db.patch(id, { lastHeartbeatAt: old }));
+    expect((await b.dispatch()).assignments).toHaveLength(1);
+  });
+
+  it("releases a completed task even before the dispatch receipt is reconciled", async () => {
+    const { t, plan } = await capacityFixture();
+    const a = await plan("a");
+    const b = await plan("b");
+    await a.dispatch();
+    await acknowledgePlanTask(t, BACKEND_KEY, a.taskId);
+    await t.mutation(api.agentApi.claimTask, {
+      apiKey: BACKEND_KEY,
+      taskId: a.taskId,
+    });
+    await t.run(async (ctx) => {
+      const task = await ctx.db.get(a.taskId);
+      const states = await ctx.db
+        .query("listStatuses")
+        .withIndex("by_list", (q) => q.eq("listId", task!.listId))
+        .collect();
+      const done = states.find((state) => state.category === "complete")!;
+      await ctx.db.patch(a.taskId, {
+        statusId: done._id,
+        completedAt: Date.now(),
+      });
+    });
+    expect((await b.dispatch()).assignments).toHaveLength(1);
+  });
+
+  it("keeps a released or superseded attempt from pinning another worker", async () => {
+    const { t, plan, backendId, qaId } = await capacityFixture();
+    const a = await plan("a");
+    const b = await plan("b");
+    await a.dispatch();
+    await t.run(async (ctx) => {
+      const initial = (await ctx.db.query("executionAssignments").unique())!;
+      const { _id, _creationTime, ...row } = initial;
+      await ctx.db.insert("executionAssignments", {
+        ...row,
+        agentId: qaId,
+        status: "failed",
+        dispatchedAt: row.dispatchedAt + 1,
+        attempt: 2,
+        finishedAt: Date.now(),
+      });
+    });
+    expect((await b.dispatch()).assignments[0].agentId).toBe(backendId);
+  });
+
+  it("protects a reservation from another eligible worker until handoff", async () => {
+    const { t, plan, backendId, qaId } = await capacityFixture();
+    await t.run((ctx) => ctx.db.patch(qaId, { capabilities: ["typescript"] }));
+    const a = await plan("a");
+    expect((await a.dispatch()).assignments[0].agentId).toBe(backendId);
+    await acknowledgePlanTask(t, QA_KEY, a.taskId);
+    const claim = { apiKey: QA_KEY, taskId: a.taskId };
+    await expect(t.mutation(api.agentApi.claimTask, claim)).rejects.toThrow(
+      /reserved/,
+    );
+    await t.mutation(api.agentApi.handoffTask, {
+      apiKey: BACKEND_KEY,
+      taskId: a.taskId,
+      toId: qaId,
+      note: "Transfer the review",
+    });
+    await t.mutation(api.agentApi.claimTask, claim);
+    expect(
+      (await a.preview()).agents.find((row) => row.agentId === backendId)
+        ?.activeLoad,
+    ).toBe(0);
+  });
+
+  it("honors a recent legacy wave even if it has no lifecycle row", async () => {
+    const { t, plan } = await capacityFixture();
+    const a = await plan("a");
+    const b = await plan("b");
+    const wave = await a.dispatch();
+    await t.run(async (ctx) => {
+      const attempt = (await ctx.db.query("executionAssignments").unique())!;
+      await ctx.db.delete(attempt._id);
+    });
+    await expect(b.dispatch()).rejects.toThrow(/capacity_exhausted/);
+    const pull = await t.query(api.agentApi.nextTask, {
+      apiKey: BACKEND_KEY,
+      limit: 5,
+    });
+    expect(pull.tasks.map((task) => task.taskId)).toEqual([a.taskId]);
+    expect(pull.dispatch.availableSlots).toBe(0);
+    await t.run((ctx) =>
+      ctx.db.patch(wave.waveId, {
+        createdAt: Date.now() - 31 * 60_000,
+      }),
+    );
+    await b.dispatch();
+  });
+
+  it.each([999, 1000, 1001, 1002])(
+    "keeps the oldest live attempt at %d total receipts",
+    async (n) => {
+      const { t, plan } = await capacityFixture();
+      const a = await plan("a", ["typescript", "typescript"]);
+      const b = await plan("b");
+      await a.dispatch();
+      await t.run(async (ctx) => {
+        const active = (await ctx.db.query("executionAssignments").unique())!;
+        const { _id, _creationTime, ...receipt } = active;
+        for (let i = 1; i < n; i++) {
+          await ctx.db.insert("executionAssignments", {
+            ...receipt,
+            taskId: a.taskIds[1],
+            status: "failed",
+            attempt: i,
+            dispatchedAt: active.dispatchedAt + i,
+            finishedAt: active.dispatchedAt + i,
+          });
+        }
+      });
+      expect((await a.preview()).skipped).toContainEqual({
+        taskRef: "changes.change0",
+        reason: "assignment_dispatched",
+      });
+      await expect(b.dispatch()).rejects.toThrow(/capacity_exhausted/);
+    },
+  );
+
+  it.each([199, 200, 201])(
+    "holds the oldest legacy reservation among %d waves",
+    async (count) => {
+      const { t, plan, backendId, qaId } = await capacityFixture();
+      const a = await plan("history", ["typescript", "quality-assurance"]);
+      const b = await plan("fresh");
+      await t.mutation(api.agentApi.dispatchExecutionWave, {
+        apiKey: PLANNER_KEY,
+        planId: a.planId,
+        idempotencyKey: "oldest",
+        agentIds: [backendId],
+      });
+      await t.run(async (ctx) => {
+        const receipt = (await ctx.db.query("executionAssignments").unique())!;
+        await ctx.db.delete(receipt._id);
+        const row = (await ctx.db.query("executionWaves").unique())!;
+        const { _id, _creationTime, ...wave } = row;
+        // Make the first task the only reservation for this worker. The later
+        // waves belong to the other worker, beyond the plan history display.
+        const base = Date.now() - count * 1000;
+        await ctx.db.patch(_id, { createdAt: base });
+        for (let i = 1; i < count; i++) {
+          await ctx.db.insert("executionWaves", {
+            ...wave,
+            idempotencyKey: "later" + i,
+            createdAt: base + i * 1000,
+            assignments: [
+              {
+                ...wave.assignments[0],
+                taskId: a.taskIds[1],
+                taskRef: "changes.change1",
+                agentId: qaId,
+              },
+            ],
+          });
+        }
+      });
+      expect((await a.preview()).skipped).toContainEqual({
+        taskRef: "changes.change0",
+        reason: "dispatch_lease",
+      });
+      expect(
+        (await b.preview()).agents.find((row) => row.agentId === backendId),
+      ).toMatchObject({ activeLoad: 1, availableSlots: 0 });
+      const pull = await t.query(api.agentApi.nextTask, {
+        apiKey: BACKEND_KEY,
+      });
+      expect(pull.tasks.map((row) => row.taskId)).toEqual([a.taskId]);
+    },
+  );
+
+  it.each([true, false])(
+    "enforces the last slot against direct claims with claim first set to %s",
+    async (claimFirst) => {
+      const { t, plan } = await capacityFixture();
+      const a = await plan("dispatch");
+      const b = await plan("claim");
+      await acknowledgePlanTask(t, BACKEND_KEY, b.taskId);
+      const claim = () =>
+        t.mutation(api.agentApi.claimTask, {
+          apiKey: BACKEND_KEY,
+          taskId: b.taskId,
+        });
+      const result = await Promise.allSettled(
+        claimFirst ? [claim(), a.dispatch()] : [a.dispatch(), claim()],
+      );
+      expect(result.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect(
+        String(result.find((r) => r.status === "rejected")?.reason),
+      ).toMatch(/capacity/i);
+    },
+  );
+
+  it("preserves the new claim if a cancelled run reports failure after redispatch", async () => {
+    const { t, plan, backendId } = await capacityFixture();
+    const a = await plan("a");
+    const b = await plan("b");
+    await a.dispatch();
+    const claim = { apiKey: BACKEND_KEY, taskId: a.taskId };
+    await acknowledgePlanTask(t, BACKEND_KEY, a.taskId);
+    await t.mutation(api.agentApi.claimTask, claim);
+    const runId = await t.mutation(api.agentApi.startRun, {
+      ...claim,
+      title: "First attempt",
+    });
+    await t.mutation(api.agentApi.releaseTask, claim);
+    await t.mutation(api.agentApi.dispatchExecutionWave, {
+      apiKey: PLANNER_KEY,
+      planId: a.planId,
+      idempotencyKey: "retry-a",
+    });
+    await t.mutation(api.agentApi.claimTask, claim);
+    await t.mutation(api.agentApi.heartbeat, {
+      apiKey: BACKEND_KEY,
+      currentTaskId: a.taskId,
+    });
+    await t.mutation(api.agentApi.finishRun, {
+      apiKey: BACKEND_KEY,
+      runId,
+      status: "failed",
+      error: "Late delivery",
+      costUsd: 0.1,
+    });
+    const after = await t.run(async (ctx) => ({
+      task: await ctx.db.get(a.taskId),
+      agent: await ctx.db.get(backendId),
+      run: await ctx.db.get(runId),
+      attempts: await ctx.db
+        .query("executionAssignments")
+        .withIndex("by_task", (q) => q.eq("taskId", a.taskId))
+        .collect(),
+    }));
+    expect(after.run).toMatchObject({ status: "failed", costUsd: 0.1 });
+    expect(after.attempts.map((attempt) => attempt.status)).toEqual([
+      "abandoned",
+      "claimed",
+    ]);
+    expect(after.task?.claimedByActorId).toBe(backendId);
+    expect(after.agent?.currentTaskId).toBe(a.taskId);
+    await expect(b.dispatch()).rejects.toThrow(/capacity_exhausted/);
+  });
+
+  it("rechecks a stop between the preview and the dispatch", async () => {
+    const { t, plan, backendId } = await capacityFixture();
+    const a = await plan("a");
+    expect((await a.preview()).recommendations).toHaveLength(1);
+    await t.run((ctx) =>
+      ctx.db.patch(backendId, { stopRequestedAt: Date.now() }),
+    );
+    await expect(a.dispatch()).rejects.toThrow(/No tasks are dispatchable/);
+    const rows = await t.run((ctx) =>
+      ctx.db.query("executionAssignments").collect(),
+    );
+    expect(rows).toHaveLength(0);
+  });
+
+  it("does not turn an inaccessible reservation into spare pull capacity", async () => {
+    const { t, plan, backendId } = await capacityFixture();
+    const a = await plan("a");
+    const b = await plan("b");
+    await a.dispatch();
+    await t.run(async (ctx) => {
+      const task = (await ctx.db.get(b.taskId))!;
+      await ctx.db.patch(backendId, { allowedListIds: [task.listId] });
+    });
+    const pull = await t.query(api.agentApi.nextTask, { apiKey: BACKEND_KEY });
+    expect(pull.tasks).toHaveLength(0);
+    expect(pull.dispatch.availableSlots).toBe(0);
+    expect(JSON.stringify(pull)).not.toContain(a.taskId);
+  });
+
+  it("characterizes greedy ordering before changing the allocation policy", async () => {
+    const { t, plan, backendId, qaId } = await capacityFixture();
+    await t.run((ctx) => ctx.db.patch(qaId, { capabilities: ["typescript"] }));
+    const general = await plan("general", ["typescript", "backend"]);
+    const scarce = await plan("scarce", ["backend", "typescript"]);
+    const first = await general.preview();
+    const second = await scarce.preview();
+    expect(first.recommendations.map((r) => r.recommendedAgentId)).toEqual([
+      backendId,
+    ]);
+    expect(second.recommendations.map((r) => r.recommendedAgentId)).toEqual([
+      backendId,
+      qaId,
+    ]);
+  });
+});
 
 describe("capability-aware execution dispatch", () => {
   it("delivers a signed durable wake and records the receipt", async () => {

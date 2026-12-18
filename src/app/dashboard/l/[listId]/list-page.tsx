@@ -1,5 +1,6 @@
 "use client";
 
+import { PlanWork } from "@/components/dashboard/plan-work";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -309,6 +310,7 @@ export function ListPage({
             {filtersApply && (
               <FilterBar activeFlags={activeFlags} priority={priorityFilter} />
             )}
+            <PlanWork listId={list._id} tasks={allTop} />
             <BlueprintQuickCreate listId={list._id} />
           </div>
         </div>

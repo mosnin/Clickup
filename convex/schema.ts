@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { commitmentTables } from "./commitmentSchema";
 import { buzzTables } from "./buzz/_tables";
 import { buzzNotificationTables } from "./buzz/notifications";
 import { buzzReminderTables } from "./buzz/reminders";
@@ -28,6 +29,7 @@ import { buzzBridgeTables } from "./buzz/bridge";
 // convex/_authz.ts — every read/write that touches a list/task/folder/space
 // resolves up the chain to a workspace+membership or a personal-space owner.
 export default defineSchema({
+  ...commitmentTables,
   users: defineTable({
     clerkId: v.string(),
     email: v.string(),
@@ -523,6 +525,9 @@ export default defineSchema({
     .index("by_task_and_field", ["taskId", "fieldId"]),
 
   tasks: defineTable({
+    executionRecovery: v.optional(v.union(v.literal("pending"),v.literal("cancelled"),v.literal("queued"))),
+    executionTargetId: v.optional(v.id("agents")),
+    executionHoldId: v.optional(v.id("executionEffects")),
     listId: v.id("lists"),
     title: v.string(),
     description: v.optional(v.string()),
@@ -947,11 +952,88 @@ export default defineSchema({
     .index("by_workspace", ["workspaceId", "createdAt"])
     .index("by_agent_key", ["createdByAgentId", "idempotencyKey"]),
 
+  executionEffects: defineTable({
+    workspaceId: v.id("workspaces"),
+    handoffId: v.id("executionHandoffs"),
+    taskId: v.id("tasks"),
+    assignmentId: v.id("executionAssignments"),
+    generation: v.number(),
+    sequence: v.number(),
+    actionKey: v.string(),
+    action: v.string(),
+    revision: v.number(),
+    requestDigest: v.string(),
+    receiver: v.string(),
+    reference: v.optional(v.string()),
+    invalidatedSequence: v.optional(v.number()),
+    state: v.union(
+      v.literal("awaiting"),
+      v.literal("unknown"),
+      v.literal("absent"),
+      v.literal("settled"),
+    ),
+    createdAt: v.number(),
+    nextCheckAt: v.optional(v.number()),
+  })
+    .index("by_check", ["workspaceId","nextCheckAt"])
+    .index("by_task_state",["taskId","state"])
+    .index("by_action", ["actionKey"])
+    .index("by_receipt", ["workspaceId", "receiver", "reference"]),
+  executionEffectEvents: defineTable({
+    effectId: v.id("executionEffects"),
+    assignmentId: v.id("executionAssignments"),
+    generation: v.number(),
+    sequence: v.number(),
+    event: v.union(
+      v.literal("intended"),
+      v.literal("unknown"),
+      v.literal("confirmed"),
+      v.literal("settled"),
+      v.literal("absent"),
+    ),
+    reference: v.optional(v.string()),
+    invalidatedSequence: v.optional(v.number()),
+    at: v.number(),
+  }).index("by_effect", ["effectId"]),
+  executionHandoffs: defineTable({
+    nextReviewAt: v.optional(v.number()),
+    cancelledAt: v.optional(v.number()),
+    reviewRequired: v.optional(v.boolean()),
+    directive: v.optional(v.object({
+      requestId:v.string(), generation:v.number(), decision:v.union(v.literal("cancel"),v.literal("reassign")),
+      to:v.optional(v.id("agents")), requestedAt:v.number(), handledAt:v.optional(v.number()),
+    })),
+    workspaceId: v.id("workspaces"),
+    planId: v.id("executionPlans"),
+    taskId: v.id("tasks"),
+    origin: v.object({
+      kind: v.union(v.literal("plan"), v.literal("procedure")),
+      installation: v.string(),
+      run: v.string(),
+      visit: v.string(),
+      responsibility: v.string(),
+    }),
+    key: v.string(),
+    requestDigest: v.string(),
+    dispatcher: v.literal("operate"),
+    dueAt: v.optional(v.number()),
+    createdAt: v.number(),
+    generation: v.number(),
+    currentAssignmentId: v.optional(v.id("executionAssignments")),
+    workerId: v.optional(v.id("agents")),
+  })
+    .index("by_review", ["workspaceId", "nextReviewAt"])
+    .index("by_origin", ["workspaceId", "key"])
+    .index("by_task", ["taskId"]),
+
   // Mutable lifecycle receipt for every immutable wave assignment. This is
   // the execution control plane: it proves whether dispatched work was
   // claimed, actually started, finished with evidence, failed, or was
   // abandoned and made safe to retry.
   executionAssignments: defineTable({
+    planRevision: v.optional(v.number()),
+    handoffId: v.optional(v.id("executionHandoffs")),
+    generation: v.optional(v.number()),
     workspaceId: v.id("workspaces"),
     planId: v.id("executionPlans"),
     waveId: v.id("executionWaves"),
@@ -1001,6 +1083,7 @@ export default defineSchema({
     .index("by_wave", ["waveId"])
     .index("by_task", ["taskId", "dispatchedAt"])
     .index("by_agent", ["agentId", "dispatchedAt"])
+    .index("by_workspace_agent_status", ["workspaceId", "agentId", "status"])
     .index("by_run", ["runId"]),
 
   // Durable wake delivery for every direct agent notification. A configured
@@ -1064,6 +1147,9 @@ export default defineSchema({
       "acknowledgedAt",
       "createdAt",
     ])
+    // Convex appends _creationTime. Recovery follows insertion order even
+    // when multiple wakes share a timestamp or an older event arrives late.
+    .index("by_agent_arrival", ["agentId", "acknowledgedAt"])
     .index("by_workspace", ["workspaceId", "createdAt"])
     .index("by_status", ["status", "createdAt"]),
 
@@ -1122,6 +1208,7 @@ export default defineSchema({
   // Each rule is a single (trigger, action) pair; users compose multiple
   // rules to model anything more complex.
   listAutomations: defineTable({
+    authorizedByClerkId: v.optional(v.string()),
     listId: v.id("lists"),
     trigger: v.union(
       v.literal("task_created"),
@@ -1822,6 +1909,8 @@ export default defineSchema({
   // The gate is unchanged. Nothing here can complete a task; approving does,
   // and only a human can approve.
   pendingEffects: defineTable({
+    assignmentId: v.optional(v.id("executionAssignments")),
+    runId: v.optional(v.id("agentRuns")),
     // The visibility boundary, mirrored from the agent — the same pair
     // agentWallets and embeddings key off, so "everything waiting on me" is an
     // index range per scope rather than a walk over every task in existence.
@@ -2359,6 +2448,7 @@ export default defineSchema({
     narratedAt: v.optional(v.number()),
   })
     .index("by_agent", ["agentId"])
+    .index("by_agent_task_status", ["agentId", "taskId", "status"])
     .index("by_task", ["taskId"]),
 
   // API keys for agents. We store only a SHA-256 hash — the plaintext key
@@ -2594,6 +2684,7 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_scope", ["scopeType", "scopeId", "createdAt"])
+    .index("by_subject_change", ["entityType", "entityId", "type"])
     .index("by_actor", ["actorType", "actorId"]),
 
   // Topic threads for agent↔agent (and agent↔human) discussion that

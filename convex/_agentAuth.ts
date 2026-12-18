@@ -119,6 +119,112 @@ function utcMinute(): string {
   return new Date().toISOString().slice(0, 16);
 }
 
+async function requireSpendAvailable(
+  ctx: MutationCtx | QueryCtx,
+  agent: Doc<"agents">,
+) {
+  const db = ctx.db;
+  // ── Spend ceilings ──────────────────────────────────────────────────
+  //
+  // Money was the one budget that was charted and never enforced: writes
+  // were counted, bursts were capped, and an agent could burn hundreds of
+  // dollars of tokens inside three mutations. Two ceilings, because they
+  // answer two different questions — "has this agent run away" and "has
+  // my FLEET run away", and an agency owner only ever asks the second.
+  //
+  // It is a CIRCUIT BREAKER, not a pre-authorization. Cost is known when
+  // a run finishes, never before an action starts, so the honest contract
+  // is "you have already spent past your ceiling today, so you get no
+  // further actions" — the next action is refused, not the one that
+  // crossed the line. That is also why recording spend (finish_run) must
+  // never itself be blocked by these: the money is already gone, and
+  // refusing to write it down would only hide it.
+  //
+  // Self-reported input is a real limit on what this can promise. It
+  // binds an honest agent completely and makes a dishonest one visible
+  // (runs finishing with no cost attached is a fact somebody can read).
+  // It is a safety rail, not a security boundary, and calling it anything
+  // else would be a lie told to whoever sets the number.
+  //
+  // Checked BEFORE the daily/burst counters for the same reason the
+  // credits check is: a refusal must not burn budget.
+  const spendDay = utcDay();
+  const agentSpendLimit = agent.dailySpendUsdLimit;
+  if (agentSpendLimit !== undefined) {
+    const usageRow = await db
+      .query("agentUsage")
+      .withIndex("by_agent_day", (q) =>
+        q.eq("agentId", agent._id).eq("day", spendDay),
+      )
+      .unique();
+    const spent = usageRow?.spendUsd ?? 0;
+    if (spent >= agentSpendLimit) {
+      throw new ConvexError(
+        `Daily spend ceiling reached ($${spent.toFixed(2)} of ` +
+          `$${agentSpendLimit.toFixed(2)}). This agent stops here until ` +
+          `tomorrow, or until a human raises its limit.`,
+      );
+    }
+  }
+
+  const scopeWallet = await db
+    .query("agentWallets")
+    .withIndex("by_scope", (q) =>
+      q.eq("scopeType", agent.parentType).eq("scopeId", agent.parentId),
+    )
+    .unique();
+  if (scopeWallet?.dailySpendUsdLimit !== undefined) {
+    // A counter from an older day is zero, not stale: the roll is read
+    // rather than swept, so no cron is load-bearing for a money ceiling.
+    const fleetSpent =
+      scopeWallet.spendDay === spendDay
+        ? (scopeWallet.spendUsdToday ?? 0)
+        : 0;
+    if (fleetSpent >= scopeWallet.dailySpendUsdLimit) {
+      throw new ConvexError(
+        `Fleet daily spend ceiling reached ($${fleetSpent.toFixed(2)} of ` +
+          `$${scopeWallet.dailySpendUsdLimit.toFixed(2)}). Every agent in ` +
+          `this space stops here until tomorrow, or until a human raises ` +
+          `the limit.`,
+      );
+    }
+  }
+}
+
+function actionLimit(agent: Doc<"agents">, complimentary: boolean) {
+  // Complimentary scopes default to the staff ceiling. An explicit
+  // per-agent budget still wins when it is *lower* (a human throttling
+  // one agent); it cannot raise the circuit breaker.
+  const requested = agent.dailyActionLimit ?? (
+    complimentary ? ADMIN_DAILY_ACTION_LIMIT : DEFAULT_DAILY_ACTION_LIMIT
+  );
+  const limit = complimentary
+    ? Math.min(requested, ADMIN_DAILY_ACTION_LIMIT)
+    : requested;
+  return limit;
+}
+
+// Revalidate a previously submitted operation without charging the agent
+// twice or retaining the original API key in a scheduled or pending row.
+export async function requireDeferredWriteAccess(
+  ctx: MutationCtx,
+  agent: Doc<"agents">,
+  listId: Id<"lists">,
+) {
+  if (agent.status !== "active" || agent.role === "readonly" || agent.stopRequestedAt !== undefined)
+    throw new ConvexError("Agent no longer authorized to write");
+  await assertAgentScopeNotHeld(ctx, agent);
+  await requireListAccessForAgent(ctx, listId, agent);
+  await requireSpendAvailable(ctx, agent);
+  const complimentary = await isComplimentaryScope(ctx, agent.parentType, agent.parentId);
+  const day = utcDay();
+  const usage = await ctx.db.query("agentUsage")
+    .withIndex("by_agent_day", q => q.eq("agentId", agent._id).eq("day", day))
+    .unique();
+  if ((usage?.count ?? 0) >= actionLimit(agent, complimentary))
+    throw new ConvexError("Daily action budget exhausted");
+}
+
 async function assertAgentScopeNotHeld(
   ctx: QueryCtx | MutationCtx,
   agent: Doc<"agents">,
@@ -301,71 +407,7 @@ export async function requireAgentByKey(
         );
       }
 
-      // ── Spend ceilings ──────────────────────────────────────────────────
-      //
-      // Money was the one budget that was charted and never enforced: writes
-      // were counted, bursts were capped, and an agent could burn hundreds of
-      // dollars of tokens inside three mutations. Two ceilings, because they
-      // answer two different questions — "has this agent run away" and "has
-      // my FLEET run away", and an agency owner only ever asks the second.
-      //
-      // It is a CIRCUIT BREAKER, not a pre-authorization. Cost is known when
-      // a run finishes, never before an action starts, so the honest contract
-      // is "you have already spent past your ceiling today, so you get no
-      // further actions" — the next action is refused, not the one that
-      // crossed the line. That is also why recording spend (finish_run) must
-      // never itself be blocked by these: the money is already gone, and
-      // refusing to write it down would only hide it.
-      //
-      // Self-reported input is a real limit on what this can promise. It
-      // binds an honest agent completely and makes a dishonest one visible
-      // (runs finishing with no cost attached is a fact somebody can read).
-      // It is a safety rail, not a security boundary, and calling it anything
-      // else would be a lie told to whoever sets the number.
-      //
-      // Checked BEFORE the daily/burst counters for the same reason the
-      // credits check is: a refusal must not burn budget.
-      const spendDay = utcDay();
-      const agentSpendLimit = agent.dailySpendUsdLimit;
-      if (agentSpendLimit !== undefined) {
-        const usageRow = await db
-          .query("agentUsage")
-          .withIndex("by_agent_day", (q) =>
-            q.eq("agentId", agent._id).eq("day", spendDay),
-          )
-          .unique();
-        const spent = usageRow?.spendUsd ?? 0;
-        if (spent >= agentSpendLimit) {
-          throw new ConvexError(
-            `Daily spend ceiling reached ($${spent.toFixed(2)} of ` +
-              `$${agentSpendLimit.toFixed(2)}). This agent stops here until ` +
-              `tomorrow, or until a human raises its limit.`,
-          );
-        }
-      }
-
-      const scopeWallet = await db
-        .query("agentWallets")
-        .withIndex("by_scope", (q) =>
-          q.eq("scopeType", agent.parentType).eq("scopeId", agent.parentId),
-        )
-        .unique();
-      if (scopeWallet?.dailySpendUsdLimit !== undefined) {
-        // A counter from an older day is zero, not stale: the roll is read
-        // rather than swept, so no cron is load-bearing for a money ceiling.
-        const fleetSpent =
-          scopeWallet.spendDay === spendDay
-            ? (scopeWallet.spendUsdToday ?? 0)
-            : 0;
-        if (fleetSpent >= scopeWallet.dailySpendUsdLimit) {
-          throw new ConvexError(
-            `Fleet daily spend ceiling reached ($${fleetSpent.toFixed(2)} of ` +
-              `$${scopeWallet.dailySpendUsdLimit.toFixed(2)}). Every agent in ` +
-              `this space stops here until tomorrow, or until a human raises ` +
-              `the limit.`,
-          );
-        }
-      }
+      await requireSpendAvailable(ctx, agent);
 
       // x402 metered credits. When platform metering is enabled, each write
       // action consumes credits from the agent's scope wallet. This runs
@@ -439,15 +481,7 @@ export async function requireAgentByKey(
           q.eq("agentId", agent._id).eq("day", day),
         )
         .unique();
-      // Complimentary scopes default to the staff ceiling. An explicit
-      // per-agent budget still wins when it is *lower* (a human throttling
-      // one agent); it cannot raise the circuit breaker.
-      const requested = agent.dailyActionLimit ?? (
-        complimentary ? ADMIN_DAILY_ACTION_LIMIT : DEFAULT_DAILY_ACTION_LIMIT
-      );
-      const limit = complimentary
-        ? Math.min(requested, ADMIN_DAILY_ACTION_LIMIT)
-        : requested;
+      const limit = actionLimit(agent, complimentary);
       const burstLimit = complimentary
         ? ADMIN_BURST_LIMIT_PER_MINUTE
         : BURST_LIMIT_PER_MINUTE;

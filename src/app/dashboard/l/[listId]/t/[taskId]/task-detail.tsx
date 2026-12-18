@@ -1,5 +1,6 @@
 "use client";
 
+import { PlanWork } from "@/components/dashboard/plan-work";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import type { JiggiconHandle } from "jiggicons-react";
@@ -39,6 +40,7 @@ import { fromDateInputValue, toDateInputValue } from "@/lib/dates";
 import { useToast } from "@/components/toast";
 import { motion } from "@/components/motion";
 import { TaskContext } from "@/components/dashboard/task-context";
+import { CommitmentPanel } from "@/components/dashboard/commitment-panel";
 import { TaskDecisions } from "@/components/dashboard/task-decisions";
 import { TaskGates } from "@/components/dashboard/task-gates";
 import { TaskContextPanel } from "@/components/dashboard/task-context-panel";
@@ -389,6 +391,8 @@ function TaskEditor({
               standing brief, the same pinned docs get_task hands an agent. */}
           <TaskContext taskId={task._id} listId={listId} />
           <TaskContextPanel listId={listId} />
+          <PlanWork source={{ kind: "task", id: task._id }} />
+          <CommitmentPanel source={{kind:"task",id:task._id}} />
           <TaskDecisions taskId={task._id} listId={listId} />
           <AttachedPages targetType="task" targetId={task._id} />
           <RevisionsPanel parentType="task" parentId={task._id} />

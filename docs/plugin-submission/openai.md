@@ -18,8 +18,8 @@ GPT, local MCP entry, personal marketplace, or one-user connector.
 | Authentication | `OAuth 2.1 authorization code with S256 PKCE, dynamic client registration, directory-host redirect allowlist (ChatGPT / Claude / loopback, enforced on every use), official-host resource binding (apex and www are one audience), rotating refresh tokens with reuse-detected family revocation, revocation, OpenID discovery, and verified-email UserInfo.` |
 | Package directory | `plugins/operate` |
 | Upload artifact | `artifacts/operate-plugin-1.22.0.zip` |
-| SHA-256 | `e5b9637349dda446cdd2092c797c0667b190aa61129ee498c7bf2510a7d4df7a` |
-| Compressed size | `11,467 bytes` |
+| SHA-256 | `869ae95bac004ef144b7e78ae3419fa46a1a10a59cdcdb3c4f49418ad7b347e5` |
+| Compressed size | `12,083 bytes` |
 | Generated tool metadata | `chatgpt-app-submission.json` |
 
 The submitter needs Apps Management **Write** permission (`api.apps.write`), a

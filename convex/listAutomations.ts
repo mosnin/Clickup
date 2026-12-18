@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
-import { requireListAccess } from "./_authz";
+import { canAccessSpace, getSpaceForList, requireListAccess } from "./_authz";
 import { isGatedFor, supersedeOnLeave } from "./_gates";
 
 const triggerValidator = v.union(
@@ -47,8 +47,9 @@ export const create = mutation({
     action: actionValidator,
   },
   handler: async (ctx, args) => {
-    await requireListAccess(ctx, args.listId);
+    const { identity } = await requireListAccess(ctx, args.listId);
     return await ctx.db.insert("listAutomations", {
+      authorizedByClerkId: identity.subject,
       listId: args.listId,
       trigger: args.trigger,
       action: args.action,
@@ -68,8 +69,8 @@ export const update = mutation({
   handler: async (ctx, args) => {
     const auto = await ctx.db.get(args.automationId);
     if (!auto) throw new ConvexError("Automation not found");
-    await requireListAccess(ctx, auto.listId);
-    const patch: Record<string, unknown> = {};
+    const { identity } = await requireListAccess(ctx, auto.listId);
+    const patch: Record<string, unknown> = { authorizedByClerkId: identity.subject };
     if (args.trigger !== undefined) patch.trigger = args.trigger;
     if (args.action !== undefined) patch.action = args.action;
     if (args.enabled !== undefined) patch.enabled = args.enabled;
@@ -101,14 +102,25 @@ export async function applyAutomations(
     .withIndex("by_list", (q) => q.eq("listId", task.listId))
     .collect();
 
+  if (!rules.length) return;
+  const list = await ctx.db.get(task.listId);
+  const space = list && await getSpaceForList(ctx, list);
+  if (!space || space.archivedAt !== undefined) return;
+  const eligible = async (subject: string) => {
+    if (!await canAccessSpace(ctx, space, { subject })) return false;
+    const user = await ctx.db.query("users").withIndex("by_clerk_id",
+      q => q.eq("clerkId", subject)).first();
+    return user?.suspendedAt === undefined && user?.erasedAt === undefined;
+  };
   let working = task;
   for (const rule of rules) {
     if (!rule.enabled || rule.trigger !== trigger) continue;
+    if (rule.authorizedByClerkId && !await eligible(rule.authorizedByClerkId)) continue;
     const patch: Record<string, unknown> = {};
     switch (rule.action.kind) {
       case "assign_user": {
         const cid = rule.action.clerkId;
-        if (!working.assigneeClerkIds.includes(cid)) {
+        if (!working.assigneeClerkIds.includes(cid) && await eligible(cid)) {
           patch.assigneeClerkIds = [...working.assigneeClerkIds, cid];
         }
         break;
@@ -127,6 +139,11 @@ export async function applyAutomations(
         if (
           status &&
           status.listId === working.listId &&
+          !working.executionHoldId && !working.executionRecovery &&
+          !((status.category === "complete" || status.category === "closed") &&
+            ((working.requiresApproval && working.approvedAt === undefined) ||
+             working.callApproval !== undefined || working.blockedByTaskIds?.length ||
+             working.stepGateStatusId)) &&
           !(await isGatedFor(ctx, working, status._id))
         ) {
           if (working.statusId !== status._id) {

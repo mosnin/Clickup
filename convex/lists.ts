@@ -15,6 +15,7 @@ import { seedDefaultStatuses } from "./listStatuses";
 import { deleteMilestonesForList } from "./milestones";
 import { deleteContextPacketsForList } from "./contextPackets";
 import { deleteDecisionsForList } from "./decisions";
+import { requireExecutionWrite } from "./executionAuthority";
 import { cleanupTaskArtifacts } from "./tasks";
 
 const parentTypeValidator = v.union(
@@ -518,6 +519,7 @@ export async function removeListCore(
       .withIndex("by_list", (q) => q.eq("listId", list._id))
       .collect();
     for (const t of tasks) {
+      await requireExecutionWrite(ctx, t, actor, "delete");
       await cleanupTaskArtifacts(ctx, t._id);
       await ctx.db.delete(t._id);
     }
