@@ -214,6 +214,34 @@ describe("private spaces stay private on aggregate reads", () => {
     }
   });
 
+  it("the activity feed is not crowded out by private work", async () => {
+    const { t, workspaceId, secretListId, secretTaskId } = await seed();
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 30; i++) {
+        await ctx.db.insert("events", {
+          scopeType: "workspace",
+          scopeId: workspaceId,
+          type: "task.updated",
+          actorType: "user",
+          actorId: CREATOR.subject,
+          actorName: "Creator",
+          entityType: "task",
+          entityId: secretTaskId,
+          entityTitle: `${SECRET} task`,
+          listId: secretListId,
+          createdAt: Date.now() + 1000 + i,
+        });
+      }
+    });
+    const feed = await t.withIdentity(MEMBER).query(api.events.feed, {
+      scopeType: "workspace",
+      scopeId: workspaceId,
+      limit: 10,
+    });
+    expect(JSON.stringify(feed)).not.toContain(SECRET);
+    expect(JSON.stringify(feed)).toContain("Zephyr kickoff");
+  });
+
   it("the activity feed after the private list is deleted", async () => {
     const { t, workspaceId, secretListId } = await seed();
     await t.withIdentity(CREATOR).mutation(api.lists.remove, { listId: secretListId });

@@ -4,7 +4,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { canAccessSpace, getSpaceForList } from "./_authz";
-import { visibleEvents } from "./_eventAccess";
+import { eventVisibility, takeVisible } from "./_eventAccess";
 import type { Actor } from "./_agentAuth";
 import { ADMETOS_EVENT_TYPES, admetosBusConfig } from "./_admetosBus";
 import { admetosAgentProofFor } from "./_admetosAgentProof";
@@ -206,6 +206,8 @@ export async function userActor(
 // ── Human-facing feed ──────────────────────────────────────────────────
 
 const MAX_FEED = 100;
+// The most events one feed read looks at per scope to find visible ones.
+const FEED_SCAN = 1000;
 
 // Activity feed across everything the current user can see: their personal
 // scope plus every workspace they belong to. Optionally narrowed to one
@@ -310,24 +312,29 @@ export const feed = query({
       ];
     }
 
-    const chunks = await Promise.all(
-      scopes.map((s) =>
-        ctx.db
-          .query("events")
-          .withIndex("by_scope", (q) =>
-            q.eq("scopeType", s.scopeType).eq("scopeId", s.scopeId),
-          )
-          .order("desc")
-          .take(limit),
-      ),
-    );
     // Membership is not access to a workspace's private spaces, and an event
-    // carries its subject's title and payload.
-    const visible = await visibleEvents(
-      ctx,
-      identity.subject,
-      chunks.flat().sort((a, b) => b.createdAt - a.createdAt),
-    );
-    return visible.slice(0, limit);
+    // carries its subject's title and payload, so each scope is read until it
+    // has `limit` events this person may see (bounded by FEED_SCAN).
+    const visible = eventVisibility(ctx, identity.subject);
+    const chunks: Doc<"events">[][] = [];
+    for (const s of scopes) {
+      chunks.push(
+        await takeVisible(
+          visible,
+          ctx.db
+            .query("events")
+            .withIndex("by_scope", (q) =>
+              q.eq("scopeType", s.scopeType).eq("scopeId", s.scopeId),
+            )
+            .order("desc"),
+          limit,
+          FEED_SCAN,
+        ),
+      );
+    }
+    return chunks
+      .flat()
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
   },
 });

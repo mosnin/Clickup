@@ -13,7 +13,7 @@ import {
   requireListAccess,
   requireTaskAccess,
 } from "./_authz";
-import { visibleEvents } from "./_eventAccess";
+import { eventVisibility, takeVisible } from "./_eventAccess";
 import { DEFAULT_DAILY_ACTION_LIMIT } from "./_agentAuth";
 import { assertCanCreateAgent } from "./_adminEntitlements";
 import { validateWebhookUrl } from "./webhooks";
@@ -331,16 +331,16 @@ export const detail = query({
 
     // An agent works wherever its own governance lets it, private spaces
     // included; whoever reads its page sees only what they could open.
-    const events = await visibleEvents(
-      ctx,
-      subject,
-      await ctx.db
+    const events = await takeVisible(
+      eventVisibility(ctx, subject),
+      ctx.db
         .query("events")
         .withIndex("by_actor", (q) =>
           q.eq("actorType", "agent").eq("actorId", agentId),
         )
-        .order("desc")
-        .take(50),
+        .order("desc"),
+      50,
+      1000,
     );
 
     const deliveries = await ctx.db

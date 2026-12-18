@@ -160,3 +160,25 @@ export async function visibleEvents(
   for (const e of events) if (await visible(e)) out.push(e);
   return out;
 }
+
+/**
+ * Up to `want` events this person may see, read in order from `rows` and
+ * looking at no more than `maxScan` of them. Events they may not see would
+ * otherwise use up a fixed window and hide older history they can see; the
+ * bound keeps a scope full of private work from costing an unbounded read.
+ */
+export async function takeVisible(
+  visible: EventVisibility,
+  rows: AsyncIterable<Doc<"events">>,
+  want: number,
+  maxScan: number,
+): Promise<Doc<"events">[]> {
+  const out: Doc<"events">[] = [];
+  if (want <= 0) return out;
+  let read = 0;
+  for await (const e of rows) {
+    if (await visible(e)) out.push(e);
+    if (out.length >= want || ++read >= maxScan) break;
+  }
+  return out;
+}
