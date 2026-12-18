@@ -249,6 +249,38 @@ describe("private spaces stay private on aggregate reads", () => {
     expect(JSON.stringify(feed)).toContain("Zephyr kickoff");
   });
 
+  it("Home and an activity panel are not crowded out by private work", async () => {
+    const { t, workspaceId, secretListId, secretTaskId } = await seed();
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 510; i++) {
+        await ctx.db.insert("events", {
+          scopeType: "workspace",
+          scopeId: workspaceId,
+          type: "task.updated",
+          actorType: "user",
+          actorId: CREATOR.subject,
+          actorName: "Creator",
+          entityType: "task",
+          entityId: secretTaskId,
+          entityTitle: `${SECRET} task`,
+          listId: secretListId,
+          createdAt: Date.now() + 1000 + i,
+        });
+      }
+    });
+    const home = await t.withIdentity(MEMBER).query(api.homeOverview.get, {});
+    expect(JSON.stringify(home?.ticker)).toContain("Zephyr kickoff");
+    expect(JSON.stringify(home)).not.toContain(SECRET);
+
+    const panel = await t.withIdentity(MEMBER).query(api.dataStream.resolve, {
+      scopeType: "workspace",
+      scopeId: workspaceId,
+      query: { from: "activity", limit: 60 },
+    });
+    expect(JSON.stringify(panel.rows)).toContain("Zephyr kickoff");
+    expect(JSON.stringify(panel.rows)).not.toContain(SECRET);
+  });
+
   it("the activity feed after the private list is deleted", async () => {
     const { t, workspaceId, secretListId } = await seed();
     await t.withIdentity(CREATOR).mutation(api.lists.remove, { listId: secretListId });

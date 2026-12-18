@@ -149,18 +149,6 @@ export function eventVisibility(
   };
 }
 
-/** The events a person may see, in the order given. */
-export async function visibleEvents(
-  ctx: QueryCtx | MutationCtx,
-  subject: string,
-  events: Doc<"events">[],
-): Promise<Doc<"events">[]> {
-  const visible = eventVisibility(ctx, subject);
-  const out: Doc<"events">[] = [];
-  for (const e of events) if (await visible(e)) out.push(e);
-  return out;
-}
-
 /**
  * Up to `want` events this person may see, read in order from `rows` and
  * looking at no more than `maxScan` of them. Events they may not see would

@@ -3,7 +3,7 @@ import { query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { visibleSpaces } from "./_authz";
-import { eventVisibility } from "./_eventAccess";
+import { eventVisibility, takeVisible } from "./_eventAccess";
 import { getRollup } from "./rollups";
 import { listUserSpaces } from "./_userSpaces";
 
@@ -143,16 +143,21 @@ export const get = query({
       scopeKeys.add(key);
       // 200/scope (was 25): the ticker only shows the newest 10, but the
       // completions chart needs a real 7-day window — at 25, busy scopes
-      // pushed completions out and the chart undercounted.
-      const events = await ctx.db
-        .query("events")
-        .withIndex("by_scope", (q) =>
-          q.eq("scopeType", sc.scopeType).eq("scopeId", sc.scopeId),
-        )
-        .order("desc")
-        .take(200);
+      // pushed completions out and the chart undercounted. The 200 are the
+      // ones this person may see, so private work in a space they cannot open
+      // does not use up the window (read at most 1000 rows to find them).
+      const events = await takeVisible(
+        eventVisible,
+        ctx.db
+          .query("events")
+          .withIndex("by_scope", (q) =>
+            q.eq("scopeType", sc.scopeType).eq("scopeId", sc.scopeId),
+          )
+          .order("desc"),
+        200,
+        1000,
+      );
       for (const e of events) {
-        if (!(await eventVisible(e))) continue;
         if (e.type === "task.completed" && e.createdAt >= todayStart - 6 * DAY_MS) {
           const bucket = Math.floor((e.createdAt - (todayStart - 6 * DAY_MS)) / DAY_MS);
           if (bucket >= 0 && bucket <= 6) completions7d[bucket] += 1;

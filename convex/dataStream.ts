@@ -3,7 +3,7 @@ import { query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireScopeAccess } from "./_authz";
-import { visibleEvents } from "./_eventAccess";
+import { eventVisibility, takeVisible } from "./_eventAccess";
 import { allListsInScope, listsInScope, listsInScopeAs } from "./_scope";
 import { awaitingApproval } from "../src/lib/call-approval";
 import { revertibleAgentChange } from "./_agentChange";
@@ -1068,20 +1068,25 @@ async function resolveOther(
   }
 
   if (q.from === "activity") {
-    const raw = await ctx.db
+    const scopeEvents = ctx.db
       .query("events")
       .withIndex("by_scope", (qb) =>
         qb.eq("scopeType", scopeType).eq("scopeId", scopeId),
       )
-      .order("desc")
-      .take(500);
+      .order("desc");
     // A row is the event's title, so it is shown only where its reader may
-    // look: a workspace's events include its private spaces. Grading reads
-    // `unscoped` and narrows on its own; with no reader, nothing is shown.
+    // look: a workspace's events include its private spaces. The 500 are the
+    // ones the reader may see (at most 2000 rows read to find them). Grading
+    // reads `unscoped` and narrows on its own; with no reader, nothing shows.
     const events = ctxo.unscoped
-      ? raw
+      ? await scopeEvents.take(500)
       : ctxo.subject
-        ? await visibleEvents(ctx, ctxo.subject, raw)
+        ? await takeVisible(
+            eventVisibility(ctx, ctxo.subject),
+            scopeEvents,
+            500,
+            2000,
+          )
         : [];
     const matched = events.filter(
       (e) =>
@@ -1109,7 +1114,7 @@ async function resolveOther(
       ),
       scalar: matched.length,
       total: matched.length,
-      truncated: raw.length === 500,
+      truncated: events.length === 500,
       meta,
     };
   }
