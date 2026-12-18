@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useIdentity } from "@/lib/identity";
-import { useConvex, useMutation, useQuery } from "convex/react";
+import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { Bot, Copy, Delete, Download, People, PersonAdd, ShieldCheckmark, SignOut, Upload } from "@/components/jiggicons";
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
@@ -611,7 +611,7 @@ function MembersSection({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
 }
 
 function InviteForm({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
-  const createInvite = useMutation(api.invites.create);
+  const createInvite = useAction(api.inviteActions.create);
   const { toast } = useToast();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"admin" | "member">("member");

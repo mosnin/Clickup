@@ -9,6 +9,12 @@ import { sha256Hex } from "../convex/_agentAuth";
 // notification row (skipping the actor), the unread badge counts it, and
 // read state is per-recipient (a user can't mark someone else's as read).
 
+// Wake pings resolve their host at delivery and refuse private addresses;
+// keep that offline by answering every lookup with a public address.
+vi.mock("node:dns/promises", () => ({
+  lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+}));
+
 const modules = import.meta.glob("../convex/**/*.*s");
 
 const ASSIGNER = { subject: "user_assigner", email: "assigner@acme.com" };

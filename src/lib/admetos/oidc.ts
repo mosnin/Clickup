@@ -400,10 +400,4 @@ export async function pkceChallenge(verifier: string): Promise<string> {
 }
 
 /** Same-origin relative paths only; anything else goes to the default. */
-export function safeReturnTo(value: string | null, fallback: string): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) {
-    return fallback;
-  }
-  if (value.includes("\\")) return fallback;
-  return value;
-}
+export { safeReturnTo } from "@/lib/safe-return";

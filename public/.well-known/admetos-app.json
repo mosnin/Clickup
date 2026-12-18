@@ -148,7 +148,7 @@
       { "name": "delete_process", "effect": "destructive", "target": { "argument": "processId" }, "compensation": "none" },
       { "name": "start_process", "effect": "write", "target": { "argument": "processId" }, "compensation": { "tool": "cancel_process_instance", "arguments": { "instanceId": "/result" } }, "observe": { "tool": "get_process_instance", "arguments": { "instanceId": "/result" } } },
       { "name": "get_process_instance", "effect": "read" },
-      { "name": "cancel_process_instance", "effect": "write", "target": { "argument": "instanceId" }, "compensation": "manual", "observe": { "tool": "get_process_instance", "arguments": { "instanceId": "/arguments/instanceId" } } },
+      { "name": "cancel_process_instance", "effect": "destructive", "target": { "argument": "instanceId" }, "compensation": "none", "observe": { "tool": "get_process_instance", "arguments": { "instanceId": "/arguments/instanceId" } } },
       { "name": "delete_task", "effect": "destructive", "target": { "argument": "taskId" }, "compensation": "none" },
       { "name": "claim_task", "effect": "write", "target": { "argument": "taskId" }, "compensation": { "tool": "release_task", "arguments": { "taskId": "/arguments/taskId" } }, "observe": { "tool": "get_task", "arguments": { "taskId": "/arguments/taskId" } } },
       { "name": "release_task", "effect": "write", "target": { "argument": "taskId" }, "observe": { "tool": "get_task", "arguments": { "taskId": "/arguments/taskId" } } },

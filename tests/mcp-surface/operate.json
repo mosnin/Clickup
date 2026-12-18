@@ -127,7 +127,7 @@
       "title": "Buy credits"
     },
     "cancel_process_instance": {
-      "destructiveHint": false,
+      "destructiveHint": true,
       "openWorldHint": false,
       "readOnlyHint": false,
       "title": "Cancel process instance"

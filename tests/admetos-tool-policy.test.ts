@@ -192,8 +192,14 @@ describe("the manifest declares every MCP tool", () => {
     const by = (effect: string) =>
       manifest.mcp.tools.filter((d) => d.effect === effect).map((d) => d.name);
     for (const name of by("destructive")) {
-      expect(name).toMatch(/^(delete|remove)_/);
+      expect(name).toMatch(/^(delete|remove|cancel)_/);
     }
+    // A canceled run cannot be resumed by anyone, so the gateway must treat
+    // it as irreversible, not as an edit a person can put back.
+    expect(toolDeclaration("cancel_process_instance")).toMatchObject({
+      effect: "destructive",
+      compensation: "none",
+    });
     for (const name of declared.filter((n) => n.startsWith("delete_"))) {
       expect([name, toolDeclaration(name).effect]).toEqual([name, "destructive"]);
     }

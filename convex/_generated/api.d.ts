@@ -99,6 +99,7 @@ import type * as homeOverview from "../homeOverview.js";
 import type * as http from "../http.js";
 import type * as importer from "../importer.js";
 import type * as integrations from "../integrations.js";
+import type * as inviteActions from "../inviteActions.js";
 import type * as invites from "../invites.js";
 import type * as listAutomations from "../listAutomations.js";
 import type * as listStatuses from "../listStatuses.js";
@@ -263,6 +264,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   importer: typeof importer;
   integrations: typeof integrations;
+  inviteActions: typeof inviteActions;
   invites: typeof invites;
   listAutomations: typeof listAutomations;
   listStatuses: typeof listStatuses;
