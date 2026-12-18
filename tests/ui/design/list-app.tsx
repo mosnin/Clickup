@@ -80,4 +80,4 @@ galleryData["agents.listAssignableForList"] = [
   { id: "u1", name: "Ada Lovelace", kind: "user" },
 ];
 
-mountInShell("/dashboard/l/l1", <ListPage listId="l1" />);
+mountInShell("/dashboard/l/l1", <ListPage listId="l1" initialView={params.get("view") ?? undefined} />);
