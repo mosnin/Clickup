@@ -138,3 +138,7 @@ export class ConvexReactClient {}
 export function useConvexAuth() {
   return { isAuthenticated: true, isLoading: false };
 }
+
+export function useConvexConnectionState() {
+  return { isWebSocketConnected: true };
+}

@@ -26,6 +26,35 @@ export const terms = v.object({
   ),
 });
 export const commitmentTables = {
+  operationLog: defineTable({
+    workspaceId: v.id("workspaces"),
+    commitmentId: v.id("commitments"),
+    revision: v.number(),
+    key: v.string(),
+    action: v.union(
+      v.literal("acknowledge"),
+      v.literal("snooze"),
+      v.literal("resume"),
+      v.literal("challenge"),
+      v.literal("reopen"),
+      v.literal("reassign"),
+      v.literal("cancel"),
+    ),
+    actor: v.string(),
+    title: v.string(),
+    criterionId: v.optional(v.string()),
+    reason: v.optional(v.string()),
+    target: v.optional(v.id("agents")),
+    generation: v.optional(v.number()),
+    basis: v.string(),
+    at: v.number(),
+    until: v.optional(v.number()),
+    requestId: v.string(),
+    digest: v.string(),
+  })
+    .index("by_key", ["key"])
+    .index("by_request", ["commitmentId", "requestId"])
+    .index("by_commitment", ["commitmentId"]),
   commitmentSettings: defineTable({
     workspaceId: v.id("workspaces"),
     enabled: v.boolean(),
@@ -95,6 +124,7 @@ export const commitmentTables = {
     createdAt: v.number(),
   })
     .index("by_workspace", ["workspaceId"])
+    .index("by_space", ["spaceId"])
     .index("by_source", ["source.id"])
     .index("by_request", ["workspaceId", "requestId"]),
 };

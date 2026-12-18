@@ -172,11 +172,19 @@ async function criterion(
         ? "reviewer unavailable"
         : input.blocker;
   const current = last?.subject === subject && last.actor === r.reviewerId;
+  const challenge =
+    current &&
+    (await ctx.db
+      .query("operationLog")
+      .withIndex("by_key", (q) =>
+        q.eq("key", digest(["challenge", row._id, r.id, subject])),
+      )
+      .first());
   const verification = !last
     ? "pending"
     : !current || blocker
       ? "stale"
-      : last.disputed
+      : last.disputed || challenge
         ? "disputed"
         : (last.verdict ?? "pending");
   return {
@@ -192,6 +200,8 @@ async function criterion(
     attempt: input?.attempt ?? "unknown",
     generation: input?.generation ?? null,
     verification,
+    challenged: !!challenge,
+    currentReview: current,
     reviewId: last?._id ?? null,
     reference: current ? last.reference : null,
   };

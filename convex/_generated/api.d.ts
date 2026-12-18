@@ -85,6 +85,7 @@ import type * as decisions from "../decisions.js";
 import type * as docs from "../docs.js";
 import type * as events from "../events.js";
 import type * as executionDispatch from "../executionDispatch.js";
+import type * as operations from "../operations.js";
 import type * as commitments from "../commitments.js";
 import type * as commitmentSupport from "../commitmentSupport.js";
 import type * as commitmentStatus from "../commitmentStatus.js";
@@ -258,6 +259,7 @@ declare const fullApi: ApiFromModules<{
   docs: typeof docs;
   events: typeof events;
   executionDispatch: typeof executionDispatch;
+  operations: typeof operations;
   commitments: typeof commitments;
   commitmentSupport: typeof commitmentSupport;
   commitmentStatus: typeof commitmentStatus;

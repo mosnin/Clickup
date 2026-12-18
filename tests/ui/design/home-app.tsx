@@ -385,8 +385,18 @@ galleryData["agents.listForCurrentUser"] = {
       workspaceName: "Northwind",
       canManageAgents: true,
       agents: [
-        { _id: "a1", name: "Ledger migration runner", status: "active", lastSeenAt: now - 60 * 1000 },
-        { _id: "a2", name: "Triage", status: "active", lastSeenAt: now - 90 * 1000 },
+        {
+          _id: "a1",
+          name: "Ledger migration runner",
+          status: "active",
+          lastSeenAt: now - 60 * 1000,
+        },
+        {
+          _id: "a2",
+          name: "Triage",
+          status: "active",
+          lastSeenAt: now - 90 * 1000,
+        },
       ],
     },
   ],
@@ -636,7 +646,98 @@ if (ARRIVAL) {
     homeWidgetRows: { __v: 2, today: 3, activity: 4, live: 4 },
   };
   galleryData["situations.forScreen"] = [ARRIVING_ROW];
-
+}
+const DESK = new URLSearchParams(window.location.search).has("desk");
+if (DESK) {
+  const now = Date.now();
+  galleryData["userSettings.current"] = {
+    clerkId: "u1",
+    homeWidgets: [
+      "deskDecisions",
+      "deskCapacity",
+      "deskRisk",
+      "deskResults",
+      "today",
+    ],
+  };
+  const check = { id: "check0", criterion: "Every invoice matches the export" };
+  const item = {
+    id: "commitment1",
+    taskId: "t1",
+    listId: "l1",
+    owner: "Ada",
+    canAct: true,
+    revision: 2,
+    objective: "Reconcile the December billing export",
+    deadline: now + 7200000,
+    measureBy: null,
+    criteria: [check],
+    decision: "Resolve the conflicting review",
+    issues: [
+      {
+        key: "check",
+        token: "1",
+        status: "open",
+        title: "Review disputed",
+        severity: "stop",
+        next: "Reopen the invoice check for independent review.",
+        count: 2,
+        nextCheck: now + 3600000,
+        resolves: "A fresh review must pass",
+        canSnooze: false,
+      },
+    ],
+  };
+  galleryData["operations.desk"] = {
+    items: [
+      item,
+      {
+        ...item,
+        id: "commitment2",
+        taskId: "t2",
+        objective: "Confirm migration accuracy",
+        measureBy: now + 3600000,
+        decision: null,
+        issues: [],
+        outcome: "Awaiting measurement",
+      },
+    ],
+    next: null,
+  };
+  galleryData["operations.capacity"] = {
+    available: 2,
+    total: 5,
+    occupied: 2,
+    reserved: 1,
+    partial: false,
+  };
+  galleryData["operations.inspect"] = {
+    criterion: check.criterion,
+    task: "Invoice export",
+    revision: 2,
+    verification: "disputed",
+    remaining: ["Reopen the check", "Review the new evidence"],
+    generation: 2,
+    attempt: "succeeded",
+    delivery: "acknowledged",
+    enabled: true,
+    canReopen: true,
+    targets: [],
+    receipts: [],
+    history: [
+      {
+        action: "challenge",
+        title: "Invoice check",
+        revision: 2,
+        at: now,
+        actor: "Ada",
+        generation: 2,
+        reason: "Two invoices still differ.",
+      },
+    ],
+  };
+}
+if (DESK || ARRIVAL) {
   // A backend that remembers, for this one write.
   //
   // Home saves its arrangement optimistically and drops the draft the instant
@@ -658,6 +759,7 @@ if (ARRIVAL) {
       // The real mutation stamps the row-unit version on every write.
       homeWidgetRows: a.rows ? { ...a.rows, __v: 2 } : {},
     };
+    rerender();
   };
 }
 
@@ -707,30 +809,30 @@ function Page() {
         <CustomizeProvider>
           {/* The backdrop the app window floats on — the dashboard layout's
               own, so the harness frames the app the way the app does. */}
-            {/* Up here rather than around Home, exactly as the dashboard layout
+          {/* Up here rather than around Home, exactly as the dashboard layout
               has it: the studio is a sibling of the page, so a provider
               rendered by the page could never reach it. */}
           <MintablePanelsProvider>
             <SidebarProvider className={SHELL_PROVIDER}>
               <DashboardSidebar />
               <ShellFrame>
-                  <DashboardHome />
-                  {ARRIVAL && (
-                    <LapseControl
-                      onLapse={() => {
-                        galleryData["situations.forScreen"] = [
-                          {
-                            ...ARRIVING_ROW,
-                            isTrue: false,
-                            becameFalseAt: todayStart + 1,
-                            acknowledgedAt: todayStart,
-                            resolution: "kept",
-                          },
-                        ];
-                        refresh();
-                      }}
-                    />
-                  )}
+                <DashboardHome />
+                {ARRIVAL && (
+                  <LapseControl
+                    onLapse={() => {
+                      galleryData["situations.forScreen"] = [
+                        {
+                          ...ARRIVING_ROW,
+                          isTrue: false,
+                          becameFalseAt: todayStart + 1,
+                          acknowledgedAt: todayStart,
+                          resolution: "kept",
+                        },
+                      ];
+                      refresh();
+                    }}
+                  />
+                )}
               </ShellFrame>
             </SidebarProvider>
             {STUDIO && <StudioOpen />}

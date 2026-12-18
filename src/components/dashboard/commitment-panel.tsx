@@ -1,4 +1,5 @@
 "use client";
+import { WorkInspector } from "./work-inspector";
 import { useQuery } from "convex/react";
 import type { Doc } from "@convex/_generated/dataModel";
 import { api } from "@convex/_generated/api";
@@ -52,6 +53,9 @@ export function CommitmentPanel({
             }).format(item.deadline)}{" "}
             · {item.timeZone}
           </p>
+          <div className="mt-2">
+            <WorkInspector id={item.id} criteria={item.requirements} />
+          </div>
           {item.requirements.map((r) => (
             <div
               key={r.id}

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { addDesk, DeskControls, DeskPanel, deskPanels, isDeskId, useDesk } from "@/components/dashboard/operations-desk";
 import { Suspense, useEffect, useMemo, useState, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import useMeasure from "react-use-measure";
@@ -102,6 +103,7 @@ const HEALTH_CHIP: Record<
 // the shared lg:grid-cols-3 grid (static classes so Tailwind sees them);
 // the default order reproduces the original page composition exactly.
 const WIDGETS = [
+  ...deskPanels,
   { id: "stats", title: "Overview stats", span: "lg:col-span-3" },
   { id: "today", title: "Today's tasks", span: "lg:col-span-2" },
   { id: "activity", title: "Recent activity", span: "" },
@@ -119,7 +121,7 @@ type BuiltInId = (typeof WIDGETS)[number]["id"];
  * filtered out of the layout the moment it was read back.
  */
 type WidgetId = string;
-const DEFAULT_LAYOUT: WidgetId[] = WIDGETS.map((w) => w.id);
+const DEFAULT_LAYOUT: WidgetId[] = WIDGETS.map((w) => w.id).filter((id) => !isDeskId(id));
 const WIDGET_BY_ID = new Map<string, (typeof WIDGETS)[number]>(
   WIDGETS.map((w) => [w.id, w]),
 );
@@ -128,6 +130,7 @@ const HOME_GRID_ID = "home-grid";
 const HOME_SCREEN_KEY = "home";
 /** The registry's span strings, as the numbers the shared grid speaks. */
 const SPAN_OF: Record<BuiltInId, 1 | 2 | 3> = {
+  deskDecisions: 2, deskRisk: 2, deskResults: 1, deskCapacity: 1,
   stats: 3,
   today: 2,
   activity: 1,
@@ -180,6 +183,7 @@ const DEFAULT_ROWS: Record<BuiltInId, [one: WidgetRows, two: WidgetRows, three: 
   // against boxes of 456/456/336 — the figure and Next up collided inside
   // the scrollbox (scripts/measure-home.mjs flags all three widths). Full
   // width it shares no row, so no bottom-alignment pair moves with it.
+  deskDecisions: [3,3,3], deskRisk: [4,4,4], deskResults: [3,3,3], deskCapacity: [2,2,2],
   stats: [5, 5, 4],
   today: [5, 4, 4],
   activity: [4, 4, 4],
@@ -318,6 +322,8 @@ export default function DashboardHome() {
     // of the height its owner chose.
     migrateStoredRows(settings?.homeWidgetRows);
 
+  const desk = useDesk(order);
+
   /** This screen's arrangement in the shared layout vocabulary. */
   const layout = {
     widgets: order.map((id) => ({
@@ -417,7 +423,7 @@ export default function DashboardHome() {
   // that aren't on it. A swapped-out built-in has to be recoverable, and so
   // does a panel they removed — otherwise choosing a shape is a one-way door.
   const hidden = [
-    ...DEFAULT_LAYOUT.filter((id) => !order.includes(id)),
+    ...WIDGETS.map((w) => w.id).filter((id) => !order.includes(id)),
     ...(panelRows ?? [])
       .map((r) => panelWidgetId(r.componentId as string))
       .filter((id) => !order.includes(id)),
@@ -489,6 +495,7 @@ export default function DashboardHome() {
         {node}
       </StyledSurface>
     );
+    if (isDeskId(id)) return surfaced(<DeskPanel id={id} desk={desk} />);
     switch (id) {
       case "stats":
         // Not surfaced, and the exception is the honest one: this widget is a
@@ -624,6 +631,7 @@ export default function DashboardHome() {
       {/* The box the defaults are measured against. It is the grid's own
           width — the grid is `w-full` inside it — so "how many columns is
           this drawing" is answered once, the same way the grid answers it. */}
+      <DeskControls desk={desk} />
       <div ref={gridBoxRef}>
       <EditableGrid
         gridId={HOME_GRID_ID}
@@ -707,6 +715,11 @@ export default function DashboardHome() {
                     ? "Drag a block back onto your Home"
                     : "Everything is on your Home"}
                 </span>
+                {hidden.some(isDeskId) && (
+                  <Button size="sm" variant="outline" onClick={() => applyLayout(addDesk(order))}>
+                    {desk.enabled ? "Restore desk panels" : "Add operations desk"}
+                  </Button>
+                )}
                 <button
                   type="button"
                   onClick={resetLayout}

@@ -34,7 +34,7 @@ async function workspace(ctx: QueryCtx, id: Id<"workspaces">) {
   check(w && w.suspendedAt === undefined, "Workspace unavailable");
   return w;
 }
-async function scope(ctx: QueryCtx, spaceId: Id<"spaces">) {
+export async function scope(ctx: QueryCtx, spaceId: Id<"spaces">) {
   const { space, identity } = await requireSpaceAccess(ctx, spaceId);
   check(
     space.parentType === "workspace" && !space.archivedAt,
@@ -52,19 +52,19 @@ async function resolveSource(ctx: QueryCtx, input: Infer<typeof source>) {
   check(result.w._id === plan.workspaceId, "Plan unavailable");
   return result;
 }
-async function read(ctx: QueryCtx, id: Id<"commitments">) {
+export async function read(ctx: QueryCtx, id: Id<"commitments">) {
   const row = await ctx.db.get(id);
   check(row, "Commitment unavailable");
   const current = await scope(ctx, row.spaceId);
   check(row.workspaceId === current.w._id, "Commitment unavailable");
   return { ...current, row };
 }
-const settings = (ctx: QueryCtx, id: Id<"workspaces">) =>
+export const settings = (ctx: QueryCtx, id: Id<"workspaces">) =>
   ctx.db
     .query("commitmentSettings")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", id))
     .unique();
-async function writable(ctx: QueryCtx, id: Id<"workspaces">) {
+export async function writable(ctx: QueryCtx, id: Id<"workspaces">) {
   const state = await settings(ctx, id);
   check(
     state?.enabled && state.linkVersion === 1,
@@ -487,7 +487,7 @@ async function syncLinks(ctx: MutationCtx, row: Commitment) {
       workspaceId: row.workspaceId,
     });
 }
-function snapshot(ctx: QueryCtx, row: Commitment) {
+export function snapshot(ctx: QueryCtx, row: Commitment) {
   return ctx.db
     .query("commitmentRevisions")
     .withIndex("by_revision", (q) =>
@@ -745,6 +745,7 @@ export const review = mutation({
     );
     check(item.subject === args.subject, "Stale subject");
     if (receipt) return { eventId: receipt._id, replayed: true };
+    check(!item.challenged,"Owner must reopen the challenged review");
     const previous = item.reviewId ? await ctx.db.get(item.reviewId) : null;
     const disputed =
       previous?.subject === args.subject &&

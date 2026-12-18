@@ -1,4 +1,4 @@
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -15,80 +15,93 @@ import { dueLookups } from "./executionEffects";
 
 // Administratively requested changes are durable before processing. Workers
 // cannot dispatch, claim or send an effect while the decision is pending.
-export const request = internalMutation({
-  args: {
-    workspaceId: v.id("workspaces"),
-    handoffId: v.id("executionHandoffs"),
-    generation: v.number(),
-    requestId: v.string(),
-    decision: v.union(v.literal("cancel"), v.literal("reassign")),
-    to: v.optional(v.id("agents")),
-  },
-  handler: async (
-    ctx,
-    { workspaceId, handoffId, generation, requestId, decision, to },
-  ) => {
-    const row = await ctx.db.get(handoffId);
-    if (!row || row.workspaceId !== workspaceId)
-      throw new ConvexError("Handoff not found");
-    const prior = row.directive;
-    if (prior?.requestId === requestId) {
-      if (
-        prior.decision !== decision ||
-        prior.to !== to ||
-        prior.generation !== generation
-      )
-        throw new ConvexError("Recovery request conflict");
-      return { replayed: true };
-    }
-    if (
-      !requestId.trim() ||
-      requestId.length > 180 ||
-      row.generation !== generation ||
-      !row.currentAssignmentId ||
-      row.cancelledAt !== undefined ||
-      (prior && prior.handledAt === undefined)
-    )
-      throw new ConvexError("Stale or pending recovery");
-    const current = await latestExecutionAssignmentForTask(ctx, row.taskId);
-    if (
-      !current ||
-      current._id !== row.currentAssignmentId ||
-      current.handoffId !== row._id ||
-      current.generation !== generation ||
-      !ACTIVE_EXECUTION_STATUSES.has(current.status)
-    )
-      throw new ConvexError("Stale recovery attempt");
-    const task = await ctx.db.get(row.taskId);
-    if (!task) throw new ConvexError("Task missing");
-    if (decision === "reassign") {
-      const target = to && (await ctx.db.get(to));
-      if (
-        !target ||
-        target.parentType !== "workspace" ||
-        target.parentId !== workspaceId ||
-        target.status !== "active" ||
-        target.stopRequestedAt !== undefined ||
-        target.role === "readonly" ||
-        !hasCapabilities(target.capabilities, task.requiredCapabilities)
-      )
-        throw new ConvexError("Ineligible replacement");
-      await requireTaskAccessForAgent(ctx, task._id, target);
-    } else if (to) throw new ConvexError("Unexpected replacement");
-    await ctx.db.patch(task._id, { executionRecovery: "pending" });
-    await ctx.db.patch(row._id, {
-      nextReviewAt: Date.now(),
-      directive: {
-        requestId,
-        decision,
-        to,
-        generation,
-        requestedAt: Date.now(),
-      },
-    });
-    return { replayed: false };
-  },
+const directive = v.object({
+  workspaceId: v.id("workspaces"),
+  handoffId: v.id("executionHandoffs"),
+  generation: v.number(),
+  requestId: v.string(),
+  decision: v.union(v.literal("cancel"), v.literal("reassign")),
+  to: v.optional(v.id("agents")),
 });
+type Directive = Infer<typeof directive>;
+export const request = internalMutation({
+  args: directive,
+  handler: queueRecovery,
+});
+async function queueRecovery(
+  ctx: MutationCtx,
+  { workspaceId, handoffId, generation, requestId, decision, to }: Directive,
+) {
+  const row = await ctx.db.get(handoffId);
+  if (!row || row.workspaceId !== workspaceId)
+    throw new ConvexError("Handoff not found");
+  const prior = row.directive;
+  if (prior?.requestId === requestId) {
+    if (
+      prior.decision !== decision ||
+      prior.to !== to ||
+      prior.generation !== generation
+    )
+      throw new ConvexError("Recovery request conflict");
+    return { replayed: true };
+  }
+  if (
+    !requestId.trim() ||
+    requestId.length > 180 ||
+    row.generation !== generation ||
+    !row.currentAssignmentId ||
+    row.cancelledAt !== undefined ||
+    (prior && prior.handledAt === undefined)
+  )
+    throw new ConvexError("Stale or pending recovery");
+  const current = await latestExecutionAssignmentForTask(ctx, row.taskId);
+  if (
+    !current ||
+    current._id !== row.currentAssignmentId ||
+    current.handoffId !== row._id ||
+    current.generation !== generation ||
+    !ACTIVE_EXECUTION_STATUSES.has(current.status)
+  )
+    throw new ConvexError("Stale recovery attempt");
+  const task = await ctx.db.get(row.taskId);
+  if (!task) throw new ConvexError("Task missing");
+  if (decision === "reassign") {
+    const target = to && (await ctx.db.get(to));
+    if (
+      !target ||
+      target.parentType !== "workspace" ||
+      target.parentId !== workspaceId ||
+      target.status !== "active" ||
+      target.stopRequestedAt !== undefined ||
+      target.role === "readonly" ||
+      !hasCapabilities(target.capabilities, task.requiredCapabilities)
+    )
+      throw new ConvexError("Ineligible replacement");
+    await requireTaskAccessForAgent(ctx, task._id, target);
+  } else if (to) throw new ConvexError("Unexpected replacement");
+  await ctx.db.patch(task._id, { executionRecovery: "pending" });
+  await ctx.db.patch(row._id, {
+    nextReviewAt: Date.now(),
+    directive: {
+      requestId,
+      decision,
+      to,
+      generation,
+      requestedAt: Date.now(),
+    },
+  });
+  return { replayed: false };
+}
+
+// A confirmed human action applies only this handoff. The background sweep
+// and this transaction share the same generation checks and release path.
+export async function recoverOne(ctx: MutationCtx, input: Directive) {
+  const queued = await queueRecovery(ctx, input);
+  if (queued.replayed) throw new ConvexError("Recovery request conflict");
+  const row = await ctx.db.get(input.handoffId);
+  if (!row || (await review(ctx, row, Date.now())) !== input.decision)
+    throw new ConvexError("Stale recovery");
+}
 
 async function review(
   ctx: MutationCtx,
