@@ -113,6 +113,7 @@ export const commitmentTables = {
     .index("by_verdict", ["commitmentId", "kind", "criterionId"])
     .index("by_acceptance", ["commitmentId", "acceptanceId"]),
   commitments: defineTable({
+    hasProviderWork: v.optional(v.boolean()),
     workspaceId: v.id("workspaces"),
     spaceId: v.id("spaces"),
     source,

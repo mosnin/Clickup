@@ -185,3 +185,59 @@ describe("operations desk", () => {
     expect(cache.mutate).not.toHaveBeenCalled();
   });
 });
+
+it("shows the exact provider and disables changes while offline or after a revision change", async () => {
+  const link = {
+    status: "active",
+    revision: 3,
+    provider: "govern",
+    version: 1,
+    history: [],
+    capability: "Authorize an effect",
+  };
+  const providers = {
+    owner: true,
+    spaceId: "one",
+    procedure: "Export v3",
+    grant: "Held",
+    minor: 800,
+    limit: 1500,
+    currency: "USD",
+    links: [link],
+  };
+  details = {
+    ...details,
+    providers,
+    proof: { status: "unavailable", expires: null, reference: null },
+  };
+  const ui = render(<Desk />);
+  fireEvent.click(button("Inspect work"));
+  expect(screen.getByText(/\$8.00 of \$15.00/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Space connections"));
+  fireEvent.click(button("Pause Govern"));
+  const prompt = () => screen.getByLabelText("Reason for this change");
+  fireEvent.change(prompt(), { target: { value: "Investigate" } });
+  cache.online = false;
+  ui.rerender(<Desk />);
+  fireEvent.click(button("Confirm change"));
+  expect(cache.mutate).not.toHaveBeenCalled();
+  cache.online = true;
+  link.revision++;
+  ui.rerender(<Desk />);
+  expect(screen.queryByLabelText("Reason for this change")).toBeNull();
+  fireEvent.click(button("Pause Govern"));
+  fireEvent.change(prompt(), { target: { value: "Pause here" } });
+  fireEvent.click(button("Confirm change"));
+  await waitFor(() =>
+    expect(cache.mutate).toHaveBeenCalledWith({
+      provider: "govern",
+      paused: true,
+      spaceId: "one",
+      reason: "Pause here",
+      revision: 4,
+    }),
+  );
+  providers.owner = false;
+  ui.rerender(<Desk />);
+  expect(screen.queryByText("Pause Govern")).toBeNull();
+});

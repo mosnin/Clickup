@@ -90,7 +90,21 @@ try {
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
     await button("Reopen review").waitFor();
+    await dialog.getByRole("region", { name: "Provider review" }).waitFor();
+    await dialog.getByText("Receipt · receiver/21").waitFor();
     await capture("review");
+    await dialog.getByText("Space connections").click();
+    await button("Pause Govern").click();
+    const confirm = button("Confirm change");
+    assert(await confirm.isDisabled());
+    await dialog
+      .getByLabel("Reason for this change")
+      .fill("Reconcile open receipts");
+    assert(await confirm.isEnabled());
+    await confirm.scrollIntoViewIfNeeded();
+    await capture("connections");
+    await button("Keep current state").click();
+    await dialog.getByText("Space connections").click();
     const close = await dialog
       .getByRole("button", { name: "Close" })
       .boundingBox();
@@ -122,7 +136,7 @@ try {
     console.log(
       JSON.stringify({
         width,
-        views: ["ordinary", "list", "board", "desk", "review"],
+        views: ["ordinary", "list", "board", "desk", "review", "connections"],
         focusReturned: true,
         restore: desktop ? "passed" : "desktop only",
         close,

@@ -1,3 +1,4 @@
+import { proofFor } from "./providerProof";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { getSpaceForList } from "./_authz";
@@ -157,36 +158,48 @@ async function criterion(
     )
     .order("desc")
     .first();
-  const subject = digest([row._id, r, epoch, input?.fingerprint]);
+  const inputSubject = digest([row._id, r, epoch, input?.fingerprint]);
+  const proof = row.hasProviderWork
+    ? await proofFor(ctx, row._id, r.id, inputSubject)
+    : null;
+  const subject = proof ? digest([inputSubject, proof.serial]) : inputSubject;
   const independent =
     r.reviewerId !== row.terms.ownerId &&
     r.reviewerId !== row.createdBy &&
     !input?.task.assigneeClerkIds.includes(r.reviewerId) &&
     input?.task.claimedByActorId !== r.reviewerId &&
     (await eligible(ctx, space, r.reviewerId));
-  const blocker = !input
+  const localBlocker = !input
     ? "missing task"
     : !epoch
       ? "upgrade pending"
       : !independent
         ? "reviewer unavailable"
         : input.blocker;
+  const blocker =
+    localBlocker ??
+    (proof && proof.status !== "passed" ? "Poggle " + proof.status : null);
   const current = last?.subject === subject && last.actor === r.reviewerId;
   const challenge =
-    current &&
+    (current || !!proof) &&
     (await ctx.db
       .query("operationLog")
       .withIndex("by_key", (q) =>
-        q.eq("key", digest(["challenge", row._id, r.id, subject])),
+        q.eq("key", digest(["challenge", row._id, r.id, inputSubject])),
       )
       .first());
-  const verification = !last
-    ? "pending"
-    : !current || blocker
-      ? "stale"
-      : last.disputed || challenge
-        ? "disputed"
-        : (last.verdict ?? "pending");
+  const verification =
+    proof?.status === "disputed" || challenge
+      ? "disputed"
+      : proof?.status === "failed" || proof?.status === "withdrawn"
+        ? "failed"
+        : !last
+          ? "pending"
+          : !current || blocker
+            ? "stale"
+            : last.disputed || challenge
+              ? "disputed"
+              : (last.verdict ?? "pending");
   return {
     id: r.id,
     taskId: r.taskId,
@@ -195,6 +208,9 @@ async function criterion(
     evidence: r.evidence,
     reviewerId: r.reviewerId,
     subject,
+    inputSubject,
+    proof,
+    localBlocker,
     blocker,
     delivery: input?.delivery ?? "unknown",
     attempt: input?.attempt ?? "unknown",

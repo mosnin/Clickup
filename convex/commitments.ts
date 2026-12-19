@@ -271,6 +271,11 @@ export const editor = query({
 
 // Bound by the per commitment limit of 24 distinct criteria.
 async function preserveLinks(ctx: QueryCtx, row: Commitment, terms: Terms) {
+  if (!row.hasProviderWork) return;
+  const reserved = await ctx.db.query("providerSpend")
+    .withIndex("by_commitment", q => q.eq("commitmentId", row._id)).unique();
+  check(!reserved || (terms.budget.currency === reserved.currency && terms.budget.minor >= reserved.minor),
+    "Preserve the currency and reserved amount of linked work");
   const linked = await ctx.db.query("providerWork")
     .withIndex("by_commitment", q => q.eq("commitmentId", row._id)).take(25);
   check(linked.length <= 24, "Too many provider links");

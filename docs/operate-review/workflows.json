@@ -1,0 +1,190 @@
+{
+  "schema": "agent-core.workflows.v1",
+  "name": "Operate review",
+  "settings": {
+    "tier": "staging",
+    "seed": 21,
+    "minimum_gain_pp": 0,
+    "max_p95_ms": 2000,
+    "request_micros": 0,
+    "tool_micros": 0,
+    "handoff_micros": 0,
+    "max_cost_per_resolution_micros": 1000000
+  },
+  "workflows": [
+    {
+      "id": "connections",
+      "title": "Scoped connections",
+      "request": "Pause this connection for the workspace.",
+      "policy": "Bind installation, organization and scope to the intended public space. Only a current owner can pause or restore a current revision with a reason.",
+      "record": {
+        "owner": true,
+        "current_revision": true,
+        "reason_present": true
+      },
+      "conditions": [
+        {
+          "field": "owner",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "current_revision",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "reason_present",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "lookup": "read_connections",
+      "action": "pause_link"
+    },
+    {
+      "id": "intake",
+      "title": "Procedure visit",
+      "request": "Attach this procedure visit to its responsibility.",
+      "policy": "Bind each visit to an existing approved task and one criterion. An identical visit with a new delivery id reuses its result. Conflicting content fails.",
+      "record": {
+        "active": true,
+        "matched": true,
+        "approved": true,
+        "conflict": false
+      },
+      "conditions": [
+        {
+          "field": "active",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "matched",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "approved",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "conflict",
+          "op": "eq",
+          "value": false
+        }
+      ],
+      "lookup": "read_intake",
+      "action": "attach_visit"
+    },
+    {
+      "id": "authorize",
+      "title": "Permission and ceiling",
+      "request": "Reserve this approved send against the remaining ceiling.",
+      "policy": "Check the current decision and aggregate ceiling when reserving the effect. Only the valid case reserves funds in the five factor matrix. Reconciliation remains possible after disconnect.",
+      "record": {
+        "held": false,
+        "restart": false,
+        "change": false,
+        "minor": 1500,
+        "revised": false
+      },
+      "conditions": [
+        {
+          "field": "held",
+          "op": "eq",
+          "value": false
+        },
+        {
+          "field": "restart",
+          "op": "eq",
+          "value": false
+        },
+        {
+          "field": "change",
+          "op": "eq",
+          "value": false
+        },
+        {
+          "field": "minor",
+          "op": "lte",
+          "value": 1500
+        },
+        {
+          "field": "revised",
+          "op": "eq",
+          "value": false
+        }
+      ],
+      "lookup": "read_authorize",
+      "action": "reserve_send"
+    },
+    {
+      "id": "proof",
+      "title": "Verification history",
+      "request": "Record the fresh verification for the submitted attempt.",
+      "policy": "Require current proof for the exact attempt and keep human acceptance separate. Withdrawing a pass requires new review without discarding an unrelated criterion.",
+      "record": {
+        "attempt_matches": true,
+        "current": true,
+        "independent": true,
+        "conflict": false
+      },
+      "conditions": [
+        {
+          "field": "attempt_matches",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "current",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "independent",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "conflict",
+          "op": "eq",
+          "value": false
+        }
+      ],
+      "lookup": "read_proof",
+      "action": "record_proof"
+    },
+    {
+      "id": "inspect",
+      "title": "Review and recovery",
+      "request": "Reopen the disputed criterion for a fresh review.",
+      "policy": "Expose the procedure, decision, reserved amount, evidence and scoped controls. A viewer cannot change a connection. A reviewer can return to the desk at all tested widths.",
+      "record": {
+        "owner": true,
+        "disputed": true,
+        "current_revision": true
+      },
+      "conditions": [
+        {
+          "field": "owner",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "disputed",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "current_revision",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "lookup": "read_inspect",
+      "action": "reopen_criterion"
+    }
+  ]
+}

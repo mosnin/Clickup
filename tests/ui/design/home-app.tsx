@@ -713,6 +713,34 @@ if (DESK) {
   };
   galleryData["operations.inspect"] = {
     criterion: check.criterion,
+    proof: {
+      status: "disputed",
+      reference: "Export check 12",
+      serial: 2,
+      expires: now + 3600000,
+    },
+    providers: {
+      owner: true,
+      spaceId: "s1",
+      procedure: "Billing export · v3",
+      due: now + 3600000,
+      grant: "Used",
+      minor: 800,
+      limit: 1500,
+      currency: "USD",
+      links: ["pipes", "govern", "poggle"].map((provider, i) => ({
+        provider,
+        version: 1,
+        revision: 1,
+        status: "active",
+        capability: [
+          "Request a review",
+          "Authorize an effect",
+          "Verify a criterion",
+        ][i],
+        history: [],
+      })),
+    },
     task: "Invoice export",
     revision: 2,
     verification: "disputed",
@@ -723,7 +751,17 @@ if (DESK) {
     enabled: true,
     canReopen: true,
     targets: [],
-    receipts: [],
+    receipts: [
+      {
+        action: "Invoice export",
+        state: "settled",
+        sequence: 1,
+        generation: 2,
+        at: now - 300000,
+        reference: "receiver/21",
+        nextCheck: null,
+      },
+    ],
     history: [
       {
         action: "challenge",

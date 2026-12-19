@@ -1,3 +1,4 @@
+import { reviewLinks } from "./providerView";
 import { forTask } from "./executionHandoffs";
 import {
   ACTIVE_EXECUTION_STATUSES,
@@ -57,6 +58,12 @@ function decisionFor(state: State) {
 // Compute conditions from the same evidence used at acceptance. Only the
 // operator's response is stored. Resolved conditions disappear without a job.
 const policies = {
+  provider: [
+    "stop",
+    "Provider evidence required",
+    "Inspect the check and its provider connection",
+    "A current Poggle pass and an independent review are required",
+  ],
   receipt: [
     "stop",
     "Receipt unresolved",
@@ -110,6 +117,7 @@ type Cause = keyof typeof policies;
 type Criterion = State["requirements"][number];
 function causeOf(r: Criterion): Cause | null {
   if (r.blocker === "receipt pending") return "receipt";
+  if (r.blocker?.startsWith("Poggle ")) return "provider";
   if (r.verification === "disputed") return "dispute";
   if (
     [
@@ -530,6 +538,8 @@ async function inspection(ctx: QueryCtx, access: Access, criterionId: string) {
     criterion: criterion.criterion,
     verification: criterion.verification,
     subject: criterion.subject,
+    inputSubject: criterion.inputSubject,
+    proof: criterion.proof,
     reference: criterion.reference,
     recovery: task.executionRecovery ?? null,
     delivery: criterion.delivery,
@@ -545,20 +555,41 @@ async function inspection(ctx: QueryCtx, access: Access, criterionId: string) {
       criterion.currentReview &&
       criterion.verification !== "disputed" &&
       !criterion.blocker,
-    canReopen: enabled && (owner || manages) && criterion.currentReview,
+    canReopen:
+      enabled &&
+      (owner || manages) &&
+      (criterion.currentReview ||
+        criterion.challenged ||
+        (!!criterion.proof &&
+          ["failed", "withdrawn", "disputed"].includes(
+            criterion.proof.status,
+          ))),
     canRecover: enabled && manages && active,
     canReview:
-      enabled && reviewer && !criterion.blocker && !criterion.currentReview,
+      enabled &&
+      reviewer &&
+      !criterion.blocker &&
+      !criterion.challenged &&
+      !criterion.currentReview,
     canAccept: enabled && owner && state.ready && !state.acceptanceId,
     canObserve: enabled && owner && !!state.acceptanceId,
   };
 }
 
 export const inspect = query({
-  args: identity,
+  args: { ...identity, minute: v.optional(v.number()) },
   handler: async (ctx, args) => {
     try {
-      return await inspection(ctx, await read(ctx, args.id), args.criterionId);
+      const access = await read(ctx, args.id);
+      const record = await inspection(ctx, access, args.criterionId);
+      const task = access.row.terms.requirements.find(
+        (r) => r.id === args.criterionId,
+      );
+      const providers =
+        task && record.proof
+          ? await reviewLinks(ctx, task.taskId, args.id)
+          : null;
+      return { ...record, providers };
     } catch (e) {
       if (e instanceof ConvexError) return null;
       throw e;
@@ -605,7 +636,12 @@ export const decide = mutation({
     const d = await inspection(ctx, access, args.criterionId);
     if (d.token !== args.token) throw new ConvexError("Stale decision");
     const at = Date.now();
-    const key = digest([args.action, row._id, args.criterionId, d.subject]);
+    const key = digest([
+      args.action,
+      row._id,
+      args.criterionId,
+      d.inputSubject,
+    ]);
     if (args.action === "challenge") {
       if (!d.canChallenge)
         throw new ConvexError("Current reviewer or owner required");

@@ -25,7 +25,25 @@ export const state = v.union(
   v.literal("paused"),
   v.literal("removed"),
 );
+export const result = v.union(
+  v.literal("passed"),
+  v.literal("failed"),
+  v.literal("withdrawn"),
+);
 export const providerTables = {
+  providerEvidence: defineTable({
+    workId: v.id("providerWork"),
+    input: v.string(),
+    serial: v.number(),
+    hash: v.string(),
+    linkRevision: v.number(),
+    reference: v.string(),
+    result,
+    expires: v.number(),
+    at: v.number(),
+    disputed: v.boolean(),
+  }).index("by_input", ["workId", "input", "serial"]),
+
   providerDecisions: defineTable({
     workId: v.id("providerWork"),
     serial: v.number(),

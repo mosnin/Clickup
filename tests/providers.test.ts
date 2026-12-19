@@ -352,3 +352,231 @@ describe("Govern decisions at the send boundary", () => {
     ).toMatchObject([{ minor: 1500 }]);
   });
 });
+
+const target = (f: F, revision = 1) =>
+  f.t.query(internal.providerEvidence.target, {
+    source: f.source("poggle", "target", revision),
+    taskId: f.taskId,
+  });
+async function proof(
+  f: F,
+  serial = 1,
+  result: "passed" | "withdrawn" | "failed" = "passed",
+  rev = 1,
+) {
+  return {
+    source: f.source("poggle", "proof" + serial, rev),
+    ...(await target(f, rev)),
+    serial,
+    reference: "evidence/" + serial,
+    result,
+    expires: Date.now() + 60000,
+  };
+}
+async function reopen(f: F) {
+  const args = { id: f.id, criterionId: "check0" };
+  const state = (await f.owner.query(api.operations.inspect, args))!;
+  return f.owner.mutation(api.operations.decide, {
+    ...args,
+    action: "reopen",
+    reason: "Request new verification",
+    revision: state.revision,
+    token: state.token,
+    requestId: "open1",
+  });
+}
+describe("Poggle and the current review", () => {
+  it("completes one protected review across repeated visits, worker writes, evidence and outcome", async () => {
+    const f = await running();
+    const e = await f.send(await f.grant());
+    await expect(target(f)).rejects.toThrow();
+    await confirm(f, e.effect);
+    await f.finish();
+    expect((await f.status()).requirements[0].blocker).toBe("Poggle pending");
+    await expect(f.review()).rejects.toThrow();
+    const body = await proof(f);
+    const receive = internal.providerEvidence.ingest;
+    await expect(
+      f.t.mutation(receive, { ...body, reviewerId: f.terms.ownerId }),
+    ).rejects.toThrow(/mismatch/);
+    await expect(
+      f.t.mutation(receive, { ...body, input: "wrong" }),
+    ).rejects.toThrow(/Stale/);
+    await expect(
+      f.t.mutation(receive, { ...body, expires: 1 }),
+    ).rejects.toThrow(/Expired/);
+    const saved = await f.t.mutation(receive, body);
+    expect(
+      await f.t.mutation(receive, {
+        ...body,
+        source: f.source("poggle", "redelivery"),
+      }),
+    ).toEqual({ ...saved, replayed: true });
+    expect((await f.status()).ready).toBe(false);
+    await f.review();
+    const { eventId } = await f.accept();
+    await f.owner.mutation(api.commitments.observe, {
+      id: f.id,
+      revision: 1,
+      acceptanceId: eventId,
+      result: "met",
+      reference: "report/1",
+      requestId: "result",
+    });
+    expect(await f.status()).toMatchObject({
+      acceptance: "accepted",
+      outcome: "met",
+    });
+    await f.t.mutation(receive, await proof(f, 2, "withdrawn"));
+    expect(await f.status()).toMatchObject({
+      acceptance: "stale",
+      verification: "disputed",
+    });
+    const view = await f.owner.query(api.operations.inspect, {
+      id: f.id,
+      criterionId: "check0",
+    });
+    expect(view).toMatchObject({
+      providers: { grant: "Used", minor: 800, limit: 1500 },
+      proof: { status: "disputed", reference: "evidence/2" },
+      receipts: [{ state: "settled", reference: "receiver/21" }],
+      canReopen: true,
+    });
+    await f.t.mutation(receive, await proof(f, 3));
+    expect((await f.status()).ready).toBe(false);
+    await reopen(f);
+    await expect(f.t.mutation(receive, body)).rejects.toThrow();
+    await f.t.mutation(receive, await proof(f, 4));
+    await f.review();
+    await f.accept();
+    expect((await f.status()).acceptance).toBe("accepted");
+    const counts = await f.t.run(async (ctx) =>
+      Promise.all(
+        (
+          [
+            "executionHandoffs",
+            "executionAssignments",
+            "executionEffects",
+            "providerSpend",
+          ] as const
+        ).map(async (table) => (await ctx.db.query(table).collect()).length),
+      ),
+    );
+    expect(counts).toEqual([1, 1, 1, 1]);
+  });
+  it("keeps an unrelated pass when evidence disappears and requires a fresh review after reconnect", async () => {
+    const f = await setup(2);
+    await attach(f);
+    await f.dispatch();
+    await acknowledgePlanTask(f.t, BACKEND_KEY, f.taskId);
+    const claim = { apiKey: BACKEND_KEY, taskId: f.taskId };
+    await f.t.mutation(api.agentApi.claimTask, claim);
+    const runId = await f.t.mutation(api.agentApi.startRun, {
+      ...claim,
+      title: "Review",
+    });
+    await f.t.mutation(api.agentApi.finishRun, {
+      apiKey: BACKEND_KEY,
+      runId,
+      status: "succeeded",
+      summary: "Ready",
+    });
+    await f.t.mutation(api.agentApi.completeTask, { ...claim, runId });
+    await f.complete();
+    const old = await proof(f);
+    await f.t.mutation(internal.providerEvidence.ingest, old);
+    await f.review();
+    await f.review(1);
+    await f.accept();
+    await f.remove("poggle");
+    expect((await f.status()).requirements.map((r) => r.verification)).toEqual([
+      "stale",
+      "passed",
+    ]);
+    await f.install("poggle", 2);
+    expect((await f.status()).requirements[0].proof?.status).toBe("stale");
+    await f.t.mutation(
+      internal.providerEvidence.ingest,
+      await proof(f, 2, "passed", 3),
+    );
+    expect((await f.status()).ready).toBe(false);
+    await f.t.run((ctx) => ctx.db.patch(f.taskId, { title: "Revised" }));
+    await expect(
+      f.t.mutation(internal.providerEvidence.ingest, {
+        ...old,
+        source: f.source("poggle", "late", 3),
+      }),
+    ).rejects.toThrow(/Stale/);
+    expect((await f.status()).requirements[1].verification).toBe("passed");
+  });
+});
+
+it("exercises all 32 combinations of authority, connection, intent, budget and review revision", async () => {
+  const trials = [];
+  const start = performance.now();
+  for (let mask = 0; mask < 32; mask++) {
+    const f = await running();
+    const held = !!(mask & 1),
+      restart = !!(mask & 2),
+      change = !!(mask & 4),
+      over = !!(mask & 8),
+      revised = !!(mask & 16);
+    const grant = await f.grant(1, {
+      ...f.permission,
+      minor: over ? 1501 : 1500,
+    });
+    if (held) await f.grant(2, null);
+    if (restart) {
+      await f.pause("govern");
+      await f.pause("govern", 2, false);
+    }
+    if (revised)
+      await f.owner.mutation(api.commitments.amend, {
+        id: f.id,
+        revision: 1,
+        reason: "Change the objective",
+        requestId: "adjust",
+        terms: { ...f.terms, objective: "Review the final report" },
+      });
+    const intent = change ? { ...f.intent, receiver: "other" } : f.intent;
+    const now = performance.now();
+    let sent = false;
+    try {
+      sent = (await f.send(grant, intent)).shouldSend;
+    } catch (err) {
+      expect(String(err)).toMatch(/Govern|budget/);
+    }
+    const ms = performance.now() - now;
+    expect(sent).toBe(mask === 0);
+    const effects = await f.t.run((ctx) =>
+      ctx.db.query("executionEffects").collect(),
+    );
+    const spend = await f.t.run((ctx) =>
+      ctx.db.query("providerSpend").collect(),
+    );
+    expect(effects.length).toBe(sent ? 1 : 0);
+    expect(spend.length).toBe(sent ? 1 : 0);
+    const inspected = await f.owner.query(api.operations.inspect, {
+      id: f.id,
+      criterionId: "check0",
+    });
+    expect(inspected?.providers?.minor).toBe(sent ? 1500 : 0);
+    trials.push({
+      mask,
+      held,
+      restart,
+      change,
+      over,
+      revised,
+      sent,
+      ms,
+      records: effects.length,
+      reserved: spend[0]?.minor ?? 0,
+    });
+  }
+  if (process.env.OPERATE_SIMULATION === "1")
+    console.log(
+      "PROVIDER_TRIALS",
+      JSON.stringify({ trials, total: performance.now() - start }),
+    );
+}, 60000);

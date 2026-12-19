@@ -1,0 +1,128 @@
+{
+  "id": "operate",
+  "promise": "Know which obligation still needs action before repeating work.",
+  "audience": "Workspace owners and independent reviewers responsible for a delegated result.",
+  "workaround": "Reconcile a run log, an approval and a verification record by hand.",
+  "insight": "A successful send and a failed check can both be true. The recovery belongs on the affected criterion.",
+  "outcome": "Identify the disputed criterion and restore review without a second send or loss of an unrelated pass.",
+  "boundary": "Operate owns responsibilities and acceptance. Pipes owns procedure visits, Govern issues authority and Poggle supplies evidence.",
+  "distribution": "Enter from the Operations desk on an existing approved task.",
+  "scale": "Keep one occurrence per responsibility and procedure visit. Reuse the same review across delivery retries.",
+  "harm": "A stale approval could repeat a paid action. Lost proof could make incomplete work look complete.",
+  "concepts": {
+    "settings": {
+      "mechanism": "Central connection settings",
+      "moment": "Before setup",
+      "sacrifice": "Requires joining records by hand",
+      "kill": "Reviewers must leave the task to learn what failed."
+    },
+    "light": {
+      "mechanism": "One readiness light per task",
+      "moment": "During triage",
+      "sacrifice": "Collapses separate reasons to stop",
+      "kill": "Two different recoveries share an indicator."
+    },
+    "criterion": {
+      "mechanism": "Place the decision, reservation and proof beside the affected obligation.",
+      "moment": "When evidence changes",
+      "sacrifice": "More detail in the inspector",
+      "kill": "Any viewer can pause a link, a stale pass returns, or a local task needs a connection."
+    }
+  },
+  "direction": "criterion",
+  "rationale": "The reviewer needs to separate money already committed from the work still awaiting proof.",
+  "experiment": "Compare against manual reconciliation with five independent operators blinded to the preferred design. Counterbalance order with equivalent fixtures. Record correct unassisted recovery, abandoned attempts, elapsed time and duplicate actions. Stop on any duplicate or loss of unrelated proof. No human outcomes yet.",
+  "map": {
+    "connections": {
+      "name": "Scoped connections",
+      "area": "Workspace",
+      "owner": "Operate",
+      "job": "Control which sources can affect work.",
+      "requirement": "Bind installation, organization and scope to the intended public space.",
+      "acceptance": "Only a current owner can pause or restore a current revision with a reason.",
+      "failure": "An old installation keeps control after removal.",
+      "horizon": "Now",
+      "needs": []
+    },
+    "intake": {
+      "name": "Procedure visit",
+      "area": "Responsibility",
+      "owner": "Pipes",
+      "job": "Recover a retry without creating new work.",
+      "requirement": "Bind each visit to an existing approved task and one criterion.",
+      "acceptance": "An identical visit with a new delivery id reuses its result. Conflicting content fails.",
+      "failure": "A retry wakes two workers.",
+      "horizon": "Now",
+      "needs": [
+        "connections"
+      ]
+    },
+    "authorize": {
+      "name": "Permission and ceiling",
+      "area": "Execution",
+      "owner": "Govern",
+      "job": "Contain the cost of a delegated action.",
+      "requirement": "Check the current decision and aggregate ceiling when reserving the effect.",
+      "acceptance": "Only the valid case reserves funds in the five factor matrix. Reconciliation remains possible after disconnect.",
+      "failure": "A changed receiver or stale decision spends money.",
+      "horizon": "Now",
+      "needs": [
+        "intake"
+      ]
+    },
+    "proof": {
+      "name": "Verification history",
+      "area": "Review",
+      "owner": "Poggle",
+      "job": "Identify which acceptance is stale.",
+      "requirement": "Require current proof for the exact attempt and keep human acceptance separate.",
+      "acceptance": "Withdrawing a pass requires new review without discarding an unrelated criterion.",
+      "failure": "Reconnect silently restores invalid evidence.",
+      "horizon": "Now",
+      "needs": [
+        "intake"
+      ]
+    },
+    "inspect": {
+      "name": "Review and recovery",
+      "area": "Operations desk",
+      "owner": "Operate",
+      "job": "Decide whether to recover authority or request new evidence.",
+      "requirement": "Expose the procedure, decision, reserved amount, evidence and scoped controls.",
+      "acceptance": "A viewer cannot change a connection. A reviewer can return to the desk at all tested widths.",
+      "failure": "A hidden hold leads to a repeated send.",
+      "horizon": "Now",
+      "needs": [
+        "authorize",
+        "proof"
+      ]
+    },
+    "receiver": {
+      "name": "Isolated receiver trial",
+      "area": "Integration",
+      "owner": "Admetos",
+      "job": "Confirm the outcome after a lost acknowledgement.",
+      "requirement": "Route authenticated provider events to a disposable tenant with a queryable receiver.",
+      "acceptance": "Lose one acknowledgement, recover the original receipt, confirm one receiver write and complete the operator study.",
+      "failure": "A second external write occurs or no authoritative receipt can be retrieved.",
+      "horizon": "Next",
+      "needs": [
+        "inspect"
+      ]
+    }
+  },
+  "journeys": {
+    "review": [
+      "connections",
+      "intake",
+      "authorize",
+      "proof",
+      "inspect"
+    ],
+    "pilot": [
+      "inspect",
+      "receiver"
+    ]
+  },
+  "evidence": {}
+}

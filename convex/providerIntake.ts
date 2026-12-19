@@ -149,6 +149,8 @@ export const attach = internalMutation({
     await ctx.db.patch(handoff._id, {
       dueAt: Math.min(due, task.dueDate ?? due),
     });
+    if (!row.hasProviderWork)
+      await ctx.db.patch(row._id, { hasProviderWork: true });
     await ctx.db.insert("providerWork", {
       pipes: pipes._id,
       govern: govern!._id,

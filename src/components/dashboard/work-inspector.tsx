@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { ProviderReview } from "./provider-review";
+import { useState, useEffect } from "react";
 import { useConvexConnectionState, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@convex/_generated/api";
@@ -253,7 +254,17 @@ function Actions({
 }
 const stamp = (ms: number) => new Date(ms).toLocaleString();
 function RecordView({ target }: { target: Target }) {
-  const d = useQuery(api.operations.inspect, target);
+  const [minute, tick] = useState(0);
+  const d = useQuery(api.operations.inspect, { ...target, minute });
+  const linked = !!d?.providers;
+  useEffect(() => {
+    if (!linked) return;
+    const timer = setInterval(
+      () => tick(Math.floor(Date.now() / 60000)),
+      60000,
+    );
+    return () => clearInterval(timer);
+  }, [linked]);
   const online = useConvexConnectionState().isWebSocketConnected;
   if (!d)
     return (
@@ -289,6 +300,9 @@ function RecordView({ target }: { target: Target }) {
         )}
         {d.recovery && <p>Recovery · {d.recovery}</p>}
       </div>
+      {d.providers && (
+        <ProviderReview data={d.providers} proof={d.proof} online={online} />
+      )}
       <Actions target={target} data={d} online={online} />
       <section className="space-y-2 border-t pt-4">
         <h3 className="font-semibold">External receipts</h3>

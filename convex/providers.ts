@@ -5,6 +5,7 @@ import {
   mutation,
   query,
   type MutationCtx,
+  type QueryCtx,
 } from "./_generated/server";
 import { scope, writable } from "./commitments";
 import { endpoint, provider } from "./providerSchema";
@@ -150,42 +151,43 @@ export const setPaused = mutation({
 });
 export const discover = query({
   args: { spaceId: v.id("spaces") },
-  handler: async (ctx, { spaceId }) => {
-    const { w, actor } = await scope(ctx, spaceId);
-    const owner = w.ownerClerkId === actor;
-    const links = await Promise.all(
-      (Object.keys(capabilities) as (keyof typeof capabilities)[]).map(
-        async (provider) => {
-          const link = await linkFor(ctx, spaceId, provider);
-          const status = !link
-            ? "unconfigured"
-            : link.workspaceId !== w._id || !(await mapped(ctx, link))
-              ? "unavailable"
-              : link.state;
-          const detail =
-            link && link.workspaceId === w._id && owner
-              ? await ctx.db
-                  .query("providerChanges")
-                  .withIndex("by_link", (q) => q.eq("linkId", link._id))
-                  .order("desc")
-                  .take(5)
-              : [];
-          return {
-            provider,
-            capability: capabilities[provider],
-            version: 1,
-            status,
-            revision: status === "unavailable" ? 0 : (link?.revision ?? 0),
-            history: detail.map(({ at, state, reason, revision }) => ({
-              at,
-              state,
-              reason,
-              revision,
-            })),
-          };
-        },
-      ),
-    );
-    return { owner, links };
-  },
+  handler: async (ctx, { spaceId }) => discovery(ctx, spaceId),
 });
+export async function discovery(ctx: QueryCtx, spaceId: Id<"spaces">) {
+  const { w, actor } = await scope(ctx, spaceId);
+  const owner = w.ownerClerkId === actor;
+  const links = await Promise.all(
+    (Object.keys(capabilities) as (keyof typeof capabilities)[]).map(
+      async (provider) => {
+        const link = await linkFor(ctx, spaceId, provider);
+        const status = !link
+          ? "unconfigured"
+          : link.workspaceId !== w._id || !(await mapped(ctx, link))
+            ? "unavailable"
+            : link.state;
+        const detail =
+          link && link.workspaceId === w._id && owner
+            ? await ctx.db
+                .query("providerChanges")
+                .withIndex("by_link", (q) => q.eq("linkId", link._id))
+                .order("desc")
+                .take(5)
+            : [];
+        return {
+          provider,
+          capability: capabilities[provider],
+          version: 1,
+          status,
+          revision: status === "unavailable" ? 0 : (link?.revision ?? 0),
+          history: detail.map(({ at, state, reason, revision }) => ({
+            at,
+            state,
+            reason,
+            revision,
+          })),
+        };
+      },
+    ),
+  );
+  return { owner, links };
+}
