@@ -592,6 +592,9 @@ async function applyAccounts(
     );
   }
 
+  // Fence all space mappings at once. Reinstalling requires fresh provisioning.
+  const priorWorkspace = await ctx.db.get(workspaceId);
+  if (priorWorkspace) await ctx.db.patch(workspaceId, { providerEpoch: (priorWorkspace.providerEpoch ?? 0) + 1 });
   // Operate uninstalled from the org, or the org deleted: nothing Admetos
   // minted may work here any more.
   const admetosAgents = (

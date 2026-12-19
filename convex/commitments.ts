@@ -269,6 +269,17 @@ export const editor = query({
   },
 });
 
+// Bound by the per commitment limit of 24 distinct criteria.
+async function preserveLinks(ctx: QueryCtx, row: Commitment, terms: Terms) {
+  const linked = await ctx.db.query("providerWork")
+    .withIndex("by_commitment", q => q.eq("commitmentId", row._id)).take(25);
+  check(linked.length <= 24, "Too many provider links");
+  for (const work of linked) {
+    check(terms.requirements.some(r => r.id === work.criterionId && r.taskId === work.taskId &&
+      r.subjectRevision === work.subjectRevision), "Retain the linked provider input or create a new visit");
+  }
+}
+
 async function inspect(
   ctx: QueryCtx,
   input: Commitment["source"],
@@ -293,6 +304,7 @@ async function inspect(
     row?.createdBy ?? actor,
     true,
   );
+  if (row) await preserveLinks(ctx, row, terms);
   const current = row ? await project(ctx, row, space) : null;
   const impact = terms.requirements.map((r) => {
     const existing = current?.requirements.find((x) => x.id === r.id);
@@ -597,6 +609,7 @@ export const amend = mutation({
     else await validate(ctx, space, row.source, args.terms, row.createdBy);
     const current = await snapshot(ctx, row);
     check(current, "Missing current revision");
+    if (previewId === undefined) await preserveLinks(ctx, row, args.terms);
     const { revision, epochs, affected } = compareTerms(args.terms, current);
     await ctx.db.insert("commitmentRevisions", {
       commitmentId: row._id,

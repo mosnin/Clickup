@@ -1,3 +1,4 @@
+import { charge } from "./providerAuthority";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
@@ -73,6 +74,7 @@ export const begin = internalMutation({
     receiver: v.string(),
     revision: v.number(),
     content: v.string(),
+    decisionId: v.optional(v.id("providerDecisions")),
     retryAbsentSequence: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
@@ -141,6 +143,7 @@ export const begin = internalMutation({
       );
     await requireCurrentContext(ctx, task._id, agent._id);
     await requireDecisionImpactsResolved(ctx, task._id);
+    await charge(ctx, task, plan, attempt, args);
     const fields = {
       assignmentId: attempt._id,
       generation: args.generation,

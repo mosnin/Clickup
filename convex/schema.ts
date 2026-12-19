@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { providerTables } from "./providerSchema";
 import { commitmentTables } from "./commitmentSchema";
 import { buzzTables } from "./buzz/_tables";
 import { buzzNotificationTables } from "./buzz/notifications";
@@ -30,6 +31,7 @@ import { buzzBridgeTables } from "./buzz/bridge";
 // resolves up the chain to a workspace+membership or a personal-space owner.
 export default defineSchema({
   ...commitmentTables,
+  ...providerTables,
   users: defineTable({
     clerkId: v.string(),
     email: v.string(),
@@ -89,6 +91,7 @@ export default defineSchema({
     // on an Admetos ID token). Membership follows the token; see
     // users.ensureCurrent.
     admetosOrgId: v.optional(v.string()),
+    providerEpoch: v.optional(v.number()),
   })
     .index("by_owner", ["ownerClerkId"])
     .index("by_slug", ["slug"])

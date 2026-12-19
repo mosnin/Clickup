@@ -1,3 +1,4 @@
+import { dispatchHold } from "./providerPolicy";
 import { ConvexError, v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -22,7 +23,7 @@ function digest(parts: string[]) {
 
 // The trusted source adapter resolves the workspace and task before this
 // boundary. Transport retries, trace IDs and changing workers are not keys.
-async function bind(
+export async function bind(
   ctx: MutationCtx,
   plan: Doc<"executionPlans">,
   taskId: Id<"tasks">,
@@ -140,6 +141,8 @@ export async function recordAttempt(
     (task.executionTargetId && task.executionTargetId !== row.agentId)
   )
     throw new ConvexError("Handoff unavailable");
+  const hold = await dispatchHold(ctx, task, plan);
+  if (hold) throw new ConvexError(hold);
   if (task.executionRecovery === "queued")
     await ctx.db.patch(task._id, {
       executionRecovery: undefined,

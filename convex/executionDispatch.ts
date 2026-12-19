@@ -1,3 +1,4 @@
+import { dispatchHold } from "./providerPolicy";
 import { ConvexError, v } from "convex/values";
 import { query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -274,6 +275,11 @@ export async function executionReadinessCore(
     }
     if (task.executionHoldId) {
       skipped.push({ taskRef: manifestTask.ref, reason: "awaiting_receipt" });
+      continue;
+    }
+    const providerHold = await dispatchHold(ctx, task, plan);
+    if (providerHold) {
+      skipped.push({ taskRef: manifestTask.ref, reason: providerHold });
       continue;
     }
     let blocked = false;
