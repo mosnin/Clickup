@@ -19,14 +19,17 @@ const fields = [
   ["free", "Free again"],
 ] as const;
 
-function advice(input: ReviewWindow) {
-  const result = reviewWindow(input);
+function advice(input: ReviewWindow, duration: 1 | 2) {
+  const result = reviewWindow(input, duration);
   if (result.state === "unknown")
     return "Enter five whole ticks from zero. Free again must be at or after Busy from.";
   if (result.state === "fits")
-    return `Latest start is tick ${result.last}. Finish by tick ${result.last + 1}.`;
+    return `Latest start is tick ${result.last}. Finish by tick ${result.last + duration}.`;
   const { first, repair } = result;
-  const conflict = `The first free tick is ${first}. `;
+  const conflict =
+    duration === 2
+      ? `The first consecutive pair starts at tick ${first}. `
+      : `The first free tick is ${first}. `;
   if (!repair)
     return (
       conflict +
@@ -35,13 +38,14 @@ function advice(input: ReviewWindow) {
   return (
     conflict +
     (repair.field === "expiry"
-      ? `Evidence expires at ${input.expiry}. Request fresh evidence valid through tick ${first}.`
+      ? `Evidence expires at ${input.expiry}. Request fresh evidence valid through tick ${repair.to - 1}.`
       : `The deadline is ${input.deadline}. Request time to finish by ${repair.to}.`)
   );
 }
 
 export function ReviewWindowCheck() {
   const [approvalAt, setApprovalAt] = useState({ A: 0, B: 0 });
+  const [consecutive, setConsecutive] = useState(false);
   const [pair, setPair] = useState(false);
   const [third, setThird] = useState(false);
   const [eligible, setEligible] = useState<Eligibility[]>([
@@ -62,7 +66,7 @@ export function ReviewWindowCheck() {
     pair &&
     eligible.slice(0, third ? 3 : 2).some((value) => value !== "Either");
   function message() {
-    if (!pair) return advice(windows[0]);
+    if (!pair) return advice(windows[0], consecutive ? 2 : 1);
     const asJob = (i: number): Job => ({
       ...windows[i],
       eligible: eligible[i],
@@ -126,20 +130,34 @@ export function ReviewWindowCheck() {
         Check a review window
       </summary>
       <p className="mt-2 text-muted-foreground">
-        Simulation only. Each review needs one tick at or after confirmation and
-        before evidence expires. Enter two zeros for a reviewer with no busy
-        time. This does not reserve time.
+        Simulation only. Each review takes{" "}
+        {consecutive ? "two consecutive ticks" : "one tick"}. Start at or after
+        confirmation. Finish by the deadline and evidence expiry. Enter two
+        zeros for a reviewer with no busy time. This does not reserve time.
       </p>
-      <label className="my-2 flex items-center gap-2">
-        <Checkbox
-          checked={pair}
-          onCheckedChange={(checked) => {
-            setPair(checked === true);
-            setThird(false);
-          }}
-        />
-        Compare two reviews
-      </label>
+      {!pair && (
+        <label className="my-2 flex items-center gap-2">
+          <Checkbox
+            checked={consecutive}
+            onCheckedChange={(value) => setConsecutive(value === true)}
+          />
+          Require two consecutive ticks
+        </label>
+      )}
+      {consecutive ? (
+        <p>Clear this option to compare reviews lasting one tick each.</p>
+      ) : (
+        <label className="my-2 flex items-center gap-2">
+          <Checkbox
+            checked={pair}
+            onCheckedChange={(checked) => {
+              setPair(checked === true);
+              setThird(false);
+            }}
+          />
+          Compare two reviews
+        </label>
+      )}
       {pair && (
         <label className="my-2 flex items-center gap-2">
           <Checkbox

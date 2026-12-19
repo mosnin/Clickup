@@ -1,4 +1,4 @@
-// Advisory only. One eligible reviewer needs one whole tick. Confirmation
+// Advisory only. One eligible reviewer needs consecutive ticks. Confirmation
 // and existing commitments are fixed. Only deadline and expiry may move.
 export type ReviewWindow = {
   confirmed: number;
@@ -8,40 +8,41 @@ export type ReviewWindow = {
   free: number;
 };
 
-export function reviewWindow({
-  confirmed,
-  deadline,
-  expiry,
-  busy,
-  free,
-}: ReviewWindow) {
+export function reviewWindow(
+  { confirmed, deadline, expiry, busy, free }: ReviewWindow,
+  duration: 1 | 2 = 1,
+) {
   if (
     ![confirmed, deadline, expiry, busy, free].every(
       (n) => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER,
     ) ||
+    (duration !== 1 && duration !== 2) ||
     busy > free
   )
     return { state: "unknown" } as const;
-  const locked = (tick: number) => busy <= tick && tick < free;
-  const first = locked(confirmed) ? free : confirmed;
-  const last = Math.min(deadline, expiry) - 1;
+  // If a run intersects the absence, jump to the nearest boundary.
+  const overlaps = (start: number) =>
+    busy < free && start < free && start > busy - duration;
+  const first = overlaps(confirmed) ? free : confirmed;
+  const finish = first + duration;
+  if (!Number.isSafeInteger(finish)) return { state: "unknown" } as const;
+  const last = Math.min(deadline, expiry) - duration;
   if (first <= last)
     return {
       state: "fits",
       first,
-      last: locked(last) ? busy - 1 : last,
+      last: overlaps(last) ? busy - duration : last,
     } as const;
 
-  // No earlier start exists. Each failed bound must move to at least first+1.
-  const late = first >= deadline;
-  const stale = first >= expiry;
+  const late = finish > deadline;
+  const stale = finish > expiry;
   const repair =
     late && stale
       ? null
       : ({
           field: late ? "deadline" : "expiry",
-          to: first + 1,
-          ticks: first + 1 - (late ? deadline : expiry),
+          to: finish,
+          ticks: finish - (late ? deadline : expiry),
         } as const);
   return { state: "blocked", first, late, stale, repair } as const;
 }

@@ -3,17 +3,20 @@ import { reviewWindow, type ReviewWindow } from "@/lib/review-window";
 import { matchWave } from "../convex/allocation";
 
 // Materialize each tick, then try every one-bound extension in cost order.
-function enumerate(w: ReviewWindow) {
-  const available = Array.from({ length: 7 }, (_, i) => i).filter(
+function enumerate(w: ReviewWindow, duration: 1 | 2 = 1) {
+  const freeTicks = Array.from({ length: 8 }, (_, i) => i).filter(
     (t) => t >= w.confirmed && (t < w.busy || t >= w.free),
   );
+  const available = freeTicks.filter(
+    (t) => duration === 1 || freeTicks.includes(t + 1),
+  );
   const starts = (d: number, e: number) =>
-    available.filter((t) => t + 1 <= d && t < e);
+    available.filter((t) => t + duration <= d && t + duration <= e);
   const valid = starts(w.deadline, w.expiry);
   if (valid.length)
     return { state: "fits", first: valid[0], last: valid.at(-1) };
   let repair = null;
-  outer: for (let ticks = 1; ticks <= 7; ticks++) {
+  outer: for (let ticks = 1; ticks <= 8; ticks++) {
     for (const field of ["deadline", "expiry"] as const) {
       const to = w[field] + ticks;
       const changed = { ...w, [field]: to };
@@ -64,8 +67,31 @@ it("agrees with independent enumeration on feasibility, conflict and minimum rep
         for (let busy = 0; busy <= 6; busy++)
           for (let free = busy; free <= 6; free++) {
             const w = { confirmed, deadline, expiry, busy, free };
-            expect(reviewWindow(w), JSON.stringify(w)).toEqual(enumerate(w));
+            for (const duration of [1, 2] as const)
+              expect(
+                reviewWindow(w, duration),
+                JSON.stringify({ w, duration }),
+              ).toEqual(enumerate(w, duration));
             cases++;
           }
   expect(cases).toBe(9604);
+});
+
+it("never stitches two single ticks across an absence", () => {
+  const split = { confirmed: 0, busy: 1, free: 2, deadline: 3, expiry: 5 };
+  expect(reviewWindow(split, 2)).toEqual({
+    state: "blocked",
+    first: 2,
+    late: true,
+    stale: false,
+    repair: { field: "deadline", to: 4, ticks: 1 },
+  });
+  expect(reviewWindow({ ...split, free: 1 }, 2)).toEqual({
+    state: "fits",
+    first: 0,
+    last: 1,
+  });
+  expect(
+    reviewWindow({ ...split, free: Number.MAX_SAFE_INTEGER - 1 }, 2).state,
+  ).toBe("unknown");
 });

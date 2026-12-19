@@ -199,3 +199,39 @@ it("shows when every pair fits but a third review needs another slot", () => {
   expect(result()).toMatch(/B at 0/);
   expect(result()).not.toMatch(/Review 3/);
 });
+
+it("explains a split window and requires a return to one tick before comparing", () => {
+  render(
+    <StaffingAdvice
+      coverage={{ horizonHours: 24, limit: 1000, truncated: false }}
+      remaining={1}
+      agents={[]}
+      allocation={null}
+    />,
+  );
+  fireEvent.click(screen.getByText("Check a review window"));
+  const set = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  for (const [field, value] of Object.entries({
+    "Confirmed at": "0",
+    "Busy from": "1",
+    "Free again": "2",
+    "Finish by": "3",
+    "Evidence expires": "4",
+  }))
+    set(field, value);
+  const result = () => screen.getByRole("status").textContent;
+  expect(result()).toContain("Latest start is tick 2");
+  const toggle = screen.getByText("Require two consecutive ticks");
+  fireEvent.click(toggle);
+  expect(result()).toMatch(
+    /first consecutive pair starts at tick 2.*finish by 4/i,
+  );
+  expect(screen.queryByText("Compare two reviews")).toBeNull();
+  set("Finish by", "4");
+  expect(result()).toMatch(/Latest start is tick 2.*Finish by tick 4/);
+  set("Evidence expires", "3");
+  expect(result()).toContain("valid through tick 3");
+  fireEvent.click(toggle);
+  expect(screen.getByText("Compare two reviews")).toBeTruthy();
+});
