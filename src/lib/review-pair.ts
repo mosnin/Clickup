@@ -130,3 +130,21 @@ export function reviewSchedule(
     );
   return unknown;
 }
+
+// Run only for a known conflict. Each alternative changes one restriction
+// independently. Keep confirmations, both upper bounds and all absences fixed.
+export function eligibilityOptions(
+  jobs: [Job, Job] | [Job, Job, Job],
+  locks: Record<Reviewer, Lock>,
+) {
+  const options: { review: number; reviewer: Reviewer }[] = [];
+  for (const [i, job] of jobs.entries()) {
+    if (job.eligible === "Either") continue;
+    const trial: typeof jobs = [...jobs];
+    const reviewer = job.eligible === "A" ? "B" : "A";
+    trial[i] = { ...job, eligible: reviewer };
+    if (reviewSchedule(trial, locks).state === "fits")
+      options.push({ review: i + 1, reviewer });
+  }
+  return options;
+}

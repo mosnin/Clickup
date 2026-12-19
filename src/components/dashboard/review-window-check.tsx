@@ -1,6 +1,11 @@
 "use client";
 
-import { reviewSchedule, type Eligibility, type Job } from "@/lib/review-pair";
+import {
+  eligibilityOptions,
+  reviewSchedule,
+  type Eligibility,
+  type Job,
+} from "@/lib/review-pair";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -58,10 +63,11 @@ export function ReviewWindowCheck() {
       ...windows[i],
       eligible: eligible[i],
     });
-    const r = reviewSchedule(
-      third ? [asJob(0), asJob(1), asJob(2)] : [asJob(0), asJob(1)],
-      { A: windows[0], B: windows[1] },
-    );
+    const jobs: [Job, Job] | [Job, Job, Job] = third
+      ? [asJob(0), asJob(1), asJob(2)]
+      : [asJob(0), asJob(1)];
+    const locks = { A: windows[0], B: windows[1] };
+    const r = reviewSchedule(jobs, locks);
     if (r.state === "unknown")
       return "Schedule unknown. Check all whole ticks and busy intervals.";
     if (r.state === "fits")
@@ -70,12 +76,24 @@ export function ReviewWindowCheck() {
         .join(" ");
     const { reviews, slots } = r.conflict;
     const label = (s: (typeof slots)[number]) => s.reviewer + " at " + s.tick;
-    const conflict =
+    let conflict =
       reviews.length === 1
         ? `Review ${reviews[0]} has no eligible slot.`
         : reviews.length === 2
           ? `Reviews ${reviews.join(" and ")} share only ${label(slots[0])}.`
           : `Only ${slots.length} eligible slots for 3 reviews (${slots.map(label).join(", ")}).`;
+    const alternatives = eligibilityOptions(jobs, locks);
+    if (alternatives.length) {
+      const choices = alternatives.map(
+        ({ reviewer, review }) => reviewer + " for review " + review,
+      );
+      conflict +=
+        " With approval, use " +
+        choices.join(" or ") +
+        " to keep all deadlines and evidence windows unchanged.";
+      if (!r.repair) return conflict;
+      conflict += " Alternatively,";
+    }
     if (!r.repair)
       return (
         conflict +

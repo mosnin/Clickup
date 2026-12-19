@@ -161,6 +161,12 @@ it("shows when every pair fits but a third review needs another slot", () => {
   set("First eligible reviewer", "A");
   set("Second eligible reviewer", "A");
   expect(result()).toMatch(/Reviews 1 and 2 share only A at 0/);
+  expect(result()).toContain(
+    "With approval, use B for review 1 or B for review 2 to keep all deadlines and evidence windows unchanged.",
+  );
+  set("Third finish by", "1");
+  expect(result()).not.toContain("With approval");
+  set("Third finish by", "2");
   set("First eligible reviewer", "Either");
   expect(result()).toMatch(
     /Review 1: B at 0.*Review 2: A at 0.*Review 3: B at 1/,

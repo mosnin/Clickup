@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { reviewPair, reviewSchedule, type Job } from "../src/lib/review-pair";
+import {
+  eligibilityOptions,
+  reviewPair,
+  reviewSchedule,
+  type Job,
+} from "../src/lib/review-pair";
 
 const open = { busy: 0, free: 0 };
 const calendar = { A: open, B: open };
@@ -53,6 +58,8 @@ it("checks three reviews against explicit slots and independent bound changes", 
   let total = 0,
     fits = 0,
     repairs = 0,
+    rescued = 0,
+    singles = 0,
     pairMisses = 0;
   for (const A of locks)
     for (const B of locks) {
@@ -91,6 +98,24 @@ it("checks three reviews against explicit slots and independent bound changes", 
             }
             if (result.state !== "blocked")
               throw Error("false fit or incomplete search");
+            const expected = jobs.flatMap((job, i) => {
+              if (job.eligible === "Either") return [];
+              const changed = sets.slice();
+              changed[i] = available({ ...job, eligible: "Either" });
+              return can(changed)
+                ? [
+                    {
+                      review: i + 1,
+                      reviewer: job.eligible === "A" ? "B" : "A",
+                    },
+                  ]
+                : [];
+            });
+            const actual = eligibilityOptions(jobs, { A, B });
+            if (JSON.stringify(expected) !== JSON.stringify(actual))
+              throw Error(JSON.stringify({ jobs, A, B, expected, actual }));
+            if (actual.length) rescued++;
+            singles += actual.length;
             const { reviews, slots } = result.conflict;
             const members = reviews.map((n) => sets[n - 1]);
             const union = new Set(members.flat());
@@ -152,6 +177,7 @@ it("checks three reviews against explicit slots and independent bound changes", 
             } else if (r) throw Error("invented repair");
           }
     }
+  expect({ rescued, singles }).toEqual({ rescued: 3324, singles: 4716 });
   expect({ total, fits, repairs, pairMisses }).toEqual({
     total: 30375,
     fits: 8793,
@@ -175,6 +201,12 @@ it("isolates a restricted pair even when three slots exist", () => {
       repair: null,
       conflict: { reviews: pair, slots: [{ reviewer: "A", tick: 0 }] },
     });
+    expect(eligibilityOptions(jobs, calendar)).toEqual(
+      pair.map((review) => ({ review, reviewer: "B" })),
+    );
+    expect(
+      eligibilityOptions(jobs, { A: open, B: { busy: 0, free: 1 } }),
+    ).toEqual([]);
     for (const n of pair) {
       const changed: [Job, Job, Job] = [...jobs];
       changed[n - 1] = first;

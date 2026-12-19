@@ -126,3 +126,9 @@ The cancellation command above also kills a separate reader after a successful r
 Give reviews 1 and 2 only A with confirmation 0, deadline 1 and expiry 1. Give review 3 only B with confirmation 0, deadline 2 and expiry 2. Leave both calendars open. Of the three possible slots, only A at 0 can serve the first two reviews. The display must name both. In the simulation, allow either reviewer for one of those two and verify B can take that job at 0 and review 3 at 1. This grants no permissions.
 
 Run the local cancellation command with and without `--lose-settlement-ack`. In the fault case the parent commits the observation and kills the waiting worker before replying. Restart the store before either observer retries. Require one released decision, zero reserved and zero writes. Both retries must be replays of the original settlement. Restart again and verify the decision, including its release time, is unchanged. The control expects only one replay in the race.
+
+### Fixed windows and contradictory receipts
+
+Repeat the restricted pair example above. Before editing eligibility, check that both possible transfers to B appear as alternatives requiring approval. Set review 3 to finish by 1. B now has no spare slot and neither suggestion should remain. The simulation assumes approval by the proposed start and cannot change permissions or reserve a reviewer.
+
+Run the cancellation control with `--lose-settlement-ack`, then add `--conflicting-confirmation`. After restart, submit a confirmation for the same reference without an invalidation. Require a receipt conflict and identical stored facts before allowing the normal replays. A validation error alone does not satisfy this check.

@@ -92,6 +92,10 @@ export async function cancelBeforeSend({
   facts,
   restart,
 }) {
+  const conflict = process.argv.includes("--conflicting-confirmation");
+  const lostAck = process.argv.includes("--lose-settlement-ack");
+  if (conflict && !lostAck)
+    throw Error("Conflict test requires --lose-settlement-ack");
   const effect = await interrupt(begin);
   const {
     workspaceId,
@@ -193,11 +197,27 @@ export async function cancelBeforeSend({
     assert.deepEqual(receiver(path, ticket), fence);
     return releases[0];
   };
-  const lostAck = process.argv.includes("--lose-settlement-ack");
   if (lostAck) await loseAcknowledgement(ticket, path, submit);
   const committedAt = performance.now();
   if (lostAck) await restart();
   const beforeRetry = lostAck ? await checkSettlement() : null;
+  if (conflict) {
+    // Same identity and reference. A confirmation must omit invalidation
+    // so this reaches the terminal receipt check, not argument validation.
+    const before = await facts();
+    assert.equal(before.effects[0].state, "absent");
+    assert.equal(before.effects[0].invalidatedSequence, sequence);
+    await assert.rejects(
+      client().mutation("executionEffects:observe", {
+        ...ticket,
+        reference: "local/fence/1",
+        verdict: "confirmed",
+      }),
+      /Receipt conflict/,
+    );
+    assert.deepEqual(await facts(), before);
+    assert.deepEqual(await checkSettlement(), beforeRetry);
+  }
   const results = await Promise.all([observe(), observe()]);
   assert.deepEqual(results.map((r) => r.replayed).sort(), [lostAck, true]);
   const decision = await checkSettlement();
@@ -214,6 +234,7 @@ export async function cancelBeforeSend({
       stage: "cancel-before-send",
       writes: delayed.writes,
       lostAck,
+      conflictingConfirmationRejected: conflict,
       restartAndReplayMs: lostAck ? Math.round(verifiedAt - committedAt) : null,
       delayedRejected: true,
       heldMinor: 800,

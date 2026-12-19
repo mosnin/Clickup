@@ -110,6 +110,19 @@
         "inspect"
       ]
     },
+    "settlement": {
+      "name": "Reconcile a cancelled send",
+      "area": "Operations desk",
+      "owner": "Operate",
+      "job": "Determine whether a cancelled reservation was released after a lost reply.",
+      "requirement": "Match the receiver proof to the request and sequence before releasing funds. Read the stored decision before retrying.",
+      "acceptance": "After restart, reject a contradictory confirmation as a receipt conflict. Preserve the original release time, zero balance held and zero receiver writes. Replaying the absence must return the existing settlement.",
+      "failure": "A conflicting receipt changes the decision, creates another release or permits another send.",
+      "horizon": "Now",
+      "needs": [
+        "receiver"
+      ]
+    },
     "allocation": {
       "name": "Compare staffing",
       "area": "Roadmap",
@@ -148,6 +161,7 @@
     "pilot": [
       "inspect",
       "receiver",
+      "settlement",
       "study"
     ],
     "planning": [
