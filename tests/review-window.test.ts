@@ -95,3 +95,18 @@ it("never stitches two single ticks across an absence", () => {
     reviewWindow({ ...split, free: Number.MAX_SAFE_INTEGER - 1 }, 2).state,
   ).toBe("unknown");
 });
+
+it("seeks in both directions across unordered and overlapping absences", () => {
+  const input = {
+    confirmed: 0,
+    deadline: 6,
+    expiry: 6,
+    busy: 4,
+    free: 5,
+    second: { busy: 2, free: 4 },
+  };
+  expect(reviewWindow(input, 2)).toEqual({ state: "fits", first: 0, last: 0 });
+  expect(
+    reviewWindow({ ...input, confirmed: 1, second: { busy: 2, free: 5 } }, 2),
+  ).toMatchObject({ state: "blocked", first: 5 });
+});

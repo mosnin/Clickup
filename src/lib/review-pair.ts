@@ -1,4 +1,10 @@
-// Advisory reviews. Each reviewer has one fixed half open absence.
+// Advisory reviews with up to two fixed absences per reviewer.
+import {
+  calendarBlocks,
+  nextStart,
+  previousStart,
+  type Calendar as Lock,
+} from "./review-window";
 type Reviewer = "A" | "B";
 export type Eligibility = Reviewer | "Either";
 export type Job = {
@@ -8,7 +14,7 @@ export type Job = {
   expiry: number;
   eligible: Eligibility;
 };
-type Lock = { busy: number; free: number };
+type Blocks = NonNullable<ReturnType<typeof calendarBlocks>>;
 type Slot = { reviewer: Reviewer; tick: number };
 type Repair = {
   job: 1 | 2 | 3;
@@ -39,7 +45,7 @@ function extensions(jobs: Job[], slots: Slot[]) {
 // improve both finish bounds. At most 6 orders times 8 assignments.
 function intervalSchedule(
   jobs: Job[],
-  locks: Record<Reviewer, Lock>,
+  blocks: Record<Reviewer, Blocks>,
   limit: number,
 ) {
   const allowed = jobs.map((j) =>
@@ -66,8 +72,7 @@ function intervalSchedule(
         const prior = available[reviewer];
         const t = Math.max(j.confirmed, prior);
         const duration = j.duration ?? 1;
-        const { busy, free } = locks[reviewer];
-        const tick = busy < free && t < free && t + duration > busy ? free : t;
+        const tick = nextStart(blocks[reviewer], t, duration);
         const end = tick + duration;
         slots[i] = { reviewer, tick };
         available[reviewer] = end;
@@ -119,15 +124,13 @@ export function reviewSchedule(
     x >= 0 &&
     x <= Number.MAX_SAFE_INTEGER - (intervals ? 2 * jobs.length : jobs.length);
   const unknown = { state: "unknown" } as const;
+  const A = calendarBlocks(locks.A, tick),
+    B = calendarBlocks(locks.B, tick);
   if (
+    !A ||
+    !B ||
     !Number.isSafeInteger(limit) ||
     limit < 0 ||
-    reviewers.some(
-      (r) =>
-        !tick(locks[r].busy) ||
-        !tick(locks[r].free) ||
-        locks[r].busy > locks[r].free,
-    ) ||
     jobs.some(
       (j) =>
         (j.duration !== undefined && j.duration !== 1 && j.duration !== 2) ||
@@ -137,7 +140,8 @@ export function reviewSchedule(
   )
     return unknown;
 
-  if (intervals) return intervalSchedule(jobs, locks, limit);
+  const blocks = { A, B };
+  if (intervals) return intervalSchedule(jobs, blocks, limit);
 
   // At most n minus one other reviews can occupy earlier slots. Moving
   // earlier never increases an extension, so n slots per reviewer suffice.
@@ -145,10 +149,9 @@ export function reviewSchedule(
     const slots: Slot[] = [];
     for (const reviewer of reviewers) {
       if (job.eligible !== "Either" && job.eligible !== reviewer) continue;
-      const { busy, free } = locks[reviewer];
       let t = job.confirmed;
       for (let i = 0; i < jobs.length; i++) {
-        if (busy <= t && t < free) t = free;
+        t = nextStart(blocks[reviewer], t, 1);
         slots.push({ reviewer, tick: t++ });
       }
     }
@@ -247,12 +250,13 @@ export function transferWindows(
       if (latest >= 0) options.push({ review: i + 1, reviewer, latest });
       continue;
     }
-    const { busy, free } = locks[reviewer];
+    const blocks = calendarBlocks(locks[reviewer], Number.isSafeInteger);
+    if (!blocks) continue;
     let t = Math.min(job.deadline, job.expiry) - 1;
     // In any feasible schedule at most n minus one later free slots
     // can be taken by other jobs. Jump the absence even for large ticks.
     for (let k = 0; k < jobs.length; k++, t--) {
-      if (busy <= t && t < free) t = busy - 1;
+      t = previousStart(blocks, t, 1);
       if (t < Math.max(job.confirmed, approval)) break;
       trial[i] = { ...job, confirmed: t, eligible: reviewer };
       if (reviewSchedule(trial, locks).state === "fits") {

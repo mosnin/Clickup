@@ -1,29 +1,60 @@
 // Advisory only. One eligible reviewer needs consecutive ticks. Confirmation
 // and existing commitments are fixed. Only deadline and expiry may move.
-export type ReviewWindow = {
+type Absence = { busy: number; free: number };
+export type Calendar = Absence & { second?: Absence };
+export type ReviewWindow = Calendar & {
   confirmed: number;
   deadline: number;
   expiry: number;
-  busy: number;
-  free: number;
 };
 
-export function reviewWindow(
-  { confirmed, deadline, expiry, busy, free }: ReviewWindow,
-  duration: 1 | 2 = 1,
+// Visit absences in travel order. A jump past one interval can intersect
+// the next, even if neither interval alone covers the whole window.
+export function calendarBlocks(
+  calendar: Calendar,
+  valid: (tick: number) => boolean,
 ) {
+  const blocks =
+    calendar.second === undefined ? [calendar] : [calendar, calendar.second];
   if (
-    ![confirmed, deadline, expiry, busy, free].every(
-      (n) => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER,
-    ) ||
-    (duration !== 1 && duration !== 2) ||
-    busy > free
+    blocks.some(
+      (b) => !b || !valid(b.busy) || !valid(b.free) || b.busy > b.free,
+    )
+  )
+    return null;
+  return blocks.filter((b) => b.busy < b.free).sort((a, b) => a.busy - b.busy);
+}
+
+export function nextStart(blocks: Absence[], start: number, duration: number) {
+  for (const { busy, free } of blocks)
+    if (start < free && start > busy - duration) start = free;
+  return start;
+}
+
+export function previousStart(
+  blocks: Absence[],
+  start: number,
+  duration: number,
+) {
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const { busy, free } = blocks[i];
+    if (start < free && start > busy - duration) start = busy - duration;
+  }
+  return start;
+}
+
+export function reviewWindow(input: ReviewWindow, duration: 1 | 2 = 1) {
+  const { confirmed, deadline, expiry } = input;
+  const tick = (n: number) =>
+    Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER;
+  const blocks = calendarBlocks(input, tick);
+  if (
+    !blocks ||
+    ![confirmed, deadline, expiry].every(tick) ||
+    (duration !== 1 && duration !== 2)
   )
     return { state: "unknown" } as const;
-  // If a run intersects the absence, jump to the nearest boundary.
-  const overlaps = (start: number) =>
-    busy < free && start < free && start > busy - duration;
-  const first = overlaps(confirmed) ? free : confirmed;
+  const first = nextStart(blocks, confirmed, duration);
   const finish = first + duration;
   if (!Number.isSafeInteger(finish)) return { state: "unknown" } as const;
   const last = Math.min(deadline, expiry) - duration;
@@ -31,7 +62,7 @@ export function reviewWindow(
     return {
       state: "fits",
       first,
-      last: overlaps(last) ? busy - duration : last,
+      last: previousStart(blocks, last, duration),
     } as const;
 
   const late = finish > deadline;

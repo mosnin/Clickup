@@ -22,7 +22,7 @@ const fields = [
 function advice(input: ReviewWindow, duration: 1 | 2) {
   const result = reviewWindow(input, duration);
   if (result.state === "unknown")
-    return "Enter five whole ticks from zero. Free again must be at or after Busy from.";
+    return "Enter whole ticks from zero. Free again must be at or after Busy from.";
   if (result.state === "fits")
     return `Latest start is tick ${result.last}. Finish by tick ${result.last + duration}.`;
   const { first, repair } = result;
@@ -53,7 +53,7 @@ export function ReviewWindowCheck() {
     "Either",
     "Either",
   ]);
-  const [windows, setWindows] = useState(
+  const [windows, setWindows] = useState<ReviewWindow[]>(
     [0, 1, 2].map(() => ({
       confirmed: NaN,
       deadline: NaN,
@@ -231,6 +231,63 @@ export function ReviewWindowCheck() {
                 </label>
               ))}
           </div>
+          {i < 2 && (
+            <>
+              <label className="my-2 flex items-center gap-2">
+                <Checkbox
+                  checked={!!values.second}
+                  onCheckedChange={(checked) =>
+                    setWindows((current) =>
+                      current.map((w, j) =>
+                        i === j
+                          ? {
+                              ...w,
+                              second:
+                                checked === true
+                                  ? { busy: NaN, free: NaN }
+                                  : undefined,
+                            }
+                          : w,
+                      ),
+                    )
+                  }
+                />
+                Add another absence for {i ? "B" : "A"}
+              </label>
+              {values.second && (
+                <div className="my-2 grid grid-cols-2 gap-2">
+                  {(["busy", "free"] as const).map((field) => {
+                    const value = values.second?.[field] ?? NaN;
+                    return (
+                      <label className="min-w-0" key={field}>
+                        {i ? "B" : "A"} additional{" "}
+                        {field === "busy" ? "busy from" : "free again"}
+                        <Input
+                          type="number"
+                          min={0}
+                          step={1}
+                          value={Number.isNaN(value) ? "" : value}
+                          onChange={(event) => {
+                            const tick = event.currentTarget.valueAsNumber;
+                            setWindows((current) =>
+                              current.map((w, j) =>
+                                i === j && w.second
+                                  ? {
+                                      ...w,
+                                      second: { ...w.second, [field]: tick },
+                                    }
+                                  : w,
+                              ),
+                            );
+                          }}
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
         </fieldset>
       ))}
       {restricted &&

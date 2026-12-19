@@ -368,3 +368,48 @@ it("fits a continuous review between two short reviews in every order", () => {
       .state,
   ).toBe("unknown");
 });
+
+it("preserves split absences in every order and finds the minimum extension", () => {
+  const a: Job = {
+    ...first,
+    eligible: "A",
+    duration: 2,
+    deadline: 4,
+    expiry: 5,
+  };
+  const b: Job = { ...first, eligible: "B" };
+  const c: Job = { ...b, deadline: 2, expiry: 2 };
+  const split = { busy: 0, free: 1, second: { busy: 2, free: 3 } };
+  const adjacent = { ...split, second: { busy: 1, free: 2 } };
+  for (const jobs of [
+    [a, b, c],
+    [a, c, b],
+    [b, a, c],
+    [b, c, a],
+    [c, a, b],
+    [c, b, a],
+  ] as [Job, Job, Job][]) {
+    const job = jobs.indexOf(a) + 1;
+    expect(reviewSchedule(jobs, { A: split, B: open })).toMatchObject({
+      state: "blocked",
+      conflict: { reviews: [job] },
+      repair: { job, field: "deadline", to: 5, ticks: 1 },
+    });
+    expect(reviewSchedule(jobs, { A: adjacent, B: open }).state).toBe("fits");
+    expect(
+      reviewSchedule(jobs, {
+        A: { ...split, second: { busy: 2, free: NaN } },
+        B: open,
+      }).state,
+    ).toBe("unknown");
+  }
+  const short: Job = { ...a, duration: 1, deadline: 3 };
+  const both = { A: { busy: 0, free: 3 }, B: split };
+  expect(
+    transferWindows(
+      [short, { ...b, confirmed: 4, deadline: 5, expiry: 5 }],
+      both,
+      { A: 0, B: 0 },
+    ),
+  ).toEqual([{ review: 1, reviewer: "B", latest: 1 }]);
+});

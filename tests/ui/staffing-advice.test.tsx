@@ -277,4 +277,11 @@ it("explains a split window and keeps the duration when comparing", () => {
   set("Third finish by", "6");
   set("Third evidence expires", "6");
   expect(result()).toContain("Review 3: A at 4, finish by 6.");
+  fireEvent.click(screen.getByLabelText("Add another absence for A"));
+  expect(result()).toMatch(/unknown/i);
+  set("A additional busy from", "3");
+  set("A additional free again", "4");
+  expect(result()).toMatch(/Review 1 has no eligible slot/);
+  fireEvent.click(screen.getByLabelText("Add another absence for A"));
+  expect(result()).toContain("Review 3: A at 4, finish by 6.");
 });

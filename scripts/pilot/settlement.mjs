@@ -10,6 +10,7 @@ import {
   rmSync,
   truncateSync,
 } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -98,6 +99,32 @@ if (import.meta.main && process.send) {
   });
 }
 
+// Only cooperating repairers in the disposable journal. A lost lock owner
+// leaves the file held for inspection. Never steal the lock or dispatch.
+async function repairTail(path, prefix, record, cut, suffix) {
+  const lock = path + ".repair";
+  try {
+    await mkdir(lock);
+  } catch (error) {
+    if (error.code === "EEXIST") return "busy";
+    throw error;
+  }
+  try {
+    const bytes = readFileSync(path);
+    if (bytes.length !== prefix.length + cut) return "stale";
+    if (
+      !bytes.subarray(0, prefix.length).equals(prefix) ||
+      !bytes.subarray(prefix.length).equals(record.subarray(0, cut)) ||
+      !suffix.equals(record.subarray(cut))
+    )
+      return "mismatch";
+    appendFileSync(path, suffix, { flush: true });
+    return "repaired";
+  } finally {
+    rmSync(lock, { recursive: true });
+  }
+}
+
 async function checkJournal(receipts, checkRetry) {
   const dir = mkdtempSync(join(tmpdir(), "operate-replay-"));
   const path = join(dir, "events.jsonl");
@@ -123,13 +150,13 @@ async function checkJournal(receipts, checkRetry) {
       worker.kill("SIGKILL");
       assert.equal((await exit)[1], "SIGKILL");
     }
-    const prefix = readFileSync(path).length;
+    const prefix = readFileSync(path);
     const delayed = receipts[0].conflict;
     const record = Buffer.from(JSON.stringify(delayed) + "\n");
     const repaired = [{ ...expected[0], conflict: delayed }, expected[1]];
     let retryChecks = 0;
     for (let cut = 0; cut < record.length; cut++) {
-      truncateSync(path, prefix);
+      truncateSync(path, prefix.length);
       appendFileSync(path, record.subarray(0, cut), { flush: true });
       assert.deepEqual(replay(path, receipts), {
         views: expected,
@@ -139,7 +166,19 @@ async function checkJournal(receipts, checkRetry) {
         await checkRetry();
         retryChecks++;
       }
-      appendFileSync(path, record.subarray(cut), { flush: true });
+      const suffix = record.subarray(cut);
+      const repair = () => repairTail(path, prefix, record, cut, suffix);
+      const altered = Buffer.from(suffix);
+      altered[0] ^= 1;
+      assert.equal(
+        await repairTail(path, prefix, record, cut, altered),
+        "mismatch",
+      );
+      const outcomes = await Promise.all([repair(), repair()]);
+      assert.equal(outcomes.filter((x) => x === "repaired").length, 1);
+      assert.ok(outcomes.includes("busy") || outcomes.includes("stale"));
+      assert.equal(await repair(), "stale");
+      assert.deepEqual(readFileSync(path), Buffer.concat([prefix, record]));
       assert.deepEqual(replay(path, receipts), {
         views: repaired,
         pendingBytes: 0,
@@ -165,6 +204,7 @@ async function checkJournal(receipts, checkRetry) {
     return {
       journalReleases: recovered.filter((v) => v.release).length,
       repairedCuts: record.length,
+      singleWinnerRaces: record.length,
       retryChecks,
     };
   } finally {
