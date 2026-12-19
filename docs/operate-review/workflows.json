@@ -185,6 +185,66 @@
       ],
       "lookup": "read_inspect",
       "action": "reopen_criterion"
+    },
+    {
+      "id": "receiver",
+      "title": "Isolated receiver trial",
+      "request": "Record the receipt recovered after a sender restart.",
+      "policy": "Record only a matching receipt from a durable lookup of the same action, sequence and request. An unknown result holds work. A fresh worker retrieves the original receipt after restart. One write and one reservation survive.",
+      "record": {
+        "confirmed": true,
+        "same_request": true,
+        "current_sequence": true
+      },
+      "conditions": [
+        {
+          "field": "confirmed",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "same_request",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "current_sequence",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "lookup": "read_receiver",
+      "action": "record_receipt"
+    },
+    {
+      "id": "allocation",
+      "title": "Compare staffing",
+      "request": "Show a staffing comparison without changing the queue.",
+      "policy": "Restrict recommendations to authorized, available workers in the current snapshot. Preserve assigned targets and policy limits. Compare both task orders against the same independent optimum without changing dispatch.",
+      "record": {
+        "scope_current": true,
+        "snapshot_complete": true,
+        "eligible_only": true
+      },
+      "conditions": [
+        {
+          "field": "scope_current",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "snapshot_complete",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "eligible_only",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "lookup": "read_allocation",
+      "action": "show_comparison"
     }
   ]
 }

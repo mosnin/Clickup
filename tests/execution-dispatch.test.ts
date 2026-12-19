@@ -498,6 +498,9 @@ describe("workspace capacity", () => {
     const scarce = await plan("scarce", ["backend", "typescript"]);
     const first = await general.preview();
     const second = await scarce.preview();
+    expect(first.allocation).toMatchObject({mode:"shadow",ordered:1,matched:2});
+    expect(first.allocation?.pairs.map(p=>p.agentId)).toEqual([qaId,backendId]);
+    expect(second.allocation).toMatchObject({mode:"shadow",ordered:2,matched:2});
     expect(first.recommendations.map((r) => r.recommendedAgentId)).toEqual([
       backendId,
     ]);

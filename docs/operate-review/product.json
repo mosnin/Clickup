@@ -102,12 +102,38 @@
       "area": "Integration",
       "owner": "Admetos",
       "job": "Confirm the outcome after a lost acknowledgement.",
-      "requirement": "Route authenticated provider events to a disposable tenant with a queryable receiver.",
-      "acceptance": "Lose one acknowledgement, recover the original receipt, confirm one receiver write and complete the operator study.",
+      "requirement": "Record only a matching receipt from a durable lookup of the same action, sequence and request. An unknown result holds work.",
+      "acceptance": "A fresh worker retrieves the original receipt after restart. One write and one reservation survive.",
       "failure": "A second external write occurs or no authoritative receipt can be retrieved.",
-      "horizon": "Next",
+      "horizon": "Now",
       "needs": [
         "inspect"
+      ]
+    },
+    "allocation": {
+      "name": "Compare staffing",
+      "area": "Roadmap",
+      "owner": "Operate",
+      "job": "Recognize a feasible assignment that queue order misses.",
+      "requirement": "Restrict recommendations to authorized, available workers in the current snapshot. Preserve assigned targets and policy limits.",
+      "acceptance": "Compare both task orders against the same independent optimum without changing dispatch.",
+      "failure": "Projected availability is mistaken for approval or a delivery date.",
+      "horizon": "Now",
+      "needs": [
+        "inspect"
+      ]
+    },
+    "study": {
+      "name": "Paired operator study",
+      "area": "Operations desk",
+      "owner": "Operate",
+      "job": "Check the time and intervention cost of restoring acceptance.",
+      "requirement": "Use a separate operator and an unchanged manual baseline. Include abandoned attempts.",
+      "acceptance": "Record outcomes and paired times with an explicit denominator and zero unsafe approvals.",
+      "failure": "Exclude a stalled or disputed review from the comparison.",
+      "horizon": "Next",
+      "needs": [
+        "receiver"
       ]
     }
   },
@@ -121,7 +147,12 @@
     ],
     "pilot": [
       "inspect",
-      "receiver"
+      "receiver",
+      "study"
+    ],
+    "planning": [
+      "inspect",
+      "allocation"
     ]
   },
   "evidence": {}

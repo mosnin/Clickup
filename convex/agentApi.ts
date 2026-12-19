@@ -8146,6 +8146,7 @@ export const getExecutionReadiness = query({
   },
   handler: async (ctx, args) => {
     const { agent } = await requireAgentByKey(ctx, args.apiKey);
+    requireUnrestricted(agent);
     const plan = await ctx.db.get(args.planId);
     if (
       !plan ||
@@ -8154,6 +8155,7 @@ export const getExecutionReadiness = query({
     ) {
       throw new ConvexError("Execution plan not found in your workspace");
     }
+    await requireSpaceAccessForAgent(ctx, plan.spaceId, agent);
     return await executionReadinessCore(
       ctx,
       plan,
@@ -8169,6 +8171,7 @@ export const getExecutionControl = query({
   },
   handler: async (ctx, args) => {
     const { agent } = await requireAgentByKey(ctx, args.apiKey);
+    requireUnrestricted(agent);
     const plan = await ctx.db.get(args.planId);
     if (
       !plan ||
@@ -8177,6 +8180,7 @@ export const getExecutionControl = query({
     ) {
       throw new ConvexError("Execution plan not found in your workspace");
     }
+    await requireSpaceAccessForAgent(ctx, plan.spaceId, agent);
     return await executionControlCore(ctx, plan);
   },
 });

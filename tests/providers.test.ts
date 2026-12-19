@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { signWebhook } from "../convex/_admetosInbound";
 import { api, internal } from "../convex/_generated/api";
 import { pilot } from "./support/commitments";
 import { BACKEND_KEY, acknowledgePlanTask } from "./support/dispatch";
@@ -580,3 +581,59 @@ it("exercises all 32 combinations of authority, connection, intent, budget and r
       JSON.stringify({ trials, total: performance.now() - start }),
     );
 }, 60000);
+
+it("limits signed review delivery to one live installation and immutable visit", async () => {
+  const f = await setup();
+  const { source, ...fields } = intake(f);
+  const { delivery, version, ...scope } = source;
+  const key = {
+    ...scope,
+    provider: "pipes",
+    keyId: "pipes1",
+    secret: "a".repeat(48),
+  };
+  const set = (data: unknown) =>
+    vi.stubEnv("OPERATE_REVIEW_BINDINGS", JSON.stringify(data));
+  const post = async (payload: unknown, secret = key.secret, rev = 1) => {
+    const body = JSON.stringify({
+      delivery,
+      version,
+      keyId: key.keyId,
+      revision: rev,
+      payload,
+    });
+    const r = await f.t.fetch("/admetos/operate/review", {
+      method: "POST",
+      body,
+      headers: {
+        "content-type": "application/json",
+        "admetos-signature": await signWebhook(secret, body),
+      },
+    });
+    return r.status;
+  };
+  try {
+    vi.stubEnv("OPERATE_REVIEW_BINDINGS", undefined);
+    expect(await post(fields)).toBe(404);
+    set([key, { ...key, keyId: "next" }]);
+    expect(await post(fields)).toBe(503);
+    set([key]);
+    expect(await post(fields, "other")).toBe(401);
+    expect(await post({ ...fields, source })).toBe(403);
+    expect(await post(fields, key.secret, 2)).toBe(409);
+    expect(await post({ ...fields, visit: "z".repeat(131072) })).toBe(413);
+    expect(
+      await f.t.run((ctx) => ctx.db.query("providerWork").collect()),
+    ).toHaveLength(0);
+    expect(await post(fields)).toBe(204);
+    expect(await post(fields)).toBe(204);
+    expect(await post({ ...fields, procedure: "changed" })).toBe(409);
+    await f.pause("pipes");
+    expect(await post(fields)).toBe(409);
+    expect(
+      await f.t.run((ctx) => ctx.db.query("providerWork").collect()),
+    ).toHaveLength(1);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

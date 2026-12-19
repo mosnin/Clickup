@@ -1,0 +1,99 @@
+import { internalMutation, internalQuery } from "./_generated/server";
+import { v } from "convex/values";
+import { sha256Hex } from "./_agentAuth";
+export const seed = internalMutation({
+  args: { prefix: v.string(), org: v.string(), keys: v.array(v.string()) },
+  handler: async (ctx, { prefix, org, keys }) => {
+    const createdAt = Date.now(),
+      subject = prefix + "owner",
+      base = { createdAt, createdByClerkId: subject };
+    const workspaceId = await ctx.db.insert("workspaces", {
+      name: prefix,
+      slug: prefix,
+      createdAt,
+      ownerClerkId: subject,
+      admetosOrgId: org,
+    });
+    const parent = { parentType: "workspace" as const, parentId: workspaceId };
+    for (const role of ["owner", "reviewer", "viewer", "invitee"]) {
+      const clerkId = prefix + role;
+      await ctx.db.insert("users", {
+        clerkId,
+        email: clerkId + "@fixture.invalid",
+        name: role,
+      });
+      if (role === "invitee") {
+        await ctx.db.insert("invites", {
+          workspaceId,
+          email: clerkId + "@fixture.invalid",
+          role: "member",
+          token: "fixture" + prefix,
+          invitedByClerkId: subject,
+          createdAt,
+        });
+        continue;
+      }
+      await ctx.db.insert("memberships", {
+        workspaceId,
+        userClerkId: clerkId,
+        role: role === "owner" ? "owner" : "member",
+        joinedAt: createdAt,
+      });
+    }
+    const spaceId = await ctx.db.insert("spaces", {
+      ...base,
+      ...parent,
+      position: 0,
+      name: "Pilot",
+    });
+    const ids = [];
+    for (const [i, key] of keys.entries()) {
+      const agentId = await ctx.db.insert("agents", {
+        ...base,
+        ...parent,
+        status: "active",
+        role: "member",
+        maxConcurrentTasks: 1,
+        name: ["Planner", "Ada", "Ben"][i],
+        capabilities: [["planning"], ["write", "verify"], ["write"]][i],
+      });
+      await ctx.db.insert("agentKeys", {
+        agentId,
+        keyHash: sha256Hex(key),
+        keyPrefix: key.slice(0, 12),
+        createdAt,
+      });
+      ids.push(agentId);
+    }
+    return { workspaceId, spaceId, ids };
+  },
+});
+export const remove = internalMutation({
+  args: { workspaceId: v.id("workspaces"), user: v.string() },
+  handler: async (ctx, { workspaceId, user }) => {
+    const m = await ctx.db
+      .query("memberships")
+      .withIndex("by_user_and_workspace", (q) =>
+        q.eq("userClerkId", user).eq("workspaceId", workspaceId),
+      )
+      .unique();
+    if (m) await ctx.db.delete(m._id);
+  },
+});
+export const facts = internalQuery({
+  args: {},
+  handler: async (ctx) => ({
+    work: await ctx.db.query("providerWork").collect(),
+    decisions: await ctx.db.query("providerDecisions").collect(),
+    effects: await ctx.db.query("executionEffects").collect(),
+    spend: await ctx.db.query("providerSpend").collect(),
+    hands: await ctx.db.query("executionHandoffs").collect(),
+    attempts: await ctx.db.query("executionAssignments").collect(),
+  }),
+});
+export const restrict = internalMutation({
+  args: { spaceId: v.id("spaces"), enabled: v.boolean() },
+  handler: async (ctx, { spaceId, enabled }) => {
+    await ctx.db.patch(spaceId, { private: enabled });
+  },
+});

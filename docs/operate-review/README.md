@@ -1,5 +1,7 @@
 # Reviewing a delegated result
 
+[Run the isolated review and allocation studies](./rehearsal.md)
+
 A reviewer can see that delivery succeeded while the evidence was later withdrawn. Reopen the affected criterion, obtain fresh proof, review it independently and request a new acceptance. Keep the settled receipt. Sending again would repeat work without fixing the evidence.
 
 ## System boundary

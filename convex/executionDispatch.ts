@@ -1,3 +1,4 @@
+import { matchWave, type Choice } from "./allocation";
 import { dispatchHold } from "./providerPolicy";
 import { ConvexError, v } from "convex/values";
 import { query } from "./_generated/server";
@@ -257,6 +258,7 @@ export async function executionReadinessCore(
     }>;
   }[] = [];
   const skipped: { taskRef: string; reason: string }[] = [];
+  const alternatives: Choice[] = [];
   const attempts = new Map<string, string>();
 
   for (const manifestTask of plan.tasks) {
@@ -340,7 +342,7 @@ export async function executionReadinessCore(
       continue;
     }
 
-    const compatible = agentRows
+    const eligible = agentRows
       .filter(agent=>!task.executionTargetId || task.executionTargetId===agent.agentId)
       .filter((agent) => agentCanTouchList(agent.doc, task.listId))
       .filter((agent) =>
@@ -348,7 +350,21 @@ export async function executionReadinessCore(
           agent.capabilities,
           task.requiredCapabilities,
         ),
-      )
+      );
+    alternatives.push({
+      taskRef: manifestTask.ref,
+      options: eligible
+        .filter((a) => a.availableSlots > 0)
+        .sort((a, b) =>
+          Number(task.assigneeClerkIds.includes(b.agentId)) -
+            Number(task.assigneeClerkIds.includes(a.agentId)) ||
+          a.activeLoad - b.activeLoad ||
+          a.name.localeCompare(b.name) ||
+          a.agentId.localeCompare(b.agentId)
+        )
+        .map((a) => a.agentId),
+    });
+    const compatible = eligible
       .filter(
         (agent) =>
           (plannedLoad.get(agent.agentId) ?? 0) <
@@ -410,6 +426,26 @@ export async function executionReadinessCore(
     });
   }
 
+  // A clipped lookback cannot prove availability. Do not issue comparative
+  // advice for an incomplete snapshot or change the dispatch token.
+  const incomplete =
+    recentWorkspaceWaves.length > 1000 ||
+    skipped.some((s) => s.reason === "artifact_missing");
+  const pairs = incomplete
+    ? null
+    : matchWave(
+        alternatives,
+        new Map(agentRows.map((a) => [a.agentId, a.availableSlots])),
+        wavePolicyCapacity,
+      );
+  const allocation = pairs === null ? null : {
+    mode: "shadow" as const,
+    considered: alternatives.length,
+    ordered: recommendations.length,
+    matched: pairs.length,
+    pairs,
+  };
+
   // Bind the preview to decisions, never the wall clock, poll counters
   // or unrelated worker activity. Dispatch always recomputes it.
   const previewId = sha256Hex(JSON.stringify([
@@ -420,6 +456,7 @@ export async function executionReadinessCore(
   ]));
   return {
     previewId,
+    allocation,
     plan: executionPlanSummary(plan),
     dispatchAuthorized: authorization.authorized,
     authorization,
