@@ -138,21 +138,37 @@ export function eligibilityOptions(
   locks: Record<Reviewer, Lock>,
   approvalAt = 0,
 ) {
-  const options: { review: number; reviewer: Reviewer }[] = [];
-  if (!Number.isSafeInteger(approvalAt) || approvalAt < 0) return options;
+  return transferWindows(jobs, locks, { A: approvalAt, B: approvalAt }).map(
+    ({ review, reviewer }) => ({ review, reviewer }),
+  );
+}
+
+export function transferWindows(
+  jobs: [Job, Job] | [Job, Job, Job],
+  locks: Record<Reviewer, Lock>,
+  approvals: Record<Reviewer, number>,
+) {
+  const options: { review: number; reviewer: Reviewer; latest: number }[] = [];
   for (const [i, job] of jobs.entries()) {
     if (job.eligible === "Either") continue;
-    const trial: typeof jobs = [...jobs];
     const reviewer = job.eligible === "A" ? "B" : "A";
-    // Only the new reviewer must wait for approval. Existing assignments
-    // remain eligible at their original confirmation times.
-    trial[i] = {
-      ...job,
-      confirmed: Math.max(job.confirmed, approvalAt),
-      eligible: reviewer,
-    };
-    if (reviewSchedule(trial, locks).state === "fits")
-      options.push({ review: i + 1, reviewer });
+    const approval = approvals[reviewer];
+    if (!Number.isSafeInteger(job.confirmed) || job.confirmed < 0) continue;
+    if (!Number.isSafeInteger(approval) || approval < 0) continue;
+    const { busy, free } = locks[reviewer];
+    const trial: typeof jobs = [...jobs];
+    let t = Math.min(job.deadline, job.expiry) - 1;
+    // In any feasible schedule at most n minus one later free slots
+    // can be taken by other jobs. Jump the absence even for large ticks.
+    for (let k = 0; k < jobs.length; k++, t--) {
+      if (busy <= t && t < free) t = busy - 1;
+      if (t < Math.max(job.confirmed, approval)) break;
+      trial[i] = { ...job, confirmed: t, eligible: reviewer };
+      if (reviewSchedule(trial, locks).state === "fits") {
+        options.push({ review: i + 1, reviewer, latest: t });
+        break;
+      }
+    }
   }
   return options;
 }

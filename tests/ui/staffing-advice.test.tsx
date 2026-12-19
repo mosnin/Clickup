@@ -162,11 +162,13 @@ it("shows when every pair fits but a third review needs another slot", () => {
   set("Second eligible reviewer", "A");
   expect(result()).toMatch(/Reviews 1 and 2 share only A at 0/);
   expect(result()).toContain(
-    "With approval, use B for review 1 or B for review 2 to keep all deadlines and evidence windows unchanged.",
+    "With approval, use B for review 1 (approve by tick 0) or B for review 2 (approve by tick 0) to keep current deadlines and evidence windows.",
   );
-  const approval = /Reviewer change approved at/;
+  const approval = /Approval tick for reviewer B/;
   const changeApproval = (value: string) =>
     fireEvent.change(screen.getByLabelText(approval), { target: { value } });
+  set("Approval tick for reviewer A", "3");
+  expect(result()).toContain("B for review 1 (approve by tick 0)");
   changeApproval("1");
   expect(result()).not.toContain("With approval");
   expect(result()).toContain("Approval at tick 1 is too late");
@@ -178,7 +180,9 @@ it("shows when every pair fits but a third review needs another slot", () => {
   set("Free again", "2");
   set("Second finish by", "2");
   set("Second evidence expires", "2");
-  expect(result()).toContain("With approval at tick 1, use B for review 2");
+  expect(result()).toContain(
+    "With approval, use B for review 2 (approve by tick 1)",
+  );
   expect(result()).not.toContain("B for review 1");
   set("Second finish by", "1");
   set("Second evidence expires", "1");

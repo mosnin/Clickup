@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { receiver } from "./fence.mjs";
+import { checkCancellationReplay } from "./settlement.mjs";
 
 async function interrupt(begin) {
   const worker = fork(
@@ -229,6 +230,8 @@ export async function cancelBeforeSend({
     } else {
       await assert.rejects(confirm(), /Receipt conflict/);
     }
+    const replay = checkCancellationReplay(before.effects[0], beforeRetry);
+    console.log(JSON.stringify({ stage: "settlement-replay", ...replay }));
     assert.deepEqual(await facts(), before);
     assert.deepEqual(await checkSettlement(), beforeRetry);
   }

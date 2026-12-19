@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  eligibilityOptions,
+  transferWindows,
   reviewSchedule,
   type Eligibility,
   type Job,
@@ -41,7 +41,7 @@ function advice(input: ReviewWindow) {
 }
 
 export function ReviewWindowCheck() {
-  const [approvalAt, setApprovalAt] = useState(0);
+  const [approvalAt, setApprovalAt] = useState({ A: 0, B: 0 });
   const [pair, setPair] = useState(false);
   const [third, setThird] = useState(false);
   const [eligible, setEligible] = useState<Eligibility[]>([
@@ -86,33 +86,29 @@ export function ReviewWindowCheck() {
         : reviews.length === 2
           ? `Reviews ${reviews.join(" and ")} share only ${label(slots[0])}.`
           : `Only ${slots.length} eligible slots for 3 reviews (${slots.map(label).join(", ")}).`;
-    const validApproval =
-      Number.isSafeInteger(approvalAt) &&
-      approvalAt >= 0 &&
-      approvalAt <= Number.MAX_SAFE_INTEGER - jobs.length;
-    if (restricted && !validApproval)
-      conflict +=
-        " Transfer options unknown. Enter a whole approval tick from zero.";
-    const alternatives = validApproval
-      ? eligibilityOptions(jobs, locks, approvalAt)
-      : [];
-    if (
-      validApproval &&
-      approvalAt > 0 &&
-      !alternatives.length &&
-      eligibilityOptions(jobs, locks).length
-    )
-      conflict += ` Approval at tick ${approvalAt} is too late to switch reviewers within the current windows.`;
+    const windowsForChange = transferWindows(jobs, locks, { A: 0, B: 0 });
+    const alternatives: string[] = [];
+    for (const { review, reviewer, latest } of windowsForChange) {
+      const at = approvalAt[reviewer];
+      if (
+        !Number.isSafeInteger(at) ||
+        at < 0 ||
+        at > Number.MAX_SAFE_INTEGER - jobs.length
+      ) {
+        conflict += ` Transfer options unknown for ${reviewer} on review ${review}. Enter a whole tick from zero.`;
+      } else if (at > latest) {
+        conflict += ` Approval at tick ${at} is too late for review ${review} (last tick for ${reviewer} is ${latest}).`;
+      } else {
+        alternatives.push(
+          `${reviewer} for review ${review} (approve by tick ${latest})`,
+        );
+      }
+    }
     if (alternatives.length) {
-      const choices = alternatives.map(
-        ({ reviewer, review }) => reviewer + " for review " + review,
-      );
       conflict +=
-        (approvalAt === 0
-          ? " With approval, use "
-          : " With approval at tick " + approvalAt + ", use ") +
-        choices.join(" or ") +
-        " to keep all deadlines and evidence windows unchanged.";
+        " With approval, use " +
+        alternatives.join(" or ") +
+        " to keep current deadlines and evidence windows.";
       if (!r.repair) return conflict;
       conflict += " Alternatively,";
     }
@@ -211,23 +207,30 @@ export function ReviewWindowCheck() {
           </div>
         </fieldset>
       ))}
+      {restricted &&
+        (["A", "B"] as const).map((reviewer) => (
+          <label key={reviewer} className="block my-2">
+            Approval tick for reviewer {reviewer}
+            <Input
+              type="number"
+              min={0}
+              step={1}
+              value={
+                Number.isNaN(approvalAt[reviewer]) ? "" : approvalAt[reviewer]
+              }
+              onChange={(event) =>
+                setApprovalAt({
+                  ...approvalAt,
+                  [reviewer]: event.currentTarget.valueAsNumber,
+                })
+              }
+            />
+          </label>
+        ))}
       {restricted && (
-        <label className="block my-2">
-          Reviewer change approved at
-          <Input
-            type="number"
-            min={0}
-            step={1}
-            value={Number.isNaN(approvalAt) ? "" : approvalAt}
-            onChange={(event) =>
-              setApprovalAt(event.currentTarget.valueAsNumber)
-            }
-          />
-          <span className="text-muted-foreground">
-            Only a new reviewer must wait until this tick. Use 0 for immediate
-            approval.
-          </span>
-        </label>
+        <p>
+          Only a new reviewer waits for approval. Use 0 for immediate approval.
+        </p>
       )}
       <p role="status">{message()}</p>
     </details>

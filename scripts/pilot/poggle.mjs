@@ -160,6 +160,30 @@ async function reviewWindow(signed, pins, now) {
     ["emergency_stop", { emergencyStop: true }],
     ["conflict", { contributors: [reviewer] }],
   ];
+  // An eligible read may wait in a queue until its evidence expires.
+  const assess = (readAt) =>
+    reviewEligibility(signed, binding, "approve", async () => ({
+      ...current,
+      now: readAt,
+    }));
+  const queued = await assess(now + 1);
+  assert.equal(queued, "eligible");
+  const ticks = [1, 2, 3];
+  const cached = ticks.filter(() => queued === "eligible");
+  const commits = [];
+  for (const tick of ticks) {
+    const fresh = await assess(now + tick);
+    assert.equal(fresh, tick < 2 ? "eligible" : "stale");
+    if (fresh === "eligible") commits.push(tick);
+  }
+  assert.deepEqual(commits, [1]);
+  console.log(
+    JSON.stringify({
+      stage: "queued-review",
+      cachedApprovals: cached,
+      simulatedApprovals: commits,
+    }),
+  );
   const counts = {};
   for (const [expected, change] of cases) {
     const outcome = await reviewEligibility(

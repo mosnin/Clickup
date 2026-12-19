@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  transferWindows,
   eligibilityOptions,
   reviewPair,
   reviewSchedule,
@@ -115,6 +116,47 @@ it("checks three reviews against explicit slots and independent bound changes", 
             const actual = eligibilityOptions(jobs, { A, B });
             if (JSON.stringify(expected) !== JSON.stringify(actual))
               throw Error(JSON.stringify({ jobs, A, B, expected, actual }));
+            const deadlines = expected.map(({ review, reviewer }) => {
+              const changed = sets.slice();
+              const slots = available({
+                ...jobs[review - 1],
+                eligible: "Either",
+              }).filter((s) => s.startsWith(reviewer));
+              const latest = Math.max(
+                ...slots
+                  .filter((slot) => {
+                    changed[review - 1] = [slot];
+                    return can(changed);
+                  })
+                  .map((slot) => Number(slot.slice(1))),
+              );
+              return { review, reviewer, latest };
+            });
+            for (const { review, reviewer, latest } of deadlines) {
+              const next = transferWindows(
+                jobs,
+                { A, B },
+                { A: latest + 1, B: latest + 1 },
+              );
+              if (
+                next.some((d) => d.review === review && d.reviewer === reviewer)
+              )
+                throw Error("late approval");
+            }
+            for (const approvals of [
+              { A: 0, B: 0 },
+              { A: 0, B: 1 },
+              { A: 1, B: 0 },
+            ]) {
+              const want = deadlines.filter(
+                (d) => d.latest >= approvals[d.reviewer as "A" | "B"],
+              );
+              const got = transferWindows(jobs, { A, B }, approvals);
+              if (JSON.stringify(got) !== JSON.stringify(want))
+                throw Error(
+                  JSON.stringify({ jobs, A, B, approvals, got, want }),
+                );
+            }
             if (actual.length) rescued++;
             singles += actual.length;
             // Filter explicit slots, independent of the planner's start bound.
@@ -249,4 +291,36 @@ it("applies approval time only to the proposed transfer", () => {
   ]);
   expect(eligibilityOptions(later, busy, 2)).toEqual([]);
   expect(eligibilityOptions(later, busy, NaN)).toEqual([]);
+});
+
+it("keeps each backup approval separate and finds its last safe tick", () => {
+  const jobs: [Job, Job, Job] = [
+    { ...first, eligible: "A" },
+    { ...first, eligible: "A" },
+    { ...first, eligible: "B", expiry: 3, deadline: 3 },
+  ];
+  expect(transferWindows(jobs, calendar, { A: 0, B: 1 })).toEqual([]);
+  expect(transferWindows(jobs, calendar, { A: 1, B: 0 })).toEqual([
+    { review: 1, reviewer: "B", latest: 0 },
+    { review: 2, reviewer: "B", latest: 0 },
+  ]);
+});
+
+it("jumps a long absence and does not replace missing confirmation with a guess", () => {
+  const job: Job = { ...first, eligible: "A", deadline: 1e12, expiry: 1e12 };
+  const locks = { A: { busy: 0, free: 1e12 }, B: { busy: 3, free: 1e12 } };
+  const other: Job = {
+    ...first,
+    eligible: "B",
+    confirmed: 2,
+    deadline: 3,
+    expiry: 3,
+  };
+  expect(transferWindows([job, other], locks, { A: 0, B: 1 })).toEqual([
+    { review: 1, reviewer: "B", latest: 1 },
+  ]);
+  expect(transferWindows([job, other], locks, { A: 0, B: 2 })).toEqual([]);
+  expect(
+    transferWindows([{ ...job, confirmed: NaN }, other], locks, { A: 0, B: 1 }),
+  ).toEqual([]);
 });
