@@ -41,6 +41,7 @@ function advice(input: ReviewWindow) {
 }
 
 export function ReviewWindowCheck() {
+  const [approvalAt, setApprovalAt] = useState(0);
   const [pair, setPair] = useState(false);
   const [third, setThird] = useState(false);
   const [eligible, setEligible] = useState<Eligibility[]>([
@@ -57,6 +58,9 @@ export function ReviewWindowCheck() {
       free: NaN,
     })),
   );
+  const restricted =
+    pair &&
+    eligible.slice(0, third ? 3 : 2).some((value) => value !== "Either");
   function message() {
     if (!pair) return advice(windows[0]);
     const asJob = (i: number): Job => ({
@@ -82,13 +86,31 @@ export function ReviewWindowCheck() {
         : reviews.length === 2
           ? `Reviews ${reviews.join(" and ")} share only ${label(slots[0])}.`
           : `Only ${slots.length} eligible slots for 3 reviews (${slots.map(label).join(", ")}).`;
-    const alternatives = eligibilityOptions(jobs, locks);
+    const validApproval =
+      Number.isSafeInteger(approvalAt) &&
+      approvalAt >= 0 &&
+      approvalAt <= Number.MAX_SAFE_INTEGER - jobs.length;
+    if (restricted && !validApproval)
+      conflict +=
+        " Transfer options unknown. Enter a whole approval tick from zero.";
+    const alternatives = validApproval
+      ? eligibilityOptions(jobs, locks, approvalAt)
+      : [];
+    if (
+      validApproval &&
+      approvalAt > 0 &&
+      !alternatives.length &&
+      eligibilityOptions(jobs, locks).length
+    )
+      conflict += ` Approval at tick ${approvalAt} is too late to switch reviewers within the current windows.`;
     if (alternatives.length) {
       const choices = alternatives.map(
         ({ reviewer, review }) => reviewer + " for review " + review,
       );
       conflict +=
-        " With approval, use " +
+        (approvalAt === 0
+          ? " With approval, use "
+          : " With approval at tick " + approvalAt + ", use ") +
         choices.join(" or ") +
         " to keep all deadlines and evidence windows unchanged.";
       if (!r.repair) return conflict;
@@ -189,6 +211,24 @@ export function ReviewWindowCheck() {
           </div>
         </fieldset>
       ))}
+      {restricted && (
+        <label className="block my-2">
+          Reviewer change approved at
+          <Input
+            type="number"
+            min={0}
+            step={1}
+            value={Number.isNaN(approvalAt) ? "" : approvalAt}
+            onChange={(event) =>
+              setApprovalAt(event.currentTarget.valueAsNumber)
+            }
+          />
+          <span className="text-muted-foreground">
+            Only a new reviewer must wait until this tick. Use 0 for immediate
+            approval.
+          </span>
+        </label>
+      )}
       <p role="status">{message()}</p>
     </details>
   );

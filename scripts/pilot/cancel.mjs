@@ -92,7 +92,8 @@ export async function cancelBeforeSend({
   facts,
   restart,
 }) {
-  const conflict = process.argv.includes("--conflicting-confirmation");
+  const race = process.argv.includes("--race-confirmation");
+  const conflict = race || process.argv.includes("--conflicting-confirmation");
   const lostAck = process.argv.includes("--lose-settlement-ack");
   if (conflict && !lostAck)
     throw Error("Conflict test requires --lose-settlement-ack");
@@ -207,14 +208,27 @@ export async function cancelBeforeSend({
     const before = await facts();
     assert.equal(before.effects[0].state, "absent");
     assert.equal(before.effects[0].invalidatedSequence, sequence);
-    await assert.rejects(
+    const confirm = () =>
       client().mutation("executionEffects:observe", {
         ...ticket,
         reference: "local/fence/1",
         verdict: "confirmed",
-      }),
-      /Receipt conflict/,
-    );
+      });
+    if (race) {
+      // Each mutation opens its own client. Inspect both outcomes before
+      // restarting, then read the stored facts before any further replay.
+      const [incoming, original] = await Promise.allSettled([
+        confirm(),
+        observe(),
+      ]);
+      assert.equal(incoming.status, "rejected");
+      assert.match(String(incoming.reason), /Receipt conflict/);
+      assert.equal(original.status, "fulfilled");
+      assert.equal(original.value.replayed, true);
+      await restart();
+    } else {
+      await assert.rejects(confirm(), /Receipt conflict/);
+    }
     assert.deepEqual(await facts(), before);
     assert.deepEqual(await checkSettlement(), beforeRetry);
   }
@@ -235,6 +249,7 @@ export async function cancelBeforeSend({
       writes: delayed.writes,
       lostAck,
       conflictingConfirmationRejected: conflict,
+      concurrentReplayVerified: race,
       restartAndReplayMs: lostAck ? Math.round(verifiedAt - committedAt) : null,
       delayedRejected: true,
       heldMinor: 800,

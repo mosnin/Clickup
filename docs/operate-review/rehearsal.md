@@ -132,3 +132,9 @@ Run the local cancellation command with and without `--lose-settlement-ack`. In 
 Repeat the restricted pair example above. Before editing eligibility, check that both possible transfers to B appear as alternatives requiring approval. Set review 3 to finish by 1. B now has no spare slot and neither suggestion should remain. The simulation assumes approval by the proposed start and cannot change permissions or reserve a reviewer.
 
 Run the cancellation control with `--lose-settlement-ack`, then add `--conflicting-confirmation`. After restart, submit a confirmation for the same reference without an invalidation. Require a receipt conflict and identical stored facts before allowing the normal replays. A validation error alone does not satisfy this check.
+
+### Delayed approval and concurrent confirmation
+
+In the restricted pair example, set reviewer change approval to tick 1. Both transfers expire. Keep that approval time, make A busy from 1 until 2, extend both bounds on review 2 to 2 and have review 3 finish by 1. Only review 2 can move to B. Clearing approval must mark transfer options unknown without changing the original schedule.
+
+Run the same local cancellation control with `--lose-settlement-ack --race-confirmation`. The confirmation and original absence use independent clients. Require a receipt conflict for the former and replay for the latter. Restart before checking the stored facts. The extra restart is included in the reported verification time.

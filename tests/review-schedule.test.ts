@@ -60,6 +60,7 @@ it("checks three reviews against explicit slots and independent bound changes", 
     repairs = 0,
     rescued = 0,
     singles = 0,
+    delayed = 0,
     pairMisses = 0;
   for (const A of locks)
     for (const B of locks) {
@@ -116,6 +117,21 @@ it("checks three reviews against explicit slots and independent bound changes", 
               throw Error(JSON.stringify({ jobs, A, B, expected, actual }));
             if (actual.length) rescued++;
             singles += actual.length;
+            // Filter explicit slots, independent of the planner's start bound.
+            const afterApproval = expected.filter(({ review, reviewer }) => {
+              const changed = sets.slice();
+              changed[review - 1] = available({
+                ...jobs[review - 1],
+                eligible: "Either",
+              }).filter(
+                (slot) => slot[0] === reviewer && Number(slot.slice(1)) >= 1,
+              );
+              return can(changed);
+            });
+            const later = eligibilityOptions(jobs, { A, B }, 1);
+            if (JSON.stringify(later) !== JSON.stringify(afterApproval))
+              throw Error(JSON.stringify({ jobs, A, B, afterApproval, later }));
+            delayed += later.length;
             const { reviews, slots } = result.conflict;
             const members = reviews.map((n) => sets[n - 1]);
             const union = new Set(members.flat());
@@ -177,6 +193,7 @@ it("checks three reviews against explicit slots and independent bound changes", 
             } else if (r) throw Error("invented repair");
           }
     }
+  expect(delayed).toBe(1656);
   expect({ rescued, singles }).toEqual({ rescued: 3324, singles: 4716 });
   expect({ total, fits, repairs, pairMisses }).toEqual({
     total: 30375,
@@ -214,4 +231,22 @@ it("isolates a restricted pair even when three slots exist", () => {
     }
     expect(reviewSchedule(jobs, calendar, 1).state).toBe("unknown");
   }
+});
+
+it("applies approval time only to the proposed transfer", () => {
+  const locked: Job = { ...first, eligible: "A" };
+  const backup: Job = { ...first, eligible: "B", deadline: 2, expiry: 2 };
+  const jobs: [Job, Job, Job] = [locked, locked, backup];
+  expect(eligibilityOptions(jobs, calendar, 1)).toEqual([]);
+  const later: [Job, Job, Job] = [
+    locked,
+    { ...backup, eligible: "A" },
+    { ...first, eligible: "B" },
+  ];
+  const busy = { A: { busy: 1, free: 2 }, B: open };
+  expect(eligibilityOptions(later, busy, 1)).toEqual([
+    { review: 2, reviewer: "B" },
+  ]);
+  expect(eligibilityOptions(later, busy, 2)).toEqual([]);
+  expect(eligibilityOptions(later, busy, NaN)).toEqual([]);
 });

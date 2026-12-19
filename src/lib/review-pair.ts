@@ -136,13 +136,21 @@ export function reviewSchedule(
 export function eligibilityOptions(
   jobs: [Job, Job] | [Job, Job, Job],
   locks: Record<Reviewer, Lock>,
+  approvalAt = 0,
 ) {
   const options: { review: number; reviewer: Reviewer }[] = [];
+  if (!Number.isSafeInteger(approvalAt) || approvalAt < 0) return options;
   for (const [i, job] of jobs.entries()) {
     if (job.eligible === "Either") continue;
     const trial: typeof jobs = [...jobs];
     const reviewer = job.eligible === "A" ? "B" : "A";
-    trial[i] = { ...job, eligible: reviewer };
+    // Only the new reviewer must wait for approval. Existing assignments
+    // remain eligible at their original confirmation times.
+    trial[i] = {
+      ...job,
+      confirmed: Math.max(job.confirmed, approvalAt),
+      eligible: reviewer,
+    };
     if (reviewSchedule(trial, locks).state === "fits")
       options.push({ review: i + 1, reviewer });
   }
