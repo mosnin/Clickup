@@ -1,6 +1,6 @@
 "use client";
 
-import { reviewPair, type Eligibility } from "@/lib/review-pair";
+import { reviewSchedule, type Eligibility, type Job } from "@/lib/review-pair";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -37,12 +37,14 @@ function advice(input: ReviewWindow) {
 
 export function ReviewWindowCheck() {
   const [pair, setPair] = useState(false);
-  const [eligible, setEligible] = useState<[Eligibility, Eligibility]>([
+  const [third, setThird] = useState(false);
+  const [eligible, setEligible] = useState<Eligibility[]>([
+    "Either",
     "Either",
     "Either",
   ]);
   const [windows, setWindows] = useState(
-    [0, 1].map(() => ({
+    [0, 1, 2].map(() => ({
       confirmed: NaN,
       deadline: NaN,
       expiry: NaN,
@@ -52,24 +54,31 @@ export function ReviewWindowCheck() {
   );
   function message() {
     if (!pair) return advice(windows[0]);
-    const [a, b] = windows;
-    const r = reviewPair(
-      [
-        { ...a, eligible: eligible[0] },
-        { ...b, eligible: eligible[1] },
-      ],
-      { A: a, B: b },
+    const asJob = (i: number): Job => ({
+      ...windows[i],
+      eligible: eligible[i],
+    });
+    const r = reviewSchedule(
+      third ? [asJob(0), asJob(1), asJob(2)] : [asJob(0), asJob(1)],
+      { A: windows[0], B: windows[1] },
     );
     if (r.state === "unknown")
-      return "Schedule unknown. Check both sets of whole ticks and busy intervals.";
+      return "Schedule unknown. Check all whole ticks and busy intervals.";
     if (r.state === "fits")
       return r.slots
         .map((slot, i) => `Review ${i + 1}: ${slot.reviewer} at ${slot.tick}.`)
         .join(" ");
+    const conflict =
+      r.shortage === null
+        ? "No shared schedule."
+        : `Only ${r.shortage} eligible ${r.shortage === 1 ? "slot" : "slots"} for ${third ? 3 : 2} reviews.`;
     if (!r.repair)
-      return "No shared schedule. Changing one deadline or evidence expiry alone cannot make both fit.";
+      return (
+        conflict +
+        " Changing one deadline or evidence expiry alone cannot make all reviews fit."
+      );
     const { job, field, to, ticks } = r.repair;
-    return `No shared schedule. Review ${job}: ${field === "expiry" ? "renew evidence through tick " + (to - 1) : "request time to finish by " + to} (${ticks} more ${ticks === 1 ? "tick" : "ticks"}).`;
+    return `${conflict} Review ${job}: ${field === "expiry" ? "renew evidence through tick " + (to - 1) : "request time to finish by " + to} (${ticks} more ${ticks === 1 ? "tick" : "ticks"}).`;
   }
   return (
     <details className="w-full text-xs text-foreground">
@@ -84,26 +93,39 @@ export function ReviewWindowCheck() {
       <label className="my-2 flex items-center gap-2">
         <Checkbox
           checked={pair}
-          onCheckedChange={(checked) => setPair(checked === true)}
+          onCheckedChange={(checked) => {
+            setPair(checked === true);
+            setThird(false);
+          }}
         />
         Compare two reviews
       </label>
-      {windows.slice(0, pair ? 2 : 1).map((values, i) => (
+      {pair && (
+        <label className="my-2 flex items-center gap-2">
+          <Checkbox
+            checked={third}
+            onCheckedChange={(checked) => setThird(checked === true)}
+          />
+          Include a third review
+        </label>
+      )}
+      {windows.slice(0, third ? 3 : pair ? 2 : 1).map((values, i) => (
         <fieldset className="min-w-0" key={i}>
           {pair && (
             <>
               <legend>
-                Review {i + 1} · Busy times for reviewer {i ? "B" : "A"}
+                Review {i + 1}{" "}
+                {i < 2 && `· Busy times for reviewer ${i ? "B" : "A"}`}
               </legend>
               <label>
-                {i ? "Second" : "First"} eligible reviewer
+                {["First", "Second", "Third"][i]} eligible reviewer
                 <select
                   className="ml-2 bg-background"
                   value={eligible[i]}
                   onChange={(e) => {
                     const choice = e.target.value as Eligibility;
                     setEligible(
-                      i ? [eligible[0], choice] : [choice, eligible[1]],
+                      eligible.map((value, j) => (j === i ? choice : value)),
                     );
                   }}
                 >
@@ -115,28 +137,33 @@ export function ReviewWindowCheck() {
             </>
           )}
           <div className="my-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {fields.map(([field, label]) => (
-              <label className="min-w-0" key={field}>
-                {i
-                  ? (field === "busy" || field === "free" ? "B " : "Second ") +
-                    label.toLowerCase()
-                  : label}
-                <Input
-                  type="number"
-                  value={Number.isNaN(values[field]) ? "" : values[field]}
-                  min={0}
-                  step={1}
-                  onChange={(event) => {
-                    const value = event.currentTarget.valueAsNumber;
-                    setWindows((current) =>
-                      current.map((w, j) =>
-                        i === j ? { ...w, [field]: value } : w,
-                      ),
-                    );
-                  }}
-                />
-              </label>
-            ))}
+            {fields
+              .slice(0, i === 2 ? 3 : fields.length)
+              .map(([field, label]) => (
+                <label className="min-w-0" key={field}>
+                  {i
+                    ? (field === "busy" || field === "free"
+                        ? "B "
+                        : i === 2
+                          ? "Third "
+                          : "Second ") + label.toLowerCase()
+                    : label}
+                  <Input
+                    type="number"
+                    value={Number.isNaN(values[field]) ? "" : values[field]}
+                    min={0}
+                    step={1}
+                    onChange={(event) => {
+                      const value = event.currentTarget.valueAsNumber;
+                      setWindows((current) =>
+                        current.map((w, j) =>
+                          i === j ? { ...w, [field]: value } : w,
+                        ),
+                      );
+                    }}
+                  />
+                </label>
+              ))}
           </div>
         </fieldset>
       ))}

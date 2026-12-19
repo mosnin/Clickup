@@ -268,7 +268,7 @@
       "id": "settlement",
       "title": "Reconcile a cancelled send",
       "request": "Release this cancelled reservation after restart.",
-      "policy": "Only release once, after durable invalidation of the same request and sequence. A missing observation holds the reservation. A failed lookup authorizes neither retry nor release.",
+      "policy": "Only release once, after durable invalidation of the same request and sequence. A missing observation holds the reservation. A reader that died after lookup cannot authorize settlement. Read proof again after restart. A failed lookup authorizes neither retry nor release.",
       "record": {
         "cancelled": true,
         "same_request": true,

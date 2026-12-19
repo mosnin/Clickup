@@ -116,7 +116,7 @@
       "owner": "Operate",
       "job": "Recognize a feasible assignment that queue order misses.",
       "requirement": "Restrict recommendations to authorized, available workers in the current snapshot. Preserve assigned targets and policy limits.",
-      "acceptance": "Compare both task orders against the same independent optimum without changing dispatch. Beyond 1000 waves in 24 hours, replace the comparison and capacity number with a coverage warning. For a single eligible reviewer, distinguish the latest start from the first blocked tick and identify the smallest deadline or evidence extension with commitments fixed. For two reviews, identify a shared slot conflict and a minimal single extension, or show a feasible pair. Incomplete search must remain unknown.",
+      "acceptance": "Compare both task orders against the same independent optimum without changing dispatch. Beyond 1000 waves in 24 hours, replace the comparison and capacity number with a coverage warning. For a single eligible reviewer, distinguish the latest start from the first blocked tick and identify the smallest deadline or evidence extension with commitments fixed. For two or three reviews, compare a shared calendar with individual pair checks. Require the operator to identify the smallest deadline or evidence change when every pair fits but the group fails. No dispatch. Incomplete search must remain unknown.",
       "failure": "Projected availability is mistaken for approval or a delivery date.",
       "horizon": "Now",
       "needs": [

@@ -32,7 +32,7 @@ async function interrupt(begin) {
   }
 }
 
-async function crashAfterFence(path, ticket) {
+async function crashObserver(path, ticket, readOnly) {
   const worker = fork(new URL("./fence.mjs", import.meta.url), ["--observer"], {
     env: { NODE_ENV: "test" },
     execArgv: [],
@@ -43,9 +43,9 @@ async function crashAfterFence(path, ticket) {
     const committed = once(worker, "message", {
       signal: AbortSignal.timeout(10000),
     });
-    worker.send({ path, ticket });
+    worker.send({ path, ticket, readOnly });
     assert.deepEqual((await committed)[0], {
-      changes: 1,
+      changes: readOnly ? 0 : 1,
       writes: 0,
       verdict: "absent",
     });
@@ -98,7 +98,7 @@ export async function cancelBeforeSend({
   const balance = async () => (await facts()).spend.map((x) => x.minor);
   assert.deepEqual(await balance(), [800]);
   const path = join(directory, "cancel.db");
-  await crashAfterFence(path, ticket);
+  await crashObserver(path, ticket, false);
   await restart();
   assert.deepEqual(await balance(), [800]);
   assert.ok((await facts()).decisions.every((d) => d.releasedAt === undefined));
@@ -121,6 +121,17 @@ export async function cancelBeforeSend({
     renameSync(offline, path);
   }
   const restoredAt = performance.now();
+  // The reader saw durable absence but died before submitting it to Operate.
+  await crashObserver(path, ticket, true);
+  const readAt = performance.now();
+  await restart();
+  const pending = await facts();
+  assert.equal(pending.effects.length, 1);
+  assert.equal(pending.effects[0].sequence, sequence);
+  assert.ok(pending.decisions.every((d) => d.releasedAt === undefined));
+  const heldAfterRead = await balance();
+  assert.deepEqual(heldAfterRead, [800]);
+  await assert.rejects(begin(), /Stale execution attempt/);
   const fence = receiver(path, ticket);
   assert.deepEqual(fence, { changes: 0, writes: 0, verdict: "absent" });
   const proofAt = performance.now();
@@ -156,6 +167,9 @@ export async function cancelBeforeSend({
       remainingMinor: 0,
       releases: 1,
       observerKilled: true,
+      readerKilled: true,
+      heldAfterReadMinor: heldAfterRead[0],
+      recoveryToRecheckMs: Math.round(proofAt - readAt),
       failedLookups: 1,
       retryDenied: true,
       restoredToSettlementMs: Math.round(settledAt - restoredAt),

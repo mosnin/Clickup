@@ -116,3 +116,47 @@ it("does not promise the same reviewer twice when the backup is busy", () => {
   set("Finish by", "");
   expect(screen.getByRole("status").textContent).toMatch(/unknown/i);
 });
+
+it("shows when every pair fits but a third review needs another slot", () => {
+  render(
+    <StaffingAdvice
+      coverage={{ horizonHours: 24, limit: 1000, truncated: false }}
+      remaining={1}
+      allocation={null}
+      agents={[]}
+    />,
+  );
+  fireEvent.click(screen.getByText("Check a review window"));
+  fireEvent.click(screen.getByLabelText("Compare two reviews"));
+  const set = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const result = () => screen.getByRole("status").textContent;
+  for (const [k, v] of Object.entries({
+    "Confirmed at": "0",
+    "Finish by": "1",
+    "Evidence expires": "1",
+    "Busy from": "0",
+    "Free again": "0",
+    "Second confirmed at": "0",
+    "Second finish by": "1",
+    "Second evidence expires": "1",
+    "B busy from": "0",
+    "B free again": "0",
+  }))
+    set(k, v);
+  expect(result()).toMatch(/B at 0/);
+  fireEvent.click(screen.getByLabelText("Include a third review"));
+  expect(result()).toMatch(/unknown/i);
+  set("Third eligible reviewer", "A");
+  set("Third confirmed at", "0");
+  set("Third finish by", "1");
+  set("Third evidence expires", "2");
+  expect(result()).toMatch(/2 eligible slots.*Review 3.*finish by 2/);
+  set("Third finish by", "2");
+  expect(result()).toMatch(/Review 3: A at 1/);
+  set("Third evidence expires", "1");
+  expect(result()).toMatch(/Review 3.*renew evidence through tick 1/);
+  fireEvent.click(screen.getByLabelText("Include a third review"));
+  expect(result()).toMatch(/B at 0/);
+  expect(result()).not.toMatch(/Review 3/);
+});

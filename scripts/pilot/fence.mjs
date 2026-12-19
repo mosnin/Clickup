@@ -32,7 +32,7 @@ export function receiver(path, ticket, verdict) {
 }
 
 if (process.argv[2] === "--observer" && process.send) {
-  process.on("message", ({ path, ticket }) => {
-    process.send(receiver(path, ticket, "absent"));
+  process.on("message", ({ path, ticket, readOnly }) => {
+    process.send(receiver(path, ticket, readOnly ? undefined : "absent"));
   });
 }
