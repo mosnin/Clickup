@@ -285,3 +285,60 @@ it("explains a split window and keeps the duration when comparing", () => {
   fireEvent.click(screen.getByLabelText("Add another absence for A"));
   expect(result()).toContain("Review 3: A at 4, finish by 6.");
 });
+
+it("retires a pinned fit on calendar edits and recomputes the minimum extension", () => {
+  render(
+    <StaffingAdvice
+      coverage={{ horizonHours: 24, limit: 1000, truncated: false }}
+      remaining={1}
+      allocation={null}
+      agents={[]}
+    />,
+  );
+  const click = (name: string) => fireEvent.click(screen.getByText(name));
+  click("Check a review window");
+  click("Compare two reviews");
+  fireEvent.click(
+    screen.getByLabelText("Review 1 requires two consecutive ticks"),
+  );
+  fireEvent.click(screen.getByLabelText("Add another absence for A"));
+  const set = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  for (const [label, value] of Object.entries({
+    "Confirmed at": "0",
+    "Finish by": "4",
+    "Evidence expires": "5",
+    "Busy from": "0",
+    "Free again": "1",
+    "A additional busy from": "1",
+    "A additional free again": "2",
+    "First eligible reviewer": "A",
+    "Second confirmed at": "0",
+    "Second finish by": "1",
+    "Second evidence expires": "1",
+    "B busy from": "0",
+    "B free again": "0",
+    "Second eligible reviewer": "B",
+  }))
+    set(label, value);
+  const result = () => screen.getByRole("status").textContent;
+  expect(result()).toMatch(/Review 1: A at 2, finish by 4/);
+  click("Pin proposal");
+  expect(result()).toMatch(/Proposal pinned/);
+  set("A additional free again", "");
+  expect(result()).toMatch(/Proposal expired.*unknown/i);
+  set("A additional busy from", "2");
+  set("A additional free again", "3");
+  expect(result()).toMatch(
+    /Proposal expired.*With approval.*Review 1: request time to finish by 5 \(1 more tick\)/,
+  );
+  expect(result()).not.toContain("A at 2");
+  expect(screen.queryByText("Pin proposal")).toBeNull();
+  set("Finish by", "5");
+  expect(result()).toMatch(/Proposal expired.*Review 1: A at 3, finish by 5/);
+  click("Pin proposal");
+  expect(result()).toMatch(/Proposal pinned/);
+  set("B busy from", "1");
+  set("B free again", "2");
+  expect(result()).toMatch(/Proposal expired.*A at 3/);
+});

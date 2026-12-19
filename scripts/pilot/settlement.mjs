@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  rmdirSync,
   truncateSync,
 } from "node:fs";
 import { mkdir } from "node:fs/promises";
@@ -80,7 +81,13 @@ function replay(path, receipts) {
 // The reader gets trusted identities independently from the event stream.
 if (import.meta.main && process.send) {
   // Stay subscribed until the parent kills the reader at the barrier.
-  process.on("message", ({ path, identities }) => {
+  process.on("message", async ({ path, identities, repair }) => {
+    if (repair) {
+      const { prefix, record, cut, stop } = repair;
+      await repairTail(path, prefix, record, cut, record.subarray(cut), stop);
+      process.send("unexpected completion");
+      return;
+    }
     const receipts = identities.map(
       ({ effectId, sequence, reference, decisionId, releasedAt }) =>
         cancellation(
@@ -101,7 +108,7 @@ if (import.meta.main && process.send) {
 
 // Only cooperating repairers in the disposable journal. A lost lock owner
 // leaves the file held for inspection. Never steal the lock or dispatch.
-async function repairTail(path, prefix, record, cut, suffix) {
+async function repairTail(path, prefix, record, cut, suffix, stop) {
   const lock = path + ".repair";
   try {
     await mkdir(lock);
@@ -118,10 +125,59 @@ async function repairTail(path, prefix, record, cut, suffix) {
       !suffix.equals(record.subarray(cut))
     )
       return "mismatch";
+    if (stop === "before") await pauseWriter(stop);
     appendFileSync(path, suffix, { flush: true });
+    if (stop === "flushed") await pauseWriter(stop);
     return "repaired";
   } finally {
     rmSync(lock, { recursive: true });
+  }
+}
+
+// The parent must observe this exact child's death before inspecting its
+// private journal. Timeouts and lock age alone never authorize a takeover.
+function pauseWriter(stage) {
+  process.send(stage);
+  return new Promise(() => {});
+}
+
+async function checkWriterDeath(path, prefix, record, checkRetry) {
+  const cut = record.length - 1;
+  const pending = Buffer.concat([prefix, record.subarray(0, cut)]);
+  const complete = Buffer.concat([prefix, record]);
+  const repair = () =>
+    repairTail(path, prefix, record, cut, record.subarray(cut));
+  for (const stop of ["before", "flushed"]) {
+    truncateSync(path, prefix.length);
+    appendFileSync(path, record.subarray(0, cut), { flush: true });
+    const writer = fork(new URL(import.meta.url), [], {
+      env: { NODE_ENV: "test" },
+      execArgv: [],
+      serialization: "advanced",
+      timeout: 15000,
+    });
+    const exit = once(writer, "exit");
+    try {
+      const paused = once(writer, "message", {
+        signal: AbortSignal.timeout(10000),
+      });
+      writer.send({ path, repair: { prefix, record, cut, stop } });
+      assert.equal((await paused)[0], stop);
+      assert.equal(await repair(), "busy");
+    } finally {
+      writer.kill("SIGKILL");
+      assert.equal((await exit)[1], "SIGKILL");
+    }
+    assert.equal(await repair(), "busy");
+    if (checkRetry) await checkRetry();
+    // No other owner can acquire this lock in the isolated store. Only
+    // release it for an exact known prefix or the fully flushed record.
+    const bytes = readFileSync(path);
+    assert.deepEqual(bytes, stop === "before" ? pending : complete);
+    rmdirSync(path + ".repair");
+    assert.equal(await repair(), bytes.equals(pending) ? "repaired" : "stale");
+    assert.deepEqual(readFileSync(path), complete);
+    if (checkRetry) await checkRetry();
   }
 }
 
@@ -154,6 +210,11 @@ async function checkJournal(receipts, checkRetry) {
     const delayed = receipts[0].conflict;
     const record = Buffer.from(JSON.stringify(delayed) + "\n");
     const repaired = [{ ...expected[0], conflict: delayed }, expected[1]];
+    await checkWriterDeath(path, prefix, record, checkRetry);
+    assert.deepEqual(replay(path, receipts), {
+      views: repaired,
+      pendingBytes: 0,
+    });
     let retryChecks = 0;
     for (let cut = 0; cut < record.length; cut++) {
       truncateSync(path, prefix.length);
@@ -203,6 +264,8 @@ async function checkJournal(receipts, checkRetry) {
     assert.throws(() => replay(path, receipts), SyntaxError);
     return {
       journalReleases: recovered.filter((v) => v.release).length,
+      reconciledCrashes: 2,
+      crashRetryChecks: checkRetry ? 4 : 0,
       repairedCuts: record.length,
       singleWinnerRaces: record.length,
       retryChecks,

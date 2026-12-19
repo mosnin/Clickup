@@ -8,6 +8,7 @@ import {
 } from "@/lib/review-pair";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { reviewWindow, type ReviewWindow } from "@/lib/review-window";
 
@@ -65,18 +66,33 @@ export function ReviewWindowCheck() {
   const restricted =
     pair &&
     eligible.slice(0, third ? 3 : 2).some((value) => value !== "Either");
+
+  const asJob = (i: number): Job => ({
+    ...windows[i],
+    eligible: eligible[i],
+    duration: long[i] ? 2 : 1,
+  });
+  const jobs: [Job, Job] | [Job, Job, Job] = third
+    ? [asJob(0), asJob(1), asJob(2)]
+    : [asJob(0), asJob(1)];
+  const locks = { A: windows[0], B: windows[1] };
+  // The pin only marks this local simulation. An edit invalidates the
+  // snapshot even when a new schedule happens to show the same start times.
+  const [pin, setPin] = useState<{
+    windows: ReviewWindow[];
+    long: boolean[];
+    eligible: Eligibility[];
+    approvalAt: typeof approvalAt;
+  } | null>(null);
+  const current =
+    pin &&
+    pin.windows === windows &&
+    pin.long === long &&
+    pin.eligible === eligible &&
+    pin.approvalAt === approvalAt;
+  const r = pair ? reviewSchedule(jobs, locks) : null;
   function message() {
-    if (!pair) return advice(windows[0], long[0] ? 2 : 1);
-    const asJob = (i: number): Job => ({
-      ...windows[i],
-      eligible: eligible[i],
-      duration: long[i] ? 2 : 1,
-    });
-    const jobs: [Job, Job] | [Job, Job, Job] = third
-      ? [asJob(0), asJob(1), asJob(2)]
-      : [asJob(0), asJob(1)];
-    const locks = { A: windows[0], B: windows[1] };
-    const r = reviewSchedule(jobs, locks);
+    if (!r) return advice(windows[0], long[0] ? 2 : 1);
     if (r.state === "unknown")
       return "Schedule unknown. Check all whole ticks and busy intervals.";
     if (r.state === "fits")
@@ -148,6 +164,7 @@ export function ReviewWindowCheck() {
         <Checkbox
           checked={pair}
           onCheckedChange={(checked) => {
+            setPin(null);
             setPair(checked === true);
             setThird(false);
           }}
@@ -158,7 +175,10 @@ export function ReviewWindowCheck() {
         <label className="my-2 flex items-center gap-2">
           <Checkbox
             checked={third}
-            onCheckedChange={(checked) => setThird(checked === true)}
+            onCheckedChange={(checked) => {
+              setPin(null);
+              setThird(checked === true);
+            }}
           />
           Include a third review
         </label>
@@ -315,7 +335,24 @@ export function ReviewWindowCheck() {
           Only a new reviewer waits for approval. Use 0 for immediate approval.
         </p>
       )}
-      <p role="status">{message()}</p>
+      <p role="status">
+        {pin &&
+          (current
+            ? "Proposal pinned for this simulation. "
+            : "Proposal expired. Inputs changed. Current estimate: ")}
+        {message()}
+      </p>
+      {r?.state === "fits" && !current && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-2"
+          onClick={() => setPin({ windows, long, eligible, approvalAt })}
+        >
+          Pin proposal
+        </Button>
+      )}
     </details>
   );
 }
