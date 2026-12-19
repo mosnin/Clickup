@@ -50,7 +50,7 @@
       "owner": "Pipes",
       "job": "Recover a retry without creating new work.",
       "requirement": "Bind each visit to an existing approved task and one criterion.",
-      "acceptance": "An identical visit with a new delivery id reuses its result. Conflicting content fails. A signed visit delayed across reinstall leaves only the current delivery, one handoff and one wake in either arrival order.",
+      "acceptance": "An identical visit with a new delivery id reuses its result. Conflicting content fails. A signed visit delayed across reinstall leaves only the current delivery, one handoff and one wake in either arrival order. Concurrent conflicting visits retain only the winning content and one wake after replay.",
       "failure": "A retry wakes two workers.",
       "horizon": "Now",
       "needs": [
@@ -103,7 +103,7 @@
       "owner": "Admetos",
       "job": "Confirm the outcome after a lost acknowledgement.",
       "requirement": "Record only a matching receipt from a durable lookup of the same action, sequence and request. An unknown result holds work.",
-      "acceptance": "A fresh worker retrieves the original receipt after restart. One write and one reservation survive. Cancellation keeps the reservation until the receiver durably invalidates the matching sequence. Release it once and retire the grant. After interruption between invalidation and settlement, keep the reservation until verified lookup. Two observers release it once.",
+      "acceptance": "A fresh worker retrieves the original receipt after restart. One write and one reservation survive. Cancellation keeps the reservation until the receiver durably invalidates the matching sequence. Release it once and retire the grant. After interruption between invalidation and settlement, keep the reservation until verified lookup. A failed lookup permits neither release nor retry. Two observers release it once after proof returns.",
       "failure": "A second external write occurs or no authoritative receipt can be retrieved.",
       "horizon": "Now",
       "needs": [
@@ -116,7 +116,7 @@
       "owner": "Operate",
       "job": "Recognize a feasible assignment that queue order misses.",
       "requirement": "Restrict recommendations to authorized, available workers in the current snapshot. Preserve assigned targets and policy limits.",
-      "acceptance": "Compare both task orders against the same independent optimum without changing dispatch. Beyond 1000 waves in 24 hours, replace the comparison and capacity number with a coverage warning. For a single eligible reviewer, distinguish the latest start from the first blocked tick and identify the smallest deadline or evidence extension with commitments fixed.",
+      "acceptance": "Compare both task orders against the same independent optimum without changing dispatch. Beyond 1000 waves in 24 hours, replace the comparison and capacity number with a coverage warning. For a single eligible reviewer, distinguish the latest start from the first blocked tick and identify the smallest deadline or evidence extension with commitments fixed. For two reviews, identify a shared slot conflict and a minimal single extension, or show a feasible pair. Incomplete search must remain unknown.",
       "failure": "Projected availability is mistaken for approval or a delivery date.",
       "horizon": "Now",
       "needs": [

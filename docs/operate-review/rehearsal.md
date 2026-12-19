@@ -106,3 +106,9 @@ Run `node_modules/.bin/vitest run tests/review-window.test.ts tests/ui/staffing-
 ## P3b · Observer interruption
 
 Use the cancellation command above. The child now commits the invalidation in SQLite and dies before settlement. After a backend restart, verify 800 held, reopen the receiver without write access, try a late write and race two separate clients. Require zero receiver writes, one release, one replay and a zero reservation after a further restart. The ordinary dropped acknowledgement run remains the positive write control.
+
+## Competing reviews and interrupted proof
+
+Select **Compare two reviews**. Give each job confirmation 0 and deadline 1. Set evidence expiry to 2 for the first job and 1 for the second. Allow either reviewer, with A free and B busy from 0 until 1. Each job fits alone, but both need A at tick 0. Extending the first deadline to 2 restores feasibility. Alternatively, remove B's lock and both can start at 0. The locks belong to reviewers across both jobs. The simulation returns one valid assignment or a least extension of a single bound. Unknown is never proof of impossibility. Run `node_modules/.bin/vitest run tests/review-pair.test.ts` to compare with enumeration.
+
+Run `node scripts/pilot/run.mjs --race-visit --cancel-before-send` with the local dependencies above. Race two current signed deliveries with distinct IDs and different due times. Either can win. Replay after dispatch and require one stored delivery with the winning due time on its work, one handoff and one assignment wake for that task. Cancellation hides the closed receiver database from its first reader after invalidation. A failed lookup must leave the same sequence and 800 reserved, with no retry. Restore the store and time settlement through two concurrent observers. Compare with the default run, where the original write committed and its debit survives.

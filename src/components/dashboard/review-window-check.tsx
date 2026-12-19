@@ -1,7 +1,9 @@
 "use client";
 
+import { reviewPair, type Eligibility } from "@/lib/review-pair";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { reviewWindow, type ReviewWindow } from "@/lib/review-window";
 
 const fields = [
@@ -34,41 +36,111 @@ function advice(input: ReviewWindow) {
 }
 
 export function ReviewWindowCheck() {
-  const [values, setValues] = useState<ReviewWindow>({
-    confirmed: NaN,
-    deadline: NaN,
-    expiry: NaN,
-    busy: NaN,
-    free: NaN,
-  });
+  const [pair, setPair] = useState(false);
+  const [eligible, setEligible] = useState<[Eligibility, Eligibility]>([
+    "Either",
+    "Either",
+  ]);
+  const [windows, setWindows] = useState(
+    [0, 1].map(() => ({
+      confirmed: NaN,
+      deadline: NaN,
+      expiry: NaN,
+      busy: NaN,
+      free: NaN,
+    })),
+  );
+  function message() {
+    if (!pair) return advice(windows[0]);
+    const [a, b] = windows;
+    const r = reviewPair(
+      [
+        { ...a, eligible: eligible[0] },
+        { ...b, eligible: eligible[1] },
+      ],
+      { A: a, B: b },
+    );
+    if (r.state === "unknown")
+      return "Schedule unknown. Check both sets of whole ticks and busy intervals.";
+    if (r.state === "fits")
+      return r.slots
+        .map((slot, i) => `Review ${i + 1}: ${slot.reviewer} at ${slot.tick}.`)
+        .join(" ");
+    if (!r.repair)
+      return "No shared schedule. Changing one deadline or evidence expiry alone cannot make both fit.";
+    const { job, field, to, ticks } = r.repair;
+    return `No shared schedule. Review ${job}: ${field === "expiry" ? "renew evidence through tick " + (to - 1) : "request time to finish by " + to} (${ticks} more ${ticks === 1 ? "tick" : "ticks"}).`;
+  }
   return (
     <details className="w-full text-xs text-foreground">
       <summary className="cursor-pointer font-medium">
         Check a review window
       </summary>
       <p className="mt-2 text-muted-foreground">
-        Simulation only. One eligible reviewer needs one tick, starting at or
-        after confirmation and before evidence expires. Use the same time unit
-        throughout. For no conflict, enter zero in both busy fields. This does
-        not reserve time.
+        Simulation only. Each review needs one tick at or after confirmation and
+        before evidence expires. Enter two zeros for a reviewer with no busy
+        time. This does not reserve time.
       </p>
-      <div className="my-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {fields.map(([field, label]) => (
-          <label className="min-w-0" key={field}>
-            {label}
-            <Input
-              type="number"
-              min={0}
-              step={1}
-              onChange={(event) => {
-                const value = event.currentTarget.valueAsNumber;
-                setValues((current) => ({ ...current, [field]: value }));
-              }}
-            />
-          </label>
-        ))}
-      </div>
-      <p role="status">{advice(values)}</p>
+      <label className="my-2 flex items-center gap-2">
+        <Checkbox
+          checked={pair}
+          onCheckedChange={(checked) => setPair(checked === true)}
+        />
+        Compare two reviews
+      </label>
+      {windows.slice(0, pair ? 2 : 1).map((values, i) => (
+        <fieldset className="min-w-0" key={i}>
+          {pair && (
+            <>
+              <legend>
+                Review {i + 1} · Busy times for reviewer {i ? "B" : "A"}
+              </legend>
+              <label>
+                {i ? "Second" : "First"} eligible reviewer
+                <select
+                  className="ml-2 bg-background"
+                  value={eligible[i]}
+                  onChange={(e) => {
+                    const choice = e.target.value as Eligibility;
+                    setEligible(
+                      i ? [eligible[0], choice] : [choice, eligible[1]],
+                    );
+                  }}
+                >
+                  <option>Either</option>
+                  <option>A</option>
+                  <option>B</option>
+                </select>
+              </label>
+            </>
+          )}
+          <div className="my-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {fields.map(([field, label]) => (
+              <label className="min-w-0" key={field}>
+                {i
+                  ? (field === "busy" || field === "free" ? "B " : "Second ") +
+                    label.toLowerCase()
+                  : label}
+                <Input
+                  type="number"
+                  value={Number.isNaN(values[field]) ? "" : values[field]}
+                  min={0}
+                  step={1}
+                  onChange={(event) => {
+                    const value = event.currentTarget.valueAsNumber;
+                    setWindows((current) =>
+                      current.map((w, j) =>
+                        i === j ? { ...w, [field]: value } : w,
+                      ),
+                    );
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ))}
+      <p role="status">{message()}</p>
     </details>
   );
 }

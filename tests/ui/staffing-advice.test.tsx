@@ -76,3 +76,43 @@ it("separates a review deadline from evidence expiry without changing dispatch",
   );
   expect(screen.queryByText("Check a review window")).toBeNull();
 });
+
+it("does not promise the same reviewer twice when the backup is busy", () => {
+  render(
+    <StaffingAdvice
+      coverage={{ horizonHours: 24, limit: 1000, truncated: false }}
+      remaining={1}
+      allocation={null}
+      agents={[]}
+    />,
+  );
+  fireEvent.click(screen.getByText("Check a review window"));
+  fireEvent.click(screen.getByLabelText("Compare two reviews"));
+  const set = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  for (const [k, v] of Object.entries({
+    "Confirmed at": "0",
+    "Finish by": "1",
+    "Evidence expires": "2",
+    "Busy from": "0",
+    "Free again": "0",
+    "Second confirmed at": "0",
+    "Second finish by": "1",
+    "Second evidence expires": "1",
+    "B busy from": "0",
+    "B free again": "1",
+  }))
+    set(k, v);
+  expect(screen.getByRole("status").textContent).toMatch(
+    /Review 1.*finish by 2/i,
+  );
+  set("B free again", "0");
+  expect(screen.getByRole("status").textContent).toMatch(
+    /Review 1.*A at 0.*Review 2.*B at 0/,
+  );
+  set("Second eligible reviewer", "A");
+  set("First eligible reviewer", "A");
+  expect(screen.getByRole("status").textContent).toMatch(/finish by 2/i);
+  set("Finish by", "");
+  expect(screen.getByRole("status").textContent).toMatch(/unknown/i);
+});

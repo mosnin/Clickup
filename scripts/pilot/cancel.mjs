@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
 import { once } from "node:events";
+import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { receiver } from "./fence.mjs";
 
@@ -101,6 +102,25 @@ export async function cancelBeforeSend({
   await restart();
   assert.deepEqual(await balance(), [800]);
   assert.ok((await facts()).decisions.every((d) => d.releasedAt === undefined));
+  // The observer committed, but the next reader cannot reach the store.
+  const offline = path + ".offline";
+  renameSync(path, offline);
+  try {
+    assert.throws(
+      () => receiver(path, ticket),
+      /unable to open database file/i,
+    );
+    await client().mutation("executionRecovery:sweep", { workspaceId });
+    await assert.rejects(begin(), /Stale execution attempt/);
+    const snapshot = await facts();
+    assert.equal(snapshot.effects.length, 1);
+    assert.equal(snapshot.effects[0].sequence, sequence);
+    assert.ok(snapshot.decisions.every((d) => d.releasedAt === undefined));
+    assert.deepEqual(await balance(), [800]);
+  } finally {
+    renameSync(offline, path);
+  }
+  const restoredAt = performance.now();
   const fence = receiver(path, ticket);
   assert.deepEqual(fence, { changes: 0, writes: 0, verdict: "absent" });
   const proofAt = performance.now();
@@ -136,6 +156,9 @@ export async function cancelBeforeSend({
       remainingMinor: 0,
       releases: 1,
       observerKilled: true,
+      failedLookups: 1,
+      retryDenied: true,
+      restoredToSettlementMs: Math.round(settledAt - restoredAt),
       contenders: results.length,
       replays: results.filter((r) => r.replayed).length,
       replayed: true,

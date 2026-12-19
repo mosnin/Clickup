@@ -83,6 +83,8 @@ export const remove = internalMutation({
 export const facts = internalQuery({
   args: {},
   handler: async (ctx) => ({
+    wakes: await ctx.db.query("agentPingDeliveries").collect(),
+    deliveries: await ctx.db.query("providerDeliveries").collect(),
     work: await ctx.db.query("providerWork").collect(),
     decisions: await ctx.db.query("providerDecisions").collect(),
     effects: await ctx.db.query("executionEffects").collect(),

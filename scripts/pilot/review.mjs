@@ -130,6 +130,7 @@ export async function review(
       },
     });
     await r.text();
+    if (expected === null) return r.status;
     assert.equal(
       r.status,
       expected,
@@ -154,11 +155,50 @@ export async function review(
   await send("pipes", "stale", visit, 401, -600);
   await send("pipes", "other", visit, 401, 0, "govern");
   await send("pipes", "injected", { ...visit, source: {} }, 403);
-  await send("pipes", "visit1", visit);
-  await send("pipes", "visit2", visit);
-  await send("pipes", "conflict", { ...visit, procedure: "other" }, 409);
-  assert.equal((await facts()).work.length, 1);
-  await dispatch();
+  if (process.argv.includes("--race-visit")) {
+    const offers = [visit, { ...visit, due: due - 1000 }];
+    const compete = () =>
+      Promise.all(offers.map((v, i) => send("pipes", "arrival" + i, v, null)));
+    const statuses = await compete();
+    assert.deepEqual([...statuses].sort(), [204, 409]);
+    const winner = statuses.indexOf(204);
+    await dispatch();
+    assert.deepEqual(await compete(), statuses);
+    await dispatch();
+    const { deliveries, work, hands, wakes } = await facts();
+    assert.deepEqual(
+      deliveries.map((d) => d.delivery),
+      ["arrival" + winner],
+    );
+    assert.deepEqual(
+      work.map((w) => w.due),
+      [offers[winner].due],
+    );
+    assert.deepEqual(
+      hands.filter((h) => h.taskId === taskId).map((h) => h._id),
+      [work[0].handoffId],
+    );
+    assert.equal(
+      wakes.filter((w) => w.taskId === taskId && w.executionAssignmentId)
+        .length,
+      1,
+    );
+    console.log(
+      JSON.stringify({
+        stage: "visit-race",
+        statuses,
+        winner,
+        wakes: 1,
+        replayed: true,
+      }),
+    );
+  } else {
+    await send("pipes", "visit1", visit);
+    await send("pipes", "visit2", visit);
+    await send("pipes", "conflict", { ...visit, procedure: "other" }, 409);
+    assert.equal((await facts()).work.length, 1);
+    await dispatch();
+  }
   const local = { apiKey: otherWorker, taskId: second };
   const otherTask = await db.query("agentApi:getTask", local);
   await db.mutation("agentApi:acknowledgeTaskContext", {

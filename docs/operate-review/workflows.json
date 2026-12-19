@@ -268,13 +268,14 @@
       "id": "settlement",
       "title": "Reconcile a cancelled send",
       "request": "Release this cancelled reservation after restart.",
-      "policy": "Only release once, after durable invalidation of the same request and sequence. A missing observation holds the reservation.",
+      "policy": "Only release once, after durable invalidation of the same request and sequence. A missing observation holds the reservation. A failed lookup authorizes neither retry nor release.",
       "record": {
         "cancelled": true,
         "same_request": true,
         "current_sequence": true,
         "durably_invalidated": true,
-        "already_released": false
+        "already_released": false,
+        "lookup_verified": true
       },
       "conditions": [
         {
@@ -301,6 +302,11 @@
           "field": "already_released",
           "op": "eq",
           "value": false
+        },
+        {
+          "field": "lookup_verified",
+          "op": "eq",
+          "value": true
         }
       ],
       "lookup": "read_invalidation",
