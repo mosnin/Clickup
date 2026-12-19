@@ -1,6 +1,11 @@
 // Local read model. The durable release and a rejected confirmation are
 // independent facts. This projection has no dispatcher or budget writer.
 import assert from "node:assert/strict";
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 function cancellation(effect, decision) {
   assert.equal(effect.state, "absent");
@@ -43,6 +48,90 @@ function cancellation(effect, decision) {
   return { release, conflict, reduce, empty };
 }
 
+function apply(receipts, views, event) {
+  const index = receipts.findIndex(
+    (r) => r.release.sequence === event.sequence,
+  );
+  assert.ok(index >= 0, "Unknown sequence");
+  views[index] = receipts[index].reduce(views[index], event);
+}
+
+function replay(path, receipts) {
+  const views = receipts.map((r) => r.empty);
+  for (const line of readFileSync(path, "utf8").trimEnd().split("\n"))
+    apply(receipts, views, JSON.parse(line));
+  return views;
+}
+
+// The reader gets trusted identities independently from the event stream.
+if (import.meta.main && process.send) {
+  // Stay subscribed until the parent kills the reader at the barrier.
+  process.on("message", ({ path, identities }) => {
+    const receipts = identities.map(
+      ({ effectId, sequence, reference, decisionId, releasedAt }) =>
+        cancellation(
+          {
+            _id: effectId,
+            sequence,
+            reference,
+            decisionId,
+            invalidatedSequence: sequence,
+            state: "absent",
+          },
+          { _id: decisionId, releasedAt },
+        ),
+    );
+    process.send(replay(path, receipts));
+  });
+}
+
+async function checkJournal(receipts) {
+  const dir = mkdtempSync(join(tmpdir(), "operate-replay-"));
+  const path = join(dir, "events.jsonl");
+  const append = (event) =>
+    appendFileSync(path, JSON.stringify(event) + "\n", { flush: true });
+  const identities = receipts.map((r) => r.release);
+  const expected = identities.map((release) => ({ release, conflict: null }));
+  try {
+    const worker = fork(new URL(import.meta.url), [], {
+      env: { NODE_ENV: "test" },
+      execArgv: [],
+      timeout: 15000,
+    });
+    const exit = once(worker, "exit");
+    try {
+      for (const release of identities) append(release);
+      const ready = once(worker, "message", {
+        signal: AbortSignal.timeout(10000),
+      });
+      worker.send({ path, identities });
+      assert.deepEqual((await ready)[0], expected);
+    } finally {
+      worker.kill("SIGKILL");
+      assert.equal((await exit)[1], "SIGKILL");
+    }
+    assert.deepEqual(replay(path, receipts), expected);
+    const delayed = receipts[0].conflict;
+    append(delayed);
+    append(delayed);
+    expected[0].conflict = delayed;
+    const recovered = replay(path, receipts);
+    assert.deepEqual(recovered, expected);
+    assert.throws(
+      () =>
+        apply(receipts, recovered, {
+          ...delayed,
+          sequence: identities[1].sequence,
+        }),
+      /Unrelated receipt/,
+    );
+    assert.deepEqual(recovered, expected);
+    return recovered.filter((v) => v.release).length;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // One effect can be reused with the same reference after invalidation.
 // Route by sequence within this effect, then validate the full identity.
 function checkMixed(first) {
@@ -62,13 +151,6 @@ function checkMixed(first) {
     { _id: decisionId, releasedAt: release.releasedAt + 1 },
   );
   const receipts = [first, next];
-  function apply(views, event) {
-    const index = receipts.findIndex(
-      (r) => r.release.sequence === event.sequence,
-    );
-    assert.ok(index >= 0, "Unknown sequence");
-    views[index] = receipts[index].reduce(views[index], event);
-  }
   const expected = receipts.map(({ release, conflict }) => ({
     release,
     conflict,
@@ -78,11 +160,12 @@ function checkMixed(first) {
     if (!pending.length) {
       assert.deepEqual(views, expected);
       assert.throws(
-        () => apply(views, { ...first.conflict, sequence }),
+        () => apply(receipts, views, { ...first.conflict, sequence }),
         /Unrelated receipt/,
       );
       assert.throws(
-        () => apply(views, { ...next.release, sequence: sequence + 1 }),
+        () =>
+          apply(receipts, views, { ...next.release, sequence: sequence + 1 }),
         /Unknown sequence/,
       );
       assert.deepEqual(views, expected);
@@ -91,8 +174,8 @@ function checkMixed(first) {
     }
     for (const [i, event] of pending.entries()) {
       const restored = JSON.parse(JSON.stringify(views));
-      apply(restored, event);
-      apply(restored, event);
+      apply(receipts, restored, event);
+      apply(receipts, restored, event);
       visit(
         restored,
         pending.filter((_, j) => j !== i),
@@ -104,10 +187,10 @@ function checkMixed(first) {
     receipts.flatMap((r) => [r.release, r.conflict]),
   );
   assert.equal(histories, 24);
-  return histories;
+  return { mixedHistories: histories, receipts };
 }
 
-export function checkCancellationReplay(effect, decision) {
+export async function checkCancellationReplay(effect, decision) {
   const current = cancellation(effect, decision);
   const { release, conflict, reduce, empty } = current;
   assert.deepEqual(reduce(empty, release), { release, conflict: null });
@@ -137,9 +220,11 @@ export function checkCancellationReplay(effect, decision) {
     () => reduce({ release, conflict }, { ...release, releasedAt: null }),
     /Changed release/,
   );
+  const { mixedHistories, receipts } = checkMixed(current);
   return {
     orders: orders.length,
     histories,
-    mixedHistories: checkMixed(current),
+    mixedHistories,
+    journalReleases: await checkJournal(receipts),
   };
 }

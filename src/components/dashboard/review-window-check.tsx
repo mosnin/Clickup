@@ -45,7 +45,7 @@ function advice(input: ReviewWindow, duration: 1 | 2) {
 
 export function ReviewWindowCheck() {
   const [approvalAt, setApprovalAt] = useState({ A: 0, B: 0 });
-  const [consecutive, setConsecutive] = useState(false);
+  const [long, setLong] = useState([false, false]);
   const [pair, setPair] = useState(false);
   const [third, setThird] = useState(false);
   const [eligible, setEligible] = useState<Eligibility[]>([
@@ -66,10 +66,11 @@ export function ReviewWindowCheck() {
     pair &&
     eligible.slice(0, third ? 3 : 2).some((value) => value !== "Either");
   function message() {
-    if (!pair) return advice(windows[0], consecutive ? 2 : 1);
+    if (!pair) return advice(windows[0], long[0] ? 2 : 1);
     const asJob = (i: number): Job => ({
       ...windows[i],
       eligible: eligible[i],
+      duration: long[i] ? 2 : 1,
     });
     const jobs: [Job, Job] | [Job, Job, Job] = third
       ? [asJob(0), asJob(1), asJob(2)]
@@ -80,16 +81,21 @@ export function ReviewWindowCheck() {
       return "Schedule unknown. Check all whole ticks and busy intervals.";
     if (r.state === "fits")
       return r.slots
-        .map((slot, i) => `Review ${i + 1}: ${slot.reviewer} at ${slot.tick}.`)
+        .map(
+          (slot, i) =>
+            `Review ${i + 1}: ${slot.reviewer} at ${slot.tick}${long[i] ? ", finish by " + (slot.tick + 2) : ""}.`,
+        )
         .join(" ");
     const { reviews, slots } = r.conflict;
     const label = (s: (typeof slots)[number]) => s.reviewer + " at " + s.tick;
     let conflict =
       reviews.length === 1
         ? `Review ${reviews[0]} has no eligible slot.`
-        : reviews.length === 2
-          ? `Reviews ${reviews.join(" and ")} share only ${label(slots[0])}.`
-          : `Only ${slots.length} eligible slots for 3 reviews (${slots.map(label).join(", ")}).`;
+        : reviews.length === 2 && !slots.length
+          ? "Both reviews fit alone, but their required intervals overlap."
+          : reviews.length === 2
+            ? `Reviews ${reviews.join(" and ")} share only ${label(slots[0])}.`
+            : `Only ${slots.length} eligible slots for 3 reviews (${slots.map(label).join(", ")}).`;
     const windowsForChange = transferWindows(jobs, locks, { A: 0, B: 0 });
     const alternatives: string[] = [];
     for (const { review, reviewer, latest } of windowsForChange) {
@@ -130,35 +136,21 @@ export function ReviewWindowCheck() {
         Check a review window
       </summary>
       <p className="mt-2 text-muted-foreground">
-        Simulation only. Each review takes{" "}
-        {consecutive ? "two consecutive ticks" : "one tick"}. Start at or after
-        confirmation. Finish by the deadline and evidence expiry. Enter two
-        zeros for a reviewer with no busy time. This does not reserve time.
+        Simulation only. Reviews take one tick unless marked for two. Start at
+        or after confirmation. Finish by the deadline and evidence expiry. Enter
+        two zeros for a reviewer with no busy time. This does not reserve time.
       </p>
-      {!pair && (
-        <label className="my-2 flex items-center gap-2">
-          <Checkbox
-            checked={consecutive}
-            onCheckedChange={(value) => setConsecutive(value === true)}
-          />
-          Require two consecutive ticks
-        </label>
-      )}
-      {consecutive ? (
-        <p>Clear this option to compare reviews lasting one tick each.</p>
-      ) : (
-        <label className="my-2 flex items-center gap-2">
-          <Checkbox
-            checked={pair}
-            onCheckedChange={(checked) => {
-              setPair(checked === true);
-              setThird(false);
-            }}
-          />
-          Compare two reviews
-        </label>
-      )}
-      {pair && (
+      <label className="my-2 flex items-center gap-2">
+        <Checkbox
+          checked={pair}
+          onCheckedChange={(checked) => {
+            setPair(checked === true);
+            setThird(false);
+          }}
+        />
+        Compare two reviews
+      </label>
+      {pair && !long.some(Boolean) && (
         <label className="my-2 flex items-center gap-2">
           <Checkbox
             checked={third}
@@ -166,6 +158,9 @@ export function ReviewWindowCheck() {
           />
           Include a third review
         </label>
+      )}
+      {pair && long.some(Boolean) && (
+        <p>To compare three reviews, set both durations to one tick.</p>
       )}
       {windows.slice(0, third ? 3 : pair ? 2 : 1).map((values, i) => (
         <fieldset className="min-w-0" key={i}>
@@ -193,6 +188,19 @@ export function ReviewWindowCheck() {
                 </select>
               </label>
             </>
+          )}
+          {!third && (
+            <label className="my-2 flex items-center gap-2">
+              <Checkbox
+                checked={long[i]}
+                onCheckedChange={(value) =>
+                  setLong(long.map((v, j) => (i === j ? value === true : v)))
+                }
+              />
+              {pair
+                ? `Review ${i + 1} requires two consecutive ticks`
+                : "Require two consecutive ticks"}
+            </label>
           )}
           <div className="my-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {fields

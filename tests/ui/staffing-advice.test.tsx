@@ -200,7 +200,7 @@ it("shows when every pair fits but a third review needs another slot", () => {
   expect(result()).not.toMatch(/Review 3/);
 });
 
-it("explains a split window and requires a return to one tick before comparing", () => {
+it("explains a split window and keeps the duration when comparing", () => {
   render(
     <StaffingAdvice
       coverage={{ horizonHours: 24, limit: 1000, truncated: false }}
@@ -227,11 +227,31 @@ it("explains a split window and requires a return to one tick before comparing",
   expect(result()).toMatch(
     /first consecutive pair starts at tick 2.*finish by 4/i,
   );
-  expect(screen.queryByText("Compare two reviews")).toBeNull();
+
   set("Finish by", "4");
   expect(result()).toMatch(/Latest start is tick 2.*Finish by tick 4/);
   set("Evidence expires", "3");
   expect(result()).toContain("valid through tick 3");
-  fireEvent.click(toggle);
-  expect(screen.getByText("Compare two reviews")).toBeTruthy();
+  set("Evidence expires", "4");
+  fireEvent.click(screen.getByLabelText("Compare two reviews"));
+  expect(screen.queryByText("Include a third review")).toBeNull();
+  for (const [field, value] of Object.entries({
+    "First eligible reviewer": "A",
+    "Second eligible reviewer": "A",
+    "Second confirmed at": "0",
+    "Second finish by": "4",
+    "Second evidence expires": "4",
+    "B busy from": "0",
+    "B free again": "0",
+  }))
+    set(field, value);
+  expect(result()).toContain(
+    "Review 1: A at 2, finish by 4. Review 2: A at 0.",
+  );
+  fireEvent.click(
+    screen.getByLabelText("Review 2 requires two consecutive ticks"),
+  );
+  expect(result()).toMatch(/intervals overlap.*approve by tick 2/);
+  set("Approval tick for reviewer B", "3");
+  expect(result()).toMatch(/too late/);
 });

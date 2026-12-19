@@ -95,3 +95,106 @@ it("keeps incomplete searches and missing inputs unknown", () => {
     state: "unknown",
   });
 });
+
+it("reserves uninterrupted time in either input order and stops on incomplete searches", () => {
+  const a: Job = { confirmed: 0, deadline: 4, expiry: 4, eligible: "A" };
+  const b: Job = { ...a, duration: 2 };
+  const calendar = { A: locks[2], B: locks[0] };
+  for (const reverse of [false, true]) {
+    const slots = [
+      { reviewer: "A", tick: 2 },
+      { reviewer: "A", tick: 0 },
+    ];
+    expect(reviewPair(reverse ? [a, b] : [b, a], calendar)).toEqual({
+      state: "fits",
+      slots: reverse ? slots.reverse() : slots,
+    });
+  }
+  expect(reviewPair([b, b], calendar, 1).state).toBe("unknown");
+  expect(reviewPair([b, { ...b, deadline: NaN }], calendar).state).toBe(
+    "unknown",
+  );
+});
+
+it("matches enumeration for interval assignments and minimum single changes", () => {
+  const cases: Job[] = [];
+  for (const duration of [1, 2] as const)
+    for (const eligible of ["A", "Either", "B"] as const)
+      for (const confirmed of [0, 1])
+        for (const [deadline, expiry] of [
+          [2, 4],
+          [4, 3],
+          [4, 4],
+        ])
+          cases.push({ duration, eligible, confirmed, deadline, expiry });
+  for (const A of locks)
+    for (const B of locks) {
+      // An unchanged upper bound always remains at or below four.
+      const choices = cases.map((j) => {
+        const slots = [];
+        for (const [reviewer, lock] of Object.entries({ A, B })) {
+          if (j.eligible !== "Either" && j.eligible !== reviewer) continue;
+          for (let tick = j.confirmed; tick + j.duration! <= 4; tick++) {
+            const end = tick + j.duration!;
+            if (
+              Array.from({ length: j.duration! }, (_, i) => tick + i).some(
+                (t) => t >= lock.busy && t < lock.free,
+              )
+            )
+              continue;
+            const changes = (["deadline", "expiry"] as const)
+              .filter((k) => end > j[k])
+              .map((field) => ({ field, to: end, ticks: end - j[field] }));
+            slots.push({ reviewer, tick, end, changes });
+          }
+        }
+        return slots;
+      });
+      for (const [i, x] of cases.entries())
+        for (const [j, y] of cases.entries()) {
+          if (x.duration === 1 && y.duration === 1) continue;
+          const result = reviewPair([x, y], { A, B });
+          let fits = false,
+            witness = false,
+            minimum = Infinity,
+            repair = false;
+          for (const a of choices[i])
+            for (const b of choices[j]) {
+              if (a.reviewer === b.reviewer && a.end > b.tick && b.end > a.tick)
+                continue;
+              const count = a.changes.length + b.changes.length;
+              if (!count) {
+                fits = true;
+                if (
+                  result.state === "fits" &&
+                  [a, b].every(
+                    (s, k) =>
+                      result.slots[k].reviewer === s.reviewer &&
+                      result.slots[k].tick === s.tick,
+                  )
+                )
+                  witness = true;
+              } else if (count === 1) {
+                const change = a.changes[0] ?? b.changes[0];
+                minimum = Math.min(minimum, change.ticks);
+                if (
+                  result.state === "blocked" &&
+                  result.repair?.job === (a.changes.length ? 1 : 2) &&
+                  result.repair.field === change.field &&
+                  result.repair.to === change.to
+                )
+                  repair = true;
+              }
+            }
+          if (
+            fits
+              ? !witness
+              : result.state !== "blocked" ||
+                (minimum === Infinity
+                  ? result.repair !== null
+                  : !repair || result.repair?.ticks !== minimum)
+          )
+            throw Error(JSON.stringify({ x, y, A, B, result, minimum }));
+        }
+    }
+});
