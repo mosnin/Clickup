@@ -178,6 +178,7 @@ export async function isolated(run) {
       "providers",
       "commitments",
       "executionEffects",
+      "executionRecovery",
       "http",
       "providerIntake",
       "providerEvidence",

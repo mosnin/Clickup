@@ -98,7 +98,85 @@ function covered(items) {
     checks.every((key) => items.some((c) => c.key === key && c.must === true))
   );
 }
-export async function receiptFor(target, observations) {
+// Use a real signed fixture and change only the authoritative state read at
+// review time. The receipt alone cannot establish current eligibility.
+async function reviewWindow(signed, pins, now) {
+  const { reviewEligibility } = await evaluator();
+  const scope = {
+    organization: pins.organization,
+    workspace: pins.workspace,
+    installation: "pilot",
+  };
+  const submitter = {
+    ...scope,
+    principal: pins.actor,
+    ancestors: [],
+    lineageComplete: true,
+    active: true,
+    notBefore: now,
+    expiresAt: now + 300,
+    scopes: ["evals:verify"],
+    clientId: pins.client_id,
+  };
+  const reviewer = {
+    ...submitter,
+    principal: "operator",
+    human: true,
+    scopes: ["evals:review"],
+    clientId: "review-console",
+  };
+  const current = {
+    ...scope,
+    now,
+    validUntil: now + 2,
+    emergencyStop: false,
+    stage: "pending",
+    superseded: false,
+    runId: signed.run_id,
+    operation: pins.operation,
+    subject: pins.subject,
+    subjectRevision: pins.subject_revision,
+    suiteDigest: pins.suite_digest,
+    submittedBy: submitter,
+    contributors: [],
+    contributorsComplete: true,
+    submitter,
+    reviewer,
+  };
+  const binding = {
+    pins,
+    installation: scope.installation,
+    reviewerId: reviewer.principal,
+  };
+  const cases = [
+    ["eligible", { now: now + 1 }],
+    ["stale", { now: now + 2 }],
+    ["stale", { now: now + 3 }],
+    ["stale", { superseded: true }],
+    ["stale", { runId: randomUUID() }],
+    ["unconfirmed", { installation: "replacement" }],
+    ["unconfirmed", { contributorsComplete: false }],
+    ["unconfirmed", { emergencyStop: undefined }],
+    ["emergency_stop", { emergencyStop: true }],
+    ["conflict", { contributors: [reviewer] }],
+  ];
+  const counts = {};
+  for (const [expected, change] of cases) {
+    const outcome = await reviewEligibility(
+      signed,
+      binding,
+      "approve",
+      async () => ({ ...current, ...change }),
+    );
+    assert.equal(outcome, expected);
+    counts[outcome] = (counts[outcome] ?? 0) + 1;
+  }
+  console.log(
+    JSON.stringify({ stage: "review-window", cases: cases.length, counts }),
+  );
+}
+
+export async function receiptFor(target, observations, checkWindow = false) {
   const { decideVerdict, verifyReceipt, receiptType, evaluationHash } =
     await evaluator();
   const items = Object.entries(observations).map(([key, value]) => ({
@@ -189,6 +267,7 @@ export async function receiptFor(target, observations) {
     result.decision.evidence.map((e) => e.case).sort(),
     [...required].sort(),
   );
+  if (checkWindow) await reviewWindow(signed, expected, now);
   return "local/" + createHash("sha256").update(receipt).digest("hex");
 }
 if (
@@ -210,6 +289,7 @@ if (
       verifiedLookup: true,
       sameRevision: true,
     },
+    true,
   );
   console.log(
     JSON.stringify({

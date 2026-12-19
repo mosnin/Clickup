@@ -134,6 +134,20 @@ export const receiveReview = httpAction(async (ctx, req) => {
   if (!message(data)) return reply(400);
   const { keyId } = data;
   const selected = keys.find((k) => k.keyId === keyId);
+  // A space has one link per provider. Two credentials for its same live
+  // generation make rotation ambiguous. Leave unrelated links available.
+  if (
+    selected &&
+    keys.some(
+      (other) =>
+        other !== selected &&
+        other.spaceId === selected.spaceId &&
+        other.provider === selected.provider &&
+        other.epoch === selected.epoch &&
+        other.revision === selected.revision,
+    )
+  )
+    return reply(503);
   if (
     !selected ||
     (await checkSignature(

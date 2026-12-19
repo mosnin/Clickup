@@ -141,6 +141,7 @@ async function race(client) {
 }
 import { review } from "./review.mjs";
 await isolated(async (env) => {
-  await race(env.client);
-  await review(env, fixture);
+  const cancel = process.argv.includes("--cancel-before-send");
+  if (!cancel) await race(env.client);
+  await review(env, fixture, cancel);
 });

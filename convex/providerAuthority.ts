@@ -202,3 +202,44 @@ export async function charge(
     });
   await ctx.db.patch(decision._id, { spentAt: Date.now() });
 }
+
+// Only observe() calls this, after matching the receiver's durable invalidation
+// to an outstanding sequence. Keep spentAt so the grant cannot be reused.
+export async function releaseReservation(
+  ctx: MutationCtx,
+  effect: Doc<"executionEffects">,
+) {
+  // Local effects and legacy rows have no trustworthy debit pointer. Never
+  // infer a refund from the latest decision, which may be for another send.
+  if (!effect.decisionId) return;
+  const decision = await ctx.db.get(effect.decisionId);
+  const p = decision?.permission;
+  requireThat(
+    decision &&
+      p &&
+      decision.spentAt !== undefined &&
+      decision.releasedAt === undefined &&
+      p.assignmentId === effect.assignmentId &&
+      p.generation === effect.generation &&
+      p.action === effect.action &&
+      p.intent === effect.requestDigest,
+    "Reservation does not match effect",
+  );
+  const work = await ctx.db.get(decision.workId);
+  requireThat(
+    work &&
+      work.workspaceId === effect.workspaceId &&
+      work.taskId === effect.taskId &&
+      work.handoffId === effect.handoffId,
+    "Reservation scope mismatch",
+  );
+  const meter = await spending(ctx, work.commitmentId);
+  requireThat(
+    meter && meter.currency === p.currency && meter.minor >= p.minor,
+    "Reservation balance mismatch",
+  );
+  const minor = meter.minor - p.minor;
+  natural(minor);
+  await ctx.db.patch(meter._id, { minor });
+  await ctx.db.patch(decision._id, { releasedAt: Date.now() });
+}

@@ -36,7 +36,9 @@ export async function reviewLinks(
     : !approval
       ? "Held"
       : decision.spentAt !== undefined
-        ? "Used"
+        ? decision.releasedAt === undefined
+          ? "Used"
+          : "Released"
         : approval.expires <= Date.now()
           ? "Expired"
           : decision.route !== pin ||

@@ -46,12 +46,13 @@
       "id": "intake",
       "title": "Procedure visit",
       "request": "Attach this procedure visit to its responsibility.",
-      "policy": "Bind each visit to an existing approved task and one criterion. An identical visit with a new delivery id reuses its result. Conflicting content fails.",
+      "policy": "Bind each visit to an existing approved task and one criterion. An identical visit with a new delivery id reuses its result. Conflicting content fails. Require one unambiguous key for the current installation generation.",
       "record": {
         "active": true,
         "matched": true,
         "approved": true,
-        "conflict": false
+        "conflict": false,
+        "unique_key": true
       },
       "conditions": [
         {
@@ -73,6 +74,11 @@
           "field": "conflict",
           "op": "eq",
           "value": false
+        },
+        {
+          "field": "unique_key",
+          "op": "eq",
+          "value": true
         }
       ],
       "lookup": "read_intake",
@@ -190,7 +196,7 @@
       "id": "receiver",
       "title": "Isolated receiver trial",
       "request": "Record the receipt recovered after a sender restart.",
-      "policy": "Record only a matching receipt from a durable lookup of the same action, sequence and request. An unknown result holds work. A fresh worker retrieves the original receipt after restart. One write and one reservation survive.",
+      "policy": "Record only a matching receipt from a durable lookup of the same action, sequence and request. An unknown result holds work. A fresh worker retrieves the original receipt after restart. One write and one reservation survive. Release a reservation only on durable invalidation of its exact sequence, never on timeout or cancellation alone.",
       "record": {
         "confirmed": true,
         "same_request": true,
@@ -220,11 +226,12 @@
       "id": "allocation",
       "title": "Compare staffing",
       "request": "Show a staffing comparison without changing the queue.",
-      "policy": "Restrict recommendations to authorized, available workers in the current snapshot. Preserve assigned targets and policy limits. Compare both task orders against the same independent optimum without changing dispatch.",
+      "policy": "Restrict recommendations to authorized, available workers in the current snapshot. Preserve assigned targets and policy limits. Compare both task orders against the same independent optimum without changing dispatch. Withhold staffing advice when more than 1000 waves fall within the last 24 hours.",
       "record": {
         "scope_current": true,
         "snapshot_complete": true,
-        "eligible_only": true
+        "eligible_only": true,
+        "waves": 1000
       },
       "conditions": [
         {
@@ -241,6 +248,11 @@
           "field": "eligible_only",
           "op": "eq",
           "value": true
+        },
+        {
+          "field": "waves",
+          "op": "lte",
+          "value": 1000
         }
       ],
       "lookup": "read_allocation",

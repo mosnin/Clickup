@@ -66,6 +66,7 @@ export const providerTables = {
       }),
     ),
     spentAt: v.optional(v.number()),
+    releasedAt: v.optional(v.number()),
   }).index("by_work", ["workId", "serial"]),
   providerSpend: defineTable({
     commitmentId: v.id("commitments"),

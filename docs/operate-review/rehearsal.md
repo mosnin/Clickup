@@ -16,7 +16,8 @@ export OPERATE_LOCAL_BINARY=/path/to/convex-local-backend
 export POGGLE_ROOT=/path/to/markdown
 node scripts/pilot/poggle.mjs
 node scripts/pilot/run.mjs
-node_modules/.bin/vitest run tests/allocation.test.ts tests/review-coverage.test.ts tests/execution-dispatch.test.ts tests/providers.test.ts tests/operations-desk.test.ts
+node scripts/pilot/run.mjs --cancel-before-send
+node_modules/.bin/vitest run --maxWorkers=2 tests/{allocation,commitments,execution-authority,execution-dispatch,handoffs,operations-desk,operations,providers,recovery-interruption,recovery,review-coverage}.test.ts tests/ui/{operations-desk,staffing-advice}.test.tsx
 ```
 
 The optional evaluator uses esbuild from the locked toolchain. Without POGGLE_ROOT, run.mjs reports fixture evidence. That run cannot count as Poggle verification. No hosted services, deployment tokens, live payment instruments or real people are required.
@@ -31,7 +32,21 @@ The harness creates a disposable directory, generates temporary identities and s
 4. The receiver records one write, the budget ledger holds 800 of 1500 synthetic USD minor units, and the inspector agrees. The optional evaluator signs a four case decision over the observed facts and verifies the scope and evidence locally. A second human identity still has to review the criterion. The owner accepts and records the observed result.
 5. Withdrawal disputes verification and makes acceptance stale. A reviewer cannot reopen the criterion as owner. A stale form cannot overwrite the new revision. Old evidence fails. A new decision, fresh review and renewed acceptance restore revision 2. The other criterion retains its original subject and pass. Recheck the ledgers.
 
-There is one deliberate interruption point in the integrated test. The receiver stub commits a record, not a charge. The grant, provider delivery, customer identities and upstream adapters are local fixtures. An independent operator trial, installation key rotation, cancellation before sending, a prolonged partition, receiver authentication and external billing reconciliation remain separate release gates.
+The default run drops an acknowledgement after a write. The cancellation run kills the worker while its call to begin is pending, after Operate has committed a reservation. It queues cancellation, restarts Operate and checks that 800 minor units remain reserved. A separate SQLite receiver records a durable invalidation and refuses a delayed write after reopening. Operate applies that proof once, restarts and replays it. Expect zero writes, one release and zero remaining units. The printed intervals measure this fixture, including restart time.
+
+The receiver, installation, grant and customer identities are synthetic. A real provider rotation, authenticated receiver, prolonged partition, billing reconciliation and independent operator trial remain open.
+
+## How to reconcile a stopped send
+
+Keep funds reserved after cancellation, timeout, a failed lookup or a missing receipt. Only a trusted receiver can establish that the matching sequence never applied and can no longer apply. The internal observation must match the action, receiver, workspace, digest, sequence and invalidation. A confirmed effect keeps its debit. An absence releases only the amount on the original decision, atomically with the receipt. An inconsistent balance aborts both changes. A replay changes neither.
+
+A released decision remains used. A retry needs a new grant and the exact previous absent sequence. An old effect without a decision ID cannot support automatic release. Keep its debit reserved for manual reconciliation against the original receiver and budget ledger. Never infer the amount from the current grant.
+
+The signed fixture in tests/providers.test.ts pauses and removes the installation, advances the workspace epoch and provisions new links. A retired key or epoch creates zero deliveries. Configuring two different keys for the same provider, space, epoch and revision returns 503 for that generation. Remove the obsolete binding and retry the same delivery ID. A single valid key admits one delivery and one responsibility across replay.
+
+## When staffing advice is available
+
+Read waveCoverage beside the daily usage and capacity values. The 24 hour query reads up to 1001 waves to detect overflow beyond 1000. A truncated observation is a lower bound on history. The desk hides both the capacity number and staffing comparison until complete evidence is available. Dispatch keeps its existing policy, preview token and queue order. The boundary tests use both empty waves to isolate the advice change and populated waves to check a saturated daily policy.
 
 ## Adapter contract
 
@@ -47,6 +62,8 @@ Success and idempotent replay return 204. Malformed input, authentication failur
 * The 4 worker study ran 65,536 distinct ordered graphs once. Ordered selection missed 21,857 optima. Scarcity first missed 5,938. Matching missed 0. An independent permutation oracle scored every graph. A separate enumeration covers 256 multi slot cases.
 * The comparison consumes existing eligible pairs and policy capacity. A clipped daily window or missing task suppresses the comparison. It cannot edit the dispatch token or assign a task. Its objective is maximum unit task count. Deadline feasibility, reviewer independence, cost optimization and protected work need separate constraints.
 * Poggle agreed on 243 complete five case vectors. One passed, 31 held, 211 failed. When exactly one required case was silently omitted, all five partial vectors passed the verdict function. The function grades supplied evidence. The caller must prove completeness. Operate now rejects each such incomplete positive report. Retain expected case IDs and the suite digest independently at the platform boundary.
+* Poggle evaluated ten local signed review states. The state one tick before expiry was eligible. At expiry and one tick later the state was stale. A superseded revision and changed run were also stale. Installation replacement, incomplete contributor history and an unknown stop flag were unconfirmed. An active stop and a reviewer conflict each blocked review.
+* Systems Pro reconciled the 1500 unit ceiling. A 900 unit proposal exceeded the ceiling by 200 during uncertainty and fit after invalidation. After a confirmed 800, another 700 fit and 701 exceeded the ceiling by one.
 * The Systems Pro comparison separated 32 decision states with all signals present. Removing any one of the five signals made an allowed and a denied state indistinguishable. Keep verification, acceptance, budget and receipt state separately queryable.
 
 ## Next tests

@@ -1,5 +1,6 @@
 "use client";
 
+import { StaffingAdvice } from "./staffing-advice";
 import { PlanWork } from "@/components/dashboard/plan-work";
 import Link from "next/link";
 import {
@@ -904,26 +905,12 @@ function ExecutionPlanProvenance({
                   capability gap
                 </span>
               )}
-              <span className="rounded-full bg-muted px-2 py-0.5 text-tiny font-medium text-muted-foreground">
-                {readiness.policyCapacityRemaining} policy capacity · 24h
-              </span>
-              {readiness.allocation && readiness.allocation.matched > readiness.allocation.ordered && (
-                <details className="w-full text-xs text-foreground">
-                  <summary className="cursor-pointer font-medium">
-                    Compare staffing · {readiness.allocation.matched} tasks fit together, {readiness.allocation.ordered} in queue order
-                  </summary>
-                  <p className="mt-1 text-muted-foreground">
-                    This comparison uses current slots and skills. Dispatch still follows queue order. Deadlines and costs need separate review.
-                  </p>
-                  <ul className="mt-1">
-                    {readiness.allocation.pairs.map(pair => (
-                      <li key={pair.taskRef}>
-                        {pair.taskRef} · {readiness.agents.find(a => a.agentId === pair.agentId)?.name}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
+              <StaffingAdvice
+                coverage={readiness.waveCoverage}
+                remaining={readiness.policyCapacityRemaining}
+                allocation={readiness.allocation}
+                agents={readiness.agents}
+              />
               {readiness.recommendations.length > 0 && (
                 <span className="rounded-full bg-muted px-2 py-0.5 text-tiny font-medium text-muted-foreground">
                   {fmtContextTokens(

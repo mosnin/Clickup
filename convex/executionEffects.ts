@@ -1,4 +1,4 @@
-import { charge } from "./providerAuthority";
+import { charge, releaseReservation } from "./providerAuthority";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
@@ -28,6 +28,7 @@ async function history(
 ) {
   await ctx.db.insert("executionEffectEvents", {
     effectId: row._id,
+    decisionId: row.decisionId,
     assignmentId: row.assignmentId,
     generation: row.generation,
     sequence: row.sequence,
@@ -146,6 +147,7 @@ export const begin = internalMutation({
     await charge(ctx, task, plan, attempt, args);
     const fields = {
       assignmentId: attempt._id,
+      decisionId: args.decisionId,
       generation: args.generation,
       sequence: (old?.sequence ?? 0) + 1,
       state: "awaiting" as const,
@@ -278,7 +280,7 @@ export const observe = internalMutation({
         )
         .first();
       if (used) throw new ConvexError("Receipt already bound");
-    }
+    } else await releaseReservation(ctx, row);
     const task = await ctx.db.get(row.taskId);
     const waiting = state === "absent" && (await awaitingRetry(ctx, row, task));
     if (!waiting && task?.executionHoldId === row._id)

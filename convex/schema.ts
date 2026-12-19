@@ -957,6 +957,7 @@ export default defineSchema({
 
   executionEffects: defineTable({
     workspaceId: v.id("workspaces"),
+    decisionId: v.optional(v.id("providerDecisions")),
     handoffId: v.id("executionHandoffs"),
     taskId: v.id("tasks"),
     assignmentId: v.id("executionAssignments"),
@@ -984,6 +985,7 @@ export default defineSchema({
     .index("by_receipt", ["workspaceId", "receiver", "reference"]),
   executionEffectEvents: defineTable({
     effectId: v.id("executionEffects"),
+    decisionId: v.optional(v.id("providerDecisions")),
     assignmentId: v.id("executionAssignments"),
     generation: v.number(),
     sequence: v.number(),

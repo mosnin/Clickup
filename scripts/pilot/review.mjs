@@ -1,4 +1,5 @@
 import { receiptFor } from "./poggle.mjs";
+import { cancelBeforeSend } from "./cancel.mjs";
 import { lostAck } from "./receiver.mjs";
 import { createHmac } from "node:crypto";
 import assert from "node:assert/strict";
@@ -7,6 +8,7 @@ import { random } from "./isolated.mjs";
 export async function review(
   { client, site, directory, configure, restart },
   fixture,
+  cancel = false,
 ) {
   const {
     db,
@@ -229,6 +231,8 @@ export async function review(
       ...intent,
       decisionId: decisions[0]._id,
     });
+  if (cancel)
+    return cancelBeforeSend({ begin, client, directory, facts, restart });
   const { effect, shouldSend } = await begin();
   assert.ok(shouldSend);
   const { proof, writes, sends } = await lostAck(

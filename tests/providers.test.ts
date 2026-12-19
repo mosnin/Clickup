@@ -20,9 +20,10 @@ async function setup(count = 1) {
     remoteScope: "review",
     version: 1 as const,
   });
-  const install = (provider: Kind, expectedRevision = 0) =>
+  const install = (provider: Kind, expectedRevision = 0, epoch = 0) =>
     f.t.mutation(internal.providers.provision, {
       ...base(provider),
+      epoch,
       provider,
       reason: "Fixture",
       expectedRevision,
@@ -633,6 +634,208 @@ it("limits signed review delivery to one live installation and immutable visit",
     expect(
       await f.t.run((ctx) => ctx.db.query("providerWork").collect()),
     ).toHaveLength(1);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+describe("reconciling a reserved send", () => {
+  async function reserve() {
+    const f = await running();
+    const decisionId = await f.grant();
+    const { effect } = await f.send(decisionId);
+    const absent = {
+      workspaceId: f.workspaceId,
+      receiver: effect.receiver,
+      actionKey: effect.actionKey,
+      requestDigest: effect.requestDigest,
+      sequence: effect.sequence,
+      invalidatedSequence: effect.sequence,
+      verdict: "absent" as const,
+      reference: "receiver/fenced/1",
+    };
+    const balance = () =>
+      f.t.run((ctx) => ctx.db.query("providerSpend").unique());
+    const observe = (proof = absent) =>
+      f.t.mutation(internal.executionEffects.observe, proof);
+    return { f, decisionId, effect, absent, observe, balance };
+  }
+
+  it("holds unknown spend through cancellation, releases only on durable absence once", async () => {
+    const { f, decisionId, effect, absent, observe, balance } = await reserve();
+    await f.t.mutation(internal.executionRecovery.request, {
+      workspaceId: f.workspaceId,
+      handoffId: effect.handoffId,
+      generation: effect.generation,
+      requestId: "stop",
+      decision: "cancel",
+    });
+    await f.t.mutation(internal.executionRecovery.sweep, {
+      workspaceId: f.workspaceId,
+    });
+    await expect(f.send(decisionId)).rejects.toThrow(/Stale/);
+    await expect(
+      observe({ ...absent, invalidatedSequence: 2 }),
+    ).rejects.toThrow(/invalidation/);
+    expect((await balance())?.minor).toBe(800);
+    const replies = await Promise.all([observe(), observe()]);
+    expect(replies.map((r) => r.replayed).sort()).toEqual([false, true]);
+    expect((await balance())?.minor).toBe(0);
+    const view = await f.owner.query(api.operations.inspect, {
+      id: f.id,
+      criterionId: "check0",
+    });
+    expect(view?.providers).toMatchObject({ minor: 0, grant: "Released" });
+    expect(
+      (await f.t.run((ctx) => ctx.db.get(f.taskId)))?.executionHoldId,
+    ).toBeUndefined();
+    await expect(confirm(f, effect)).rejects.toThrow(/conflict/);
+  });
+
+  it("requires a fresh grant for a retry and fences a late receipt", async () => {
+    const { f, decisionId, effect, observe, balance } = await reserve();
+    const retry = (id: typeof decisionId) =>
+      f.t.mutation(internal.executionEffects.begin, {
+        ...f.intent,
+        apiKey: BACKEND_KEY,
+        decisionId: id,
+        retryAbsentSequence: effect.sequence,
+      });
+    await observe();
+    await expect(retry(decisionId)).rejects.toThrow(/Govern/);
+    const next = await f.grant(2, { ...f.permission, minor: 900 });
+    const replacement = await retry(next);
+    expect(replacement.shouldSend).toBe(true);
+    expect(replacement.effect.sequence).toBe(2);
+    await expect(observe()).rejects.toThrow(/mismatch/);
+    await confirm(f, replacement.effect);
+    expect((await balance())?.minor).toBe(900);
+  });
+
+  it("releases the matching debit after a superseding decision, with other spend intact", async () => {
+    const { f, effect, observe, balance } = await reserve();
+    await f.grant(2, null);
+    await f.remove("govern");
+    const meter = (await balance())!;
+    await f.t.run((ctx) => ctx.db.patch(meter._id, { minor: 1500 }));
+    await observe();
+    expect((await balance())?.minor).toBe(700);
+    expect(
+      (await f.t.run((ctx) => ctx.db.get(effect.decisionId!)))?.releasedAt,
+    ).toBeDefined();
+    expect(
+      (
+        await f.t.run((ctx) => ctx.db.query("executionEffectEvents").collect())
+      ).map((row) => [row.event, row.decisionId]),
+    ).toEqual([
+      ["intended", effect.decisionId],
+      ["absent", effect.decisionId],
+    ]);
+  });
+
+  it("keeps the hold and evidence unchanged if the balance cannot cover the debit", async () => {
+    const { f, effect, observe, balance } = await reserve();
+    const meter = (await balance())!;
+    await f.t.run((ctx) => ctx.db.patch(meter._id, { minor: 799 }));
+    await expect(observe()).rejects.toThrow(/balance mismatch/);
+    expect((await balance())?.minor).toBe(799);
+    expect((await f.t.run((ctx) => ctx.db.get(effect._id)))?.state).toBe(
+      "awaiting",
+    );
+    expect(
+      (await f.t.run((ctx) => ctx.db.get(f.taskId)))?.executionHoldId,
+    ).toBe(effect._id);
+    expect(
+      (await f.t.run((ctx) => ctx.db.get(effect.decisionId!)))?.releasedAt,
+    ).toBeUndefined();
+  });
+
+  it("keeps a legacy reservation without a verifiable decision link", async () => {
+    const { f, effect, observe, balance } = await reserve();
+    await f.t.run((ctx) => ctx.db.patch(effect._id, { decisionId: undefined }));
+    await observe();
+    expect((await balance())?.minor).toBe(800);
+  });
+
+  it("never subtracts the latest grant or frees a confirmed reservation", async () => {
+    const { f, effect, observe, balance } = await reserve();
+    await f.grant(2, { ...f.permission, minor: 100 });
+    await confirm(f, effect);
+    await expect(observe()).rejects.toThrow(/conflict/);
+    expect((await balance())?.minor).toBe(800);
+  });
+});
+
+it("fences signed deliveries across pause, removal, epoch change and key rotation", async () => {
+  const f = await setup();
+  const { source, ...payload } = intake(f);
+  const { delivery, version, ...scope } = source;
+  const old = {
+    ...scope,
+    provider: "pipes",
+    keyId: "previous",
+    secret: "a".repeat(48),
+  };
+  const fresh = {
+    ...old,
+    epoch: 1,
+    revision: 4,
+    keyId: "current",
+    secret: "b".repeat(48),
+  };
+  const install = (...keys: (typeof old)[]) =>
+    vi.stubEnv("OPERATE_REVIEW_BINDINGS", JSON.stringify(keys));
+  const post = async (key: typeof old, secret = key.secret) => {
+    const body = JSON.stringify({
+      delivery,
+      version,
+      keyId: key.keyId,
+      revision: key.revision,
+      payload,
+    });
+    return (
+      await f.t.fetch("/admetos/operate/review", {
+        method: "POST",
+        body,
+        headers: {
+          "content-type": "application/json",
+          "admetos-signature": await signWebhook(secret, body),
+        },
+      })
+    ).status;
+  };
+  const counts = () =>
+    f.t.run(async (ctx) => [
+      (await ctx.db.query("providerDeliveries").collect()).length,
+      (await ctx.db.query("providerWork").collect()).length,
+    ]);
+  try {
+    install(old);
+    await f.pause("pipes");
+    expect(await post(old)).toBe(409);
+    await f.remove("pipes", 2);
+    expect(await post(old)).toBe(409);
+    await f.t.run((ctx) => ctx.db.patch(f.workspaceId, { providerEpoch: 1 }));
+    for (const provider of ["pipes", "govern", "poggle"] as const) {
+      await f.install(provider, provider === "pipes" ? 3 : 1, 1);
+    }
+    expect(await post(old)).toBe(409);
+    install({ ...fresh, epoch: 0 });
+    expect(await post(fresh)).toBe(409);
+    install(fresh);
+    expect(await post(old)).toBe(401);
+    expect(await post(fresh, old.secret)).toBe(401);
+    expect(await counts()).toEqual([0, 0]);
+    // A stale key accidentally repinned to this generation cannot coexist
+    // with the current key, even with a unique key ID and secret.
+    const stale = { ...fresh, keyId: old.keyId, secret: old.secret };
+    install(stale, fresh);
+    expect(await post(stale)).toBe(503);
+    expect(await counts()).toEqual([0, 0]);
+    install(old, fresh);
+    expect(await post(fresh)).toBe(204);
+    expect(await post(fresh)).toBe(204);
+    expect(await counts()).toEqual([1, 1]);
   } finally {
     vi.unstubAllEnvs();
   }

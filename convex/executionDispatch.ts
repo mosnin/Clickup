@@ -156,6 +156,9 @@ export async function agentTaskLoad(
   return { occupied, pending, waveOwners };
 }
 
+const WAVE_LIMIT = 1_000;
+const HORIZON_HOURS = 24;
+
 export async function executionReadinessCore(
   ctx: ReadCtx,
   plan: Doc<"executionPlans">,
@@ -176,9 +179,15 @@ export async function executionReadinessCore(
     .withIndex("by_workspace", (q) =>
       q
         .eq("workspaceId", plan.workspaceId)
-        .gte("createdAt", now - 24 * 60 * 60 * 1_000),
+        .gte("createdAt", now - HORIZON_HOURS * 60 * 60 * 1_000),
     )
-    .take(1_001);
+    .take(WAVE_LIMIT + 1);
+  const waveCoverage = {
+    horizonHours: HORIZON_HOURS,
+    limit: WAVE_LIMIT,
+    observed: recentWorkspaceWaves.length,
+    truncated: recentWorkspaceWaves.length > WAVE_LIMIT,
+  };
   const tasksDispatchedLast24Hours = recentWorkspaceWaves.reduce(
     (total, wave) => total + wave.assignments.length,
     0,
@@ -429,7 +438,7 @@ export async function executionReadinessCore(
   // A clipped lookback cannot prove availability. Do not issue comparative
   // advice for an incomplete snapshot or change the dispatch token.
   const incomplete =
-    recentWorkspaceWaves.length > 1000 ||
+    waveCoverage.truncated ||
     skipped.some((s) => s.reason === "artifact_missing");
   const pairs = incomplete
     ? null
@@ -461,6 +470,7 @@ export async function executionReadinessCore(
     dispatchAuthorized: authorization.authorized,
     authorization,
     executionPolicy,
+    waveCoverage,
     tasksDispatchedLast24Hours,
     policyCapacityRemaining,
     openQuestions: plan.openQuestions,

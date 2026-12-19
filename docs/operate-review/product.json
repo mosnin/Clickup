@@ -39,7 +39,7 @@
       "owner": "Operate",
       "job": "Control which sources can affect work.",
       "requirement": "Bind installation, organization and scope to the intended public space.",
-      "acceptance": "Only a current owner can pause or restore a current revision with a reason.",
+      "acceptance": "Only a current owner can pause or restore a current revision with a reason. A paused, removed, outdated or ambiguous installation cannot record delivery.",
       "failure": "An old installation keeps control after removal.",
       "horizon": "Now",
       "needs": []
@@ -103,7 +103,7 @@
       "owner": "Admetos",
       "job": "Confirm the outcome after a lost acknowledgement.",
       "requirement": "Record only a matching receipt from a durable lookup of the same action, sequence and request. An unknown result holds work.",
-      "acceptance": "A fresh worker retrieves the original receipt after restart. One write and one reservation survive.",
+      "acceptance": "A fresh worker retrieves the original receipt after restart. One write and one reservation survive. Cancellation keeps the reservation until the receiver durably invalidates the matching sequence. Release it once and retire the grant.",
       "failure": "A second external write occurs or no authoritative receipt can be retrieved.",
       "horizon": "Now",
       "needs": [
@@ -116,7 +116,7 @@
       "owner": "Operate",
       "job": "Recognize a feasible assignment that queue order misses.",
       "requirement": "Restrict recommendations to authorized, available workers in the current snapshot. Preserve assigned targets and policy limits.",
-      "acceptance": "Compare both task orders against the same independent optimum without changing dispatch.",
+      "acceptance": "Compare both task orders against the same independent optimum without changing dispatch. Beyond 1000 waves in 24 hours, replace the comparison and capacity number with a coverage warning.",
       "failure": "Projected availability is mistaken for approval or a delivery date.",
       "horizon": "Now",
       "needs": [

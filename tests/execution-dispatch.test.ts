@@ -1495,3 +1495,103 @@ describe("capability-aware execution dispatch", () => {
     ).rejects.toThrow(/forbidden/i);
   });
 });
+
+it("withholds staffing advice after 1000 waves without changing dispatch", async () => {
+  const { t, plan, qaId } = await capacityFixture();
+  await t.run((ctx) => ctx.db.patch(qaId, { capabilities: ["typescript"] }));
+  const target = await plan("comparison", ["typescript", "backend"]);
+  const history = await plan("history");
+  const initial = await target.preview();
+  const seed = (start: number, count: number) =>
+    t.run(async (ctx) => {
+      const { workspaceId } = (await ctx.db.get(history.planId))!;
+      const now = Date.now();
+      for (let i = start; i < start + count; i++) {
+        await ctx.db.insert("executionWaves", {
+          workspaceId,
+          planId: history.planId,
+          createdByAgentId: qaId,
+          idempotencyKey: "wave" + i,
+          requestFingerprint: "history",
+          createdAt: now - (i === 0 ? 86400001 : 60000),
+          // Keep policy usage and eligibility identical on both sides of the cut.
+          assignments: [],
+          skipped: [],
+        });
+      }
+    });
+  await seed(0, 1001);
+  const full = await target.preview();
+  expect(full.allocation).toMatchObject({ matched: 2, ordered: 1 });
+  await seed(1001, 1);
+  const clipped = await target.preview();
+  expect(clipped.allocation).toBeNull();
+  for (const snapshot of [full, clipped]) {
+    expect(snapshot.previewId).toEqual(initial.previewId);
+    expect(snapshot.recommendations).toEqual(initial.recommendations);
+    expect(snapshot.policyCapacityRemaining).toEqual(
+      initial.policyCapacityRemaining,
+    );
+  }
+  expect(full.waveCoverage).toEqual({
+    horizonHours: 24,
+    limit: 1000,
+    observed: 1000,
+    truncated: false,
+  });
+  expect(clipped.waveCoverage).toEqual({
+    horizonHours: 24,
+    limit: 1000,
+    observed: 1001,
+    truncated: true,
+  });
+  await target.dispatch();
+  const assigned = await t.run((ctx) =>
+    ctx.db.query("executionAssignments").collect(),
+  );
+  expect(assigned.map((a) => a.agentId)).toEqual(
+    initial.recommendations.map((r) => r.recommendedAgentId),
+  );
+});
+
+it("preserves a saturated daily policy with 1000 and 1001 nonempty waves", async () => {
+  const { t, plan, qaId } = await capacityFixture();
+  const target = await plan("daily-boundary");
+  const history = await plan("old-assignments");
+  const addWaves = (start: number, count: number) =>
+    t.run(async (ctx) => {
+      const { workspaceId } = (await ctx.db.get(history.planId))!;
+      for (let i = start; i < start + count; i++) {
+        await ctx.db.insert("executionWaves", {
+          workspaceId,
+          planId: history.planId,
+          createdByAgentId: qaId,
+          idempotencyKey: "past" + i,
+          requestFingerprint: "past",
+          createdAt: Date.now() - 12 * 3600000,
+          assignments: [
+            {
+              agentId: qaId,
+              taskId: history.taskId,
+              taskRef: "changes.change0",
+              delivery: "poll_required",
+            },
+          ],
+          skipped: [],
+        });
+      }
+    });
+  await addWaves(0, 1000);
+  const full = await target.preview();
+  await addWaves(1000, 1);
+  const clipped = await target.preview();
+  expect(full.tasksDispatchedLast24Hours).toBe(1000);
+  expect(clipped.tasksDispatchedLast24Hours).toBe(1001);
+  expect(full.waveCoverage.truncated).toBe(false);
+  expect(clipped.waveCoverage.truncated).toBe(true);
+  expect(clipped.allocation).toBeNull();
+  expect(clipped.previewId).toBe(full.previewId);
+  expect(clipped.skipped).toEqual(full.skipped);
+  expect(clipped.recommendations).toEqual([]);
+  expect(clipped.policyCapacityRemaining).toBe(0);
+});
