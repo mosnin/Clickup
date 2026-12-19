@@ -479,11 +479,26 @@ export function actionItem(e: InboundEnvelope): ActionItem | null {
     ...(call ? [{ rel: "from" as const, urn: call.urn, is: "meeting" as const, ...(call.title ? { title: call.title } : {}) }] : []),
   ];
   const back = `${ADMETOS_LINK_BASE}${call?.urn ?? e.subject}`;
-  const description = call?.title
+  let description = call?.title
     ? `From the Podium call "${call.title}": ${back}`
     : call
       ? `From a Podium call: ${back}`
       : `From Podium: ${back}`;
+  // Review only. Keep personal details in the original call so corrections and erasure still apply.
+  const candidate = object.assignee as Record<string, unknown> | null;
+  const ref = parseUrn(candidate?.urn);
+  if (ref?.app === "podium") {
+    if (ref.kind === "member" && candidate?.is === "person") {
+      description += `\nReview proposed owner: ${ADMETOS_LINK_BASE}${e.subject}`;
+    } else if (ref.kind === "agent" && candidate?.is === "agent") {
+      description += `\nReview proposed agent: ${ADMETOS_LINK_BASE}${candidate.urn}`;
+    }
+  }
+  const wording = e.data.dueText;
+  if (!Number.isFinite(dueMs) && typeof wording === "string" &&
+      /^(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|eod|end of day)$/i.test(wording)) {
+    description += `\nConfirm date: ${wording}`;
+  }
   return {
     sourceUrn: e.subject!,
     title,
