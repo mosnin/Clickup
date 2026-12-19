@@ -94,3 +94,15 @@ Use a millisecond lease expiry. Compare the claimed head to GitHub. Validate eve
 On a busy lease yield. On reconciliation recover actual state from the branch and proof. Escalate a dependency cycle or exhausted queue once. Never repeat a blocked item until its specific failed input changes. Compare the first three real wakes to the model and record lost work, repeated blockers, completions with verified evidence and any conflicts.
 
 In 384 six item synthetic queues, both selectors completed 780 reachable items over six wakes. Remembering failures avoided 3684 repeat selections. Across 2048 eight item queues, ordered retry reached 5384 of 6208 reachable items. The ledger reached 6208 with no unchanged blocked selections. These simulations have fixed work sizes and persistent blockers.
+
+## 036a · One reviewer
+
+Open **Check a review window** in Roadmap staffing with complete dispatch history. This is an independent calculation with manually entered ticks. It cannot confirm eligibility, change assignments or renew evidence. Assume one eligible reviewer and one tick of work. Confirmation is inclusive. The deadline permits completion at that tick. Evidence must still be valid at the start. A locked interval includes its start and excludes its end. Existing commitments and confirmation stay fixed. Cost is the number of ticks added to one bound.
+
+Try confirmation 2, finish by 6, busy from 2 and free again at 4. Expiry 3 or 4 requires fresh evidence through tick 4. Expiry 5 allows a start at 4. Set both expiry and deadline to 4 and neither change alone suffices. The independent test enumerates all 9,604 inputs on ticks 0 through 6 with ordered interval endpoints.
+
+Run `node_modules/.bin/vitest run tests/review-window.test.ts tests/ui/staffing-advice.test.tsx tests/providers.test.ts`. The signed visit test prepares a delivery before removal, retains both keys, delivers in both orders after reinstall and repeats after dispatch. Require one current delivery, responsibility and wake.
+
+## P3b · Observer interruption
+
+Use the cancellation command above. The child now commits the invalidation in SQLite and dies before settlement. After a backend restart, verify 800 held, reopen the receiver without write access, try a late write and race two separate clients. Require zero receiver writes, one release, one replay and a zero reservation after a further restart. The ordinary dropped acknowledgement run remains the positive write control.

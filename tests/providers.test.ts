@@ -840,3 +840,79 @@ it("fences signed deliveries across pause, removal, epoch change and key rotatio
     vi.unstubAllEnvs();
   }
 });
+
+it.each(["retired first", "current first"])(
+  "receives a signed visit held across reinstall, %s",
+  async (order) => {
+    const f = await setup();
+    const { source, ...payload } = intake(f);
+    const { delivery, version, ...scope } = source;
+    const old = {
+      ...scope,
+      provider: "pipes",
+      keyId: "old",
+      secret: "o".repeat(48),
+    };
+    const current = {
+      ...old,
+      keyId: "new",
+      secret: "n".repeat(48),
+      revision: 3,
+    };
+    const prepare = async (key: typeof old) => {
+      const body = JSON.stringify({
+        delivery: delivery + key.keyId,
+        version,
+        keyId: key.keyId,
+        revision: key.revision,
+        payload,
+      });
+      const signature = await signWebhook(key.secret, body);
+      return async () =>
+        (
+          await f.t.fetch("/admetos/operate/review", {
+            method: "POST",
+            body,
+            headers: {
+              "content-type": "application/json",
+              "admetos-signature": signature,
+            },
+          })
+        ).status;
+    };
+    try {
+      vi.stubEnv("OPERATE_REVIEW_BINDINGS", JSON.stringify([old]));
+      const delayed = await prepare(old);
+      await f.remove("pipes");
+      await f.install("pipes", 2);
+      // Keep both secrets configured. Only the durable generation distinguishes the visits.
+      vi.stubEnv("OPERATE_REVIEW_BINDINGS", JSON.stringify([old, current]));
+      const live = await prepare(current);
+      if (order === "retired first") {
+        expect(await delayed()).toBe(409);
+        expect(await live()).toBe(204);
+      } else {
+        expect(await live()).toBe(204);
+        expect(await delayed()).toBe(409);
+      }
+      await f.dispatch();
+      expect(await live()).toBe(204);
+      expect(await delayed()).toBe(409);
+      await f.dispatch();
+      await f.t.run(async (ctx) => {
+        const rows = await ctx.db.query("providerDeliveries").collect();
+        expect(rows.map((r) => r.delivery)).toEqual([delivery + current.keyId]);
+        const work = await ctx.db.query("providerWork").collect();
+        const hands = await ctx.db.query("executionHandoffs").collect();
+        expect(hands).toHaveLength(1);
+        expect(work.map((w) => w.handoffId)).toEqual([hands[0]._id]);
+        const wakes = await ctx.db.query("agentPingDeliveries").collect();
+        expect(
+          wakes.filter((w) => w.taskId === f.taskId && w.executionAssignmentId),
+        ).toHaveLength(1);
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);

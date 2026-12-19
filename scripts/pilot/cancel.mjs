@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { fork } from "node:child_process";
 import { once } from "node:events";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { receiver } from "./fence.mjs";
 
 async function interrupt(begin) {
   const worker = fork(
@@ -31,30 +31,26 @@ async function interrupt(begin) {
   }
 }
 
-// A write and an invalidation contend for the same durable receiver slot.
-// A missing row alone is never proof. Reopen the store before a delayed write.
-function receiver(path, ticket, verdict) {
-  const db = new DatabaseSync(path);
+async function crashAfterFence(path, ticket) {
+  const worker = fork(new URL("./fence.mjs", import.meta.url), ["--observer"], {
+    env: { NODE_ENV: "test" },
+    execArgv: [],
+    timeout: 15000,
+  });
+  const exit = once(worker, "exit");
   try {
-    db.exec(`CREATE TABLE IF NOT EXISTS outcomes (
-      action TEXT, sequence INTEGER, digest TEXT, verdict TEXT,
-      PRIMARY KEY (action, sequence))`);
-    const { actionKey, sequence, requestDigest } = ticket;
-    const { changes } = db
-      .prepare("INSERT OR IGNORE INTO outcomes VALUES (?,?,?,?)")
-      .run(actionKey, sequence, requestDigest, verdict);
-    const row = db
-      .prepare(
-        "SELECT digest, verdict FROM outcomes WHERE action=? AND sequence=?",
-      )
-      .get(actionKey, sequence);
-    assert.equal(row.digest, requestDigest);
-    const writes = db
-      .prepare("SELECT COUNT(*) AS n FROM outcomes WHERE verdict='confirmed'")
-      .get().n;
-    return { changes, writes, verdict: row.verdict };
+    const committed = once(worker, "message", {
+      signal: AbortSignal.timeout(10000),
+    });
+    worker.send({ path, ticket });
+    assert.deepEqual((await committed)[0], {
+      changes: 1,
+      writes: 0,
+      verdict: "absent",
+    });
   } finally {
-    db.close();
+    worker.kill("SIGKILL");
+    assert.equal((await exit)[1], "SIGKILL");
   }
 }
 
@@ -101,19 +97,27 @@ export async function cancelBeforeSend({
   const balance = async () => (await facts()).spend.map((x) => x.minor);
   assert.deepEqual(await balance(), [800]);
   const path = join(directory, "cancel.db");
-  const fence = receiver(path, ticket, "absent");
-  assert.deepEqual(fence, { changes: 1, writes: 0, verdict: "absent" });
+  await crashAfterFence(path, ticket);
+  await restart();
+  assert.deepEqual(await balance(), [800]);
+  assert.ok((await facts()).decisions.every((d) => d.releasedAt === undefined));
+  const fence = receiver(path, ticket);
+  assert.deepEqual(fence, { changes: 0, writes: 0, verdict: "absent" });
   const proofAt = performance.now();
   const delayed = receiver(path, ticket, "confirmed");
   assert.deepEqual(delayed, { changes: 0, writes: 0, verdict: "absent" });
-  const observe = () =>
-    client().mutation("executionEffects:observe", {
+  const observe = () => {
+    const proof = receiver(path, ticket);
+    assert.equal(proof.verdict, "absent");
+    return client().mutation("executionEffects:observe", {
       ...ticket,
-      verdict: fence.verdict,
+      verdict: proof.verdict,
       invalidatedSequence: sequence,
       reference: "local/fence/1",
     });
-  assert.equal((await observe()).replayed, false);
+  };
+  const results = await Promise.all([observe(), observe()]);
+  assert.deepEqual(results.map((r) => r.replayed).sort(), [false, true]);
   assert.deepEqual(await balance(), [0]);
   const settledAt = performance.now();
   await restart();
@@ -131,6 +135,9 @@ export async function cancelBeforeSend({
       heldMinor: 800,
       remainingMinor: 0,
       releases: 1,
+      observerKilled: true,
+      contenders: results.length,
+      replays: results.filter((r) => r.replayed).length,
       replayed: true,
       unknownMs: Math.round(proofAt - unknownAt),
       reconcileMs: Math.round(settledAt - proofAt),

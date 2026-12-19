@@ -1,0 +1,71 @@
+import { expect, it } from "vitest";
+import { reviewWindow, type ReviewWindow } from "@/lib/review-window";
+import { matchWave } from "../convex/allocation";
+
+// Materialize each tick, then try every one-bound extension in cost order.
+function enumerate(w: ReviewWindow) {
+  const available = Array.from({ length: 7 }, (_, i) => i).filter(
+    (t) => t >= w.confirmed && (t < w.busy || t >= w.free),
+  );
+  const starts = (d: number, e: number) =>
+    available.filter((t) => t + 1 <= d && t < e);
+  const valid = starts(w.deadline, w.expiry);
+  if (valid.length)
+    return { state: "fits", first: valid[0], last: valid.at(-1) };
+  let repair = null;
+  outer: for (let ticks = 1; ticks <= 7; ticks++) {
+    for (const field of ["deadline", "expiry"] as const) {
+      const to = w[field] + ticks;
+      const changed = { ...w, [field]: to };
+      if (starts(changed.deadline, changed.expiry).length) {
+        repair = { field, to, ticks };
+        break outer;
+      }
+    }
+  }
+  return {
+    state: "blocked",
+    first: available[0],
+    late: !starts(w.deadline, 8).length,
+    stale: !starts(8, w.expiry).length,
+    repair,
+  };
+}
+it("distinguishes an available slot from a timely review", () => {
+  expect(
+    matchWave([{ taskRef: "review", options: ["a"] }], new Map([["a", 1]]), 1),
+  ).toHaveLength(1);
+  const base = { confirmed: 2, busy: 2, free: 4, deadline: 6, expiry: 4 };
+  expect([3, 4, 5].map((expiry) => reviewWindow({ ...base, expiry }))).toEqual([
+    {
+      state: "blocked",
+      first: 4,
+      late: false,
+      stale: true,
+      repair: { field: "expiry", to: 5, ticks: 2 },
+    },
+    {
+      state: "blocked",
+      first: 4,
+      late: false,
+      stale: true,
+      repair: { field: "expiry", to: 5, ticks: 1 },
+    },
+    { state: "fits", first: 4, last: 4 },
+  ]);
+  for (const free of [NaN, 1, Infinity, 3.5, Number.MAX_SAFE_INTEGER])
+    expect(reviewWindow({ ...base, free }).state).toBe("unknown");
+});
+it("agrees with independent enumeration on feasibility, conflict and minimum repair", () => {
+  let cases = 0;
+  for (let confirmed = 0; confirmed <= 6; confirmed++)
+    for (let deadline = 0; deadline <= 6; deadline++)
+      for (let expiry = 0; expiry <= 6; expiry++)
+        for (let busy = 0; busy <= 6; busy++)
+          for (let free = busy; free <= 6; free++) {
+            const w = { confirmed, deadline, expiry, busy, free };
+            expect(reviewWindow(w), JSON.stringify(w)).toEqual(enumerate(w));
+            cases++;
+          }
+  expect(cases).toBe(9604);
+});

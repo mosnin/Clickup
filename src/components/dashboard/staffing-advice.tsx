@@ -1,3 +1,5 @@
+import { ReviewWindowCheck } from "./review-window-check";
+
 type StaffingProps = {
   coverage?: { horizonHours: number; limit: number; truncated: boolean };
   remaining: number;
@@ -53,6 +55,7 @@ export function StaffingAdvice({
           </ul>
         </details>
       )}
+      <ReviewWindowCheck />
     </>
   );
 }

@@ -38,3 +38,41 @@ it("replaces open staffing advice and capacity with a warning when history clips
   expect(screen.getByRole("status").textContent).toMatch(/history unavailable/);
   expect(screen.queryByText(/policy capacity|Compare staffing/)).toBeNull();
 });
+
+it("separates a review deadline from evidence expiry without changing dispatch", () => {
+  const props = {
+    coverage: { horizonHours: 24, limit: 1000, truncated: false },
+    remaining: 1,
+    allocation: null,
+    agents: [],
+  };
+  const { rerender } = render(<StaffingAdvice {...props} />);
+  fireEvent.click(screen.getByText("Check a review window"));
+  const set = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const result = () => screen.getByRole("status").textContent;
+  expect(result()).toMatch(/Enter/);
+  set("Confirmed at", "2");
+  set("Finish by", "6");
+  set("Evidence expires", "4");
+  set("Busy from", "2");
+  set("Free again", "4");
+  expect(result()).toMatch(
+    /first free tick is 4.*evidence expires at 4.*through tick 4/i,
+  );
+  set("Evidence expires", "5");
+  expect(result()).toMatch(/Latest start is tick 4/);
+  set("Finish by", "4");
+  expect(result()).toMatch(/deadline.*finish by 5/i);
+  set("Evidence expires", "4");
+  expect(result()).toMatch(/both/i);
+  set("Busy from", "");
+  expect(result()).toMatch(/Enter/);
+  rerender(
+    <StaffingAdvice
+      {...props}
+      coverage={{ ...props.coverage, truncated: true }}
+    />,
+  );
+  expect(screen.queryByText("Check a review window")).toBeNull();
+});
