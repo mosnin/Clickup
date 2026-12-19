@@ -36,63 +36,66 @@ function extensions(jobs: Job[], slots: Slot[]) {
 }
 
 // For fixed order and reviewers, left shifting each interval can only
-// improve both finish bounds. Two orders times four assignments suffice.
-function intervalPair(
-  jobs: [Job, Job],
+// improve both finish bounds. At most 6 orders times 8 assignments.
+function intervalSchedule(
+  jobs: Job[],
   locks: Record<Reviewer, Lock>,
   limit: number,
 ) {
   const allowed = jobs.map((j) =>
     j.eligible === "Either" ? (["A", "B"] as const) : [j.eligible],
   );
-  const start = (i: number, r: Reviewer, after: number) => {
-    const t = Math.max(jobs[i].confirmed, after);
-    const { busy, free } = locks[r];
-    return busy < free && t < free && t + (jobs[i].duration ?? 1) > busy
-      ? free
-      : t;
-  };
+  const slots: Slot[] = [];
+  const available = { A: 0, B: 0 };
   let repair: Repair | null = null;
-  for (const first of [0, 1]) {
-    const second = 1 - first;
-    for (const a of allowed[first])
-      for (const b of allowed[second]) {
-        if (limit-- <= 0) return { state: "unknown" } as const;
-        const tick = start(first, a, 0);
-        const next = start(
-          second,
-          b,
-          a === b ? tick + (jobs[first].duration ?? 1) : 0,
-        );
-        const slots: Slot[] = [
-          { reviewer: a, tick },
-          { reviewer: b, tick: next },
-        ];
-        if (first) slots.reverse();
-        const changes = extensions(jobs, slots);
-        if (!changes.length) return { state: "fits", slots } as const;
-        if (
-          changes.length === 1 &&
-          (!repair || changes[0].ticks < repair.ticks)
-        )
-          repair = changes[0];
+  const feasible = new Set<number>();
+  const full = (1 << jobs.length) - 1;
+  function search(mask: number, valid: number): "fits" | "unknown" | "blocked" {
+    if (mask === full) {
+      if (limit-- <= 0) return "unknown";
+      if (valid === full) return "fits";
+      const changes = extensions(jobs, slots);
+      if (changes.length === 1 && (!repair || changes[0].ticks < repair.ticks))
+        repair = changes[0];
+      return "blocked";
+    }
+    for (const [i, j] of jobs.entries()) {
+      const bit = 1 << i;
+      if (mask & bit) continue;
+      for (const reviewer of allowed[i]) {
+        const prior = available[reviewer];
+        const t = Math.max(j.confirmed, prior);
+        const duration = j.duration ?? 1;
+        const { busy, free } = locks[reviewer];
+        const tick = busy < free && t < free && t + duration > busy ? free : t;
+        const end = tick + duration;
+        slots[i] = { reviewer, tick };
+        available[reviewer] = end;
+        const next = mask | bit;
+        const onTime =
+          end <= Math.min(j.deadline, j.expiry) ? valid | bit : valid;
+        // Every feasible subset can be scheduled first in some order.
+        if (next === onTime) feasible.add(next);
+        const result = search(next, onTime);
+        if (result !== "blocked") return result;
+        available[reviewer] = prior;
       }
+    }
+    return "blocked";
   }
-  const alone = jobs.findIndex(
-    (j, i) =>
-      !allowed[i].some(
-        (r) =>
-          start(i, r, 0) + (j.duration ?? 1) <= Math.min(j.deadline, j.expiry),
-      ),
-  );
+  const state = search(0, 0);
+  if (state === "unknown") return { state } as const;
+  if (state === "fits") return { state, slots } as const;
+  const ids = jobs.map((_, i) => i + 1);
+  const reviews = Array.from({ length: full }, (_, i) => i + 1)
+    .filter((mask) => !feasible.has(mask))
+    .map((mask) => ids.filter((id) => mask & (1 << (id - 1))))
+    .sort((a, b) => a.length - b.length)[0];
   return {
-    state: "blocked",
-    repair,
+    state,
+    repair: repair as Repair | null,
     shortage: null,
-    conflict: {
-      reviews: alone < 0 ? [1, 2] : [alone + 1],
-      slots: [] as Slot[],
-    },
+    conflict: { reviews, slots: [] as Slot[] },
   } as const;
 }
 
@@ -114,7 +117,7 @@ export function reviewSchedule(
   const tick = (x: number) =>
     Number.isSafeInteger(x) &&
     x >= 0 &&
-    x <= Number.MAX_SAFE_INTEGER - (intervals ? 4 : jobs.length);
+    x <= Number.MAX_SAFE_INTEGER - (intervals ? 2 * jobs.length : jobs.length);
   const unknown = { state: "unknown" } as const;
   if (
     !Number.isSafeInteger(limit) ||
@@ -134,8 +137,7 @@ export function reviewSchedule(
   )
     return unknown;
 
-  if (intervals)
-    return jobs.length === 2 ? intervalPair(jobs, locks, limit) : unknown;
+  if (intervals) return intervalSchedule(jobs, locks, limit);
 
   // At most n minus one other reviews can occupy earlier slots. Moving
   // earlier never increases an extension, so n slots per reviewer suffice.

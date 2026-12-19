@@ -324,3 +324,47 @@ it("jumps a long absence and does not replace missing confirmation with a guess"
     transferWindows([{ ...job, confirmed: NaN }, other], locks, { A: 0, B: 1 }),
   ).toEqual([]);
 });
+
+it("fits a continuous review between two short reviews in every order", () => {
+  const a: Job = { ...first, eligible: "A" };
+  const b: Job = { ...a, duration: 2, deadline: 4, expiry: 4 };
+  const c: Job = { ...a, deadline: 5, expiry: 5 };
+  const locks = { A: { busy: 1, free: 2 }, B: open };
+  for (const jobs of [
+    [a, b, c],
+    [a, c, b],
+    [b, a, c],
+    [b, c, a],
+    [c, a, b],
+    [c, b, a],
+  ] as [Job, Job, Job][]) {
+    expect(reviewSchedule(jobs, locks)).toEqual({
+      state: "fits",
+      slots: jobs.map((j) => ({
+        reviewer: "A",
+        tick: j === a ? 0 : j === b ? 2 : 4,
+      })),
+    });
+    const tight: [Job, Job, Job] = [...jobs];
+    tight[jobs.indexOf(c)] = { ...c, deadline: 4 };
+    expect(reviewSchedule(tight, locks)).toMatchObject({
+      state: "blocked",
+      conflict: { reviews: [1, 2, 3] },
+      repair: { job: jobs.indexOf(c) + 1, field: "deadline", to: 5, ticks: 1 },
+    });
+    expect(transferWindows(tight, locks, { A: 0, B: 2 })).toContainEqual({
+      review: jobs.indexOf(b) + 1,
+      reviewer: "B",
+      latest: 2,
+    });
+    expect(reviewSchedule(tight, locks, 5).state).toBe("unknown");
+  }
+  expect(reviewSchedule([a, a, b], locks)).toMatchObject({
+    state: "blocked",
+    conflict: { reviews: [1, 2] },
+  });
+  expect(
+    reviewSchedule([a, b, { ...b, expiry: Number.MAX_SAFE_INTEGER - 4 }], locks)
+      .state,
+  ).toBe("unknown");
+});

@@ -45,7 +45,7 @@ function advice(input: ReviewWindow, duration: 1 | 2) {
 
 export function ReviewWindowCheck() {
   const [approvalAt, setApprovalAt] = useState({ A: 0, B: 0 });
-  const [long, setLong] = useState([false, false]);
+  const [long, setLong] = useState([false, false, false]);
   const [pair, setPair] = useState(false);
   const [third, setThird] = useState(false);
   const [eligible, setEligible] = useState<Eligibility[]>([
@@ -92,10 +92,14 @@ export function ReviewWindowCheck() {
       reviews.length === 1
         ? `Review ${reviews[0]} has no eligible slot.`
         : reviews.length === 2 && !slots.length
-          ? "Both reviews fit alone, but their required intervals overlap."
-          : reviews.length === 2
-            ? `Reviews ${reviews.join(" and ")} share only ${label(slots[0])}.`
-            : `Only ${slots.length} eligible slots for 3 reviews (${slots.map(label).join(", ")}).`;
+          ? third
+            ? `Reviews ${reviews.join(" and ")} fit alone, but their required intervals overlap.`
+            : "Both reviews fit alone, but their required intervals overlap."
+          : !slots.length
+            ? "Every pair fits, but the available intervals cannot fit all three reviews."
+            : reviews.length === 2
+              ? `Reviews ${reviews.join(" and ")} share only ${label(slots[0])}.`
+              : `Only ${slots.length} eligible slots for 3 reviews (${slots.map(label).join(", ")}).`;
     const windowsForChange = transferWindows(jobs, locks, { A: 0, B: 0 });
     const alternatives: string[] = [];
     for (const { review, reviewer, latest } of windowsForChange) {
@@ -150,7 +154,7 @@ export function ReviewWindowCheck() {
         />
         Compare two reviews
       </label>
-      {pair && !long.some(Boolean) && (
+      {pair && (
         <label className="my-2 flex items-center gap-2">
           <Checkbox
             checked={third}
@@ -158,9 +162,6 @@ export function ReviewWindowCheck() {
           />
           Include a third review
         </label>
-      )}
-      {pair && long.some(Boolean) && (
-        <p>To compare three reviews, set both durations to one tick.</p>
       )}
       {windows.slice(0, third ? 3 : pair ? 2 : 1).map((values, i) => (
         <fieldset className="min-w-0" key={i}>
@@ -189,19 +190,18 @@ export function ReviewWindowCheck() {
               </label>
             </>
           )}
-          {!third && (
-            <label className="my-2 flex items-center gap-2">
-              <Checkbox
-                checked={long[i]}
-                onCheckedChange={(value) =>
-                  setLong(long.map((v, j) => (i === j ? value === true : v)))
-                }
-              />
-              {pair
-                ? `Review ${i + 1} requires two consecutive ticks`
-                : "Require two consecutive ticks"}
-            </label>
-          )}
+
+          <label className="my-2 flex items-center gap-2">
+            <Checkbox
+              checked={long[i]}
+              onCheckedChange={(value) =>
+                setLong(long.map((v, j) => (i === j ? value === true : v)))
+              }
+            />
+            {pair
+              ? `Review ${i + 1} requires two consecutive ticks`
+              : "Require two consecutive ticks"}
+          </label>
           <div className="my-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {fields
               .slice(0, i === 2 ? 3 : fields.length)

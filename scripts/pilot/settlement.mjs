@@ -3,7 +3,13 @@
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
 import { once } from "node:events";
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  truncateSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -58,9 +64,16 @@ function apply(receipts, views, event) {
 
 function replay(path, receipts) {
   const views = receipts.map((r) => r.empty);
-  for (const line of readFileSync(path, "utf8").trimEnd().split("\n"))
+  // Only a newline commits a record. Leave any torn suffix intact on disk,
+  // including partial UTF8 characters. Invalid complete records still fail.
+  const bytes = readFileSync(path);
+  const end = bytes.lastIndexOf(10) + 1;
+  const complete = new TextDecoder("utf-8", { fatal: true }).decode(
+    bytes.subarray(0, end),
+  );
+  for (const line of complete.split("\n").slice(0, -1))
     apply(receipts, views, JSON.parse(line));
-  return views;
+  return { views, pendingBytes: bytes.length - end };
 }
 
 // The reader gets trusted identities independently from the event stream.
@@ -85,7 +98,7 @@ if (import.meta.main && process.send) {
   });
 }
 
-async function checkJournal(receipts) {
+async function checkJournal(receipts, checkRetry) {
   const dir = mkdtempSync(join(tmpdir(), "operate-replay-"));
   const path = join(dir, "events.jsonl");
   const append = (event) =>
@@ -105,18 +118,39 @@ async function checkJournal(receipts) {
         signal: AbortSignal.timeout(10000),
       });
       worker.send({ path, identities });
-      assert.deepEqual((await ready)[0], expected);
+      assert.deepEqual((await ready)[0], { views: expected, pendingBytes: 0 });
     } finally {
       worker.kill("SIGKILL");
       assert.equal((await exit)[1], "SIGKILL");
     }
-    assert.deepEqual(replay(path, receipts), expected);
+    const prefix = readFileSync(path).length;
     const delayed = receipts[0].conflict;
-    append(delayed);
-    append(delayed);
-    expected[0].conflict = delayed;
-    const recovered = replay(path, receipts);
-    assert.deepEqual(recovered, expected);
+    const record = Buffer.from(JSON.stringify(delayed) + "\n");
+    const repaired = [{ ...expected[0], conflict: delayed }, expected[1]];
+    let retryChecks = 0;
+    for (let cut = 0; cut < record.length; cut++) {
+      truncateSync(path, prefix);
+      appendFileSync(path, record.subarray(0, cut), { flush: true });
+      assert.deepEqual(replay(path, receipts), {
+        views: expected,
+        pendingBytes: cut,
+      });
+      if (checkRetry) {
+        await checkRetry();
+        retryChecks++;
+      }
+      appendFileSync(path, record.subarray(cut), { flush: true });
+      assert.deepEqual(replay(path, receipts), {
+        views: repaired,
+        pendingBytes: 0,
+      });
+      append(delayed);
+      assert.deepEqual(replay(path, receipts), {
+        views: repaired,
+        pendingBytes: 0,
+      });
+    }
+    const { views: recovered } = replay(path, receipts);
     assert.throws(
       () =>
         apply(receipts, recovered, {
@@ -125,8 +159,14 @@ async function checkJournal(receipts) {
         }),
       /Unrelated receipt/,
     );
-    assert.deepEqual(recovered, expected);
-    return recovered.filter((v) => v.release).length;
+    assert.deepEqual(recovered, repaired);
+    appendFileSync(path, "{\n");
+    assert.throws(() => replay(path, receipts), SyntaxError);
+    return {
+      journalReleases: recovered.filter((v) => v.release).length,
+      repairedCuts: record.length,
+      retryChecks,
+    };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -190,7 +230,7 @@ function checkMixed(first) {
   return { mixedHistories: histories, receipts };
 }
 
-export async function checkCancellationReplay(effect, decision) {
+export async function checkCancellationReplay(effect, decision, checkRetry) {
   const current = cancellation(effect, decision);
   const { release, conflict, reduce, empty } = current;
   assert.deepEqual(reduce(empty, release), { release, conflict: null });
@@ -225,6 +265,6 @@ export async function checkCancellationReplay(effect, decision) {
     orders: orders.length,
     histories,
     mixedHistories,
-    journalReleases: await checkJournal(receipts),
+    ...(await checkJournal(receipts, checkRetry)),
   };
 }

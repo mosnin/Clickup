@@ -233,6 +233,7 @@ export async function cancelBeforeSend({
     const replay = await checkCancellationReplay(
       before.effects[0],
       beforeRetry,
+      () => assert.rejects(begin(), /Stale execution attempt/),
     );
     console.log(JSON.stringify({ stage: "settlement-replay", ...replay }));
     assert.deepEqual(await facts(), before);

@@ -234,7 +234,7 @@ it("explains a split window and keeps the duration when comparing", () => {
   expect(result()).toContain("valid through tick 3");
   set("Evidence expires", "4");
   fireEvent.click(screen.getByLabelText("Compare two reviews"));
-  expect(screen.queryByText("Include a third review")).toBeNull();
+  expect(screen.getByLabelText("Include a third review")).toBeTruthy();
   for (const [field, value] of Object.entries({
     "First eligible reviewer": "A",
     "Second eligible reviewer": "A",
@@ -254,4 +254,27 @@ it("explains a split window and keeps the duration when comparing", () => {
   expect(result()).toMatch(/intervals overlap.*approve by tick 2/);
   set("Approval tick for reviewer B", "3");
   expect(result()).toMatch(/too late/);
+
+  fireEvent.click(
+    screen.getByLabelText("Review 2 requires two consecutive ticks"),
+  );
+  set("Second finish by", "1");
+  fireEvent.click(screen.getByLabelText("Include a third review"));
+  set("Third eligible reviewer", "A");
+  set("Third confirmed at", "0");
+  set("Third finish by", "5");
+  set("Third evidence expires", "5");
+  expect(result()).toContain(
+    "Review 1: A at 2, finish by 4. Review 2: A at 0. Review 3: A at 4.",
+  );
+  set("Third finish by", "4");
+  expect(result()).toMatch(/cannot fit all three/i);
+  set("Third finish by", "5");
+  fireEvent.click(
+    screen.getByLabelText("Review 3 requires two consecutive ticks"),
+  );
+  expect(result()).toMatch(/Reviews 1 and 3 fit alone.*intervals overlap/);
+  set("Third finish by", "6");
+  set("Third evidence expires", "6");
+  expect(result()).toContain("Review 3: A at 4, finish by 6.");
 });
