@@ -120,3 +120,9 @@ Run `node_modules/.bin/vitest run tests/review-{pair,schedule}.test.ts tests/ui/
 Each job takes one tick. At most two other jobs can displace it from earlier slots, so the first three free slots per eligible reviewer suffice. The search examines at most 216 combinations and minimizes ticks added to a single bound. Incomplete searches without a witness return unknown. This does not cover simultaneous changes to multiple bounds or handoffs that consume two reviewers at once.
 
 The cancellation command above also kills a separate reader after a successful read of durable absence and before submitting proof. The first check after restart must still show 800 reserved and no release. Read again, race two submissions, and require one new settlement, one replay and no write. Restart and replay once more. The default run is the committed write control.
+
+## Restricted reviewers and lost settlement acknowledgement
+
+Give reviews 1 and 2 only A with confirmation 0, deadline 1 and expiry 1. Give review 3 only B with confirmation 0, deadline 2 and expiry 2. Leave both calendars open. Of the three possible slots, only A at 0 can serve the first two reviews. The display must name both. In the simulation, allow either reviewer for one of those two and verify B can take that job at 0 and review 3 at 1. This grants no permissions.
+
+Run the local cancellation command with and without `--lose-settlement-ack`. In the fault case the parent commits the observation and kills the waiting worker before replying. Restart the store before either observer retries. Require one released decision, zero reserved and zero writes. Both retries must be replays of the original settlement. Restart again and verify the decision, including its release time, is unchanged. The control expects only one replay in the race.

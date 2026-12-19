@@ -68,12 +68,6 @@ export function reviewSchedule(
     return slots.sort((a, b) => a.tick - b.tick);
   }
   const options = jobs.map(choices);
-  const eligible = new Set<string>();
-  for (const [i, slots] of options.entries())
-    for (const slot of slots)
-      if (slot.tick < Math.min(jobs[i].deadline, jobs[i].expiry))
-        eligible.add(slot.reviewer + slot.tick);
-
   let repair: Repair | null = null;
   const total = options.reduce((n, slots) => n * slots.length, 1);
   for (let index = 0; index < total; index++) {
@@ -103,7 +97,36 @@ export function reviewSchedule(
     if (changes.length === 1 && (!repair || changes[0].ticks < repair.ticks))
       repair = changes[0];
   }
-  // A count below demand is exact even though longer calendars are truncated.
-  const shortage = eligible.size < jobs.length ? eligible.size : null;
-  return { state: "blocked", repair, shortage } as const;
+  // Smallest Hall witness. A truncated list already contains n slots,
+  // so it cannot participate in a group with fewer slots than jobs.
+  const valid = options.map((slots, i) =>
+    slots.filter(
+      (slot) => slot.tick < Math.min(jobs[i].deadline, jobs[i].expiry),
+    ),
+  );
+  const unique = (slots: Slot[]) => [
+    ...new Map(slots.map((slot) => [slot.reviewer + slot.tick, slot])).values(),
+  ];
+  const all = unique(valid.flat());
+  const shortage = all.length < jobs.length ? all.length : null;
+  const blocked = (reviews: number[], slots: Slot[]) =>
+    ({
+      state: "blocked",
+      repair,
+      shortage,
+      conflict: { reviews, slots },
+    }) as const;
+  for (const [i, slots] of valid.entries())
+    if (!slots.length) return blocked([i + 1], []);
+  for (const [i, slots] of valid.entries())
+    for (let j = i + 1; j < valid.length; j++) {
+      const shared = unique([...slots, ...valid[j]]);
+      if (shared.length === 1) return blocked([i + 1, j + 1], shared);
+    }
+  if (all.length < jobs.length)
+    return blocked(
+      jobs.map((_, i) => i + 1),
+      all,
+    );
+  return unknown;
 }

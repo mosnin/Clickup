@@ -156,6 +156,15 @@ it("shows when every pair fits but a third review needs another slot", () => {
   expect(result()).toMatch(/Review 3: A at 1/);
   set("Third evidence expires", "1");
   expect(result()).toMatch(/Review 3.*renew evidence through tick 1/);
+  set("Third eligible reviewer", "B");
+  set("Third evidence expires", "2");
+  set("First eligible reviewer", "A");
+  set("Second eligible reviewer", "A");
+  expect(result()).toMatch(/Reviews 1 and 2 share only A at 0/);
+  set("First eligible reviewer", "Either");
+  expect(result()).toMatch(
+    /Review 1: B at 0.*Review 2: A at 0.*Review 3: B at 1/,
+  );
   fireEvent.click(screen.getByLabelText("Include a third review"));
   expect(result()).toMatch(/B at 0/);
   expect(result()).not.toMatch(/Review 3/);

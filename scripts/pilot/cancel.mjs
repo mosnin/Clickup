@@ -55,6 +55,36 @@ async function crashObserver(path, ticket, readOnly) {
   }
 }
 
+// The parent owns the local RPC. Drop its reply after commit by killing
+// the waiting recovery worker before passing back the acknowledgement.
+async function loseAcknowledgement(ticket, path, submit) {
+  const worker = fork(
+    new URL("../../tests/support/recovery-worker.mjs", import.meta.url),
+    ["recover"],
+    { env: { NODE_ENV: "test" }, execArgv: [], timeout: 15000 },
+  );
+  const exit = once(worker, "exit");
+  const next = async () =>
+    (await once(worker, "message", { signal: AbortSignal.timeout(10000) }))[0];
+  try {
+    assert.equal((await next()).op, "sweep");
+    const lookup = next();
+    worker.send({ value: [ticket] });
+    assert.deepEqual(await lookup, { op: "lookup", payload: ticket });
+    const proof = receiver(path, ticket);
+    assert.equal(proof.verdict, "absent");
+    const observation = next();
+    worker.send({ value: { verdict: proof.verdict } });
+    const { op, payload } = await observation;
+    assert.equal(op, "observe");
+    assert.deepEqual(payload, { ...ticket, verdict: "absent" });
+    assert.equal((await submit(payload)).replayed, false);
+  } finally {
+    worker.kill("SIGKILL");
+    assert.equal((await exit)[1], "SIGKILL");
+  }
+}
+
 export async function cancelBeforeSend({
   begin,
   client,
@@ -137,31 +167,54 @@ export async function cancelBeforeSend({
   const proofAt = performance.now();
   const delayed = receiver(path, ticket, "confirmed");
   assert.deepEqual(delayed, { changes: 0, writes: 0, verdict: "absent" });
-  const observe = () => {
-    const proof = receiver(path, ticket);
-    assert.equal(proof.verdict, "absent");
-    return client().mutation("executionEffects:observe", {
-      ...ticket,
-      verdict: proof.verdict,
+  const submit = (observation) =>
+    client().mutation("executionEffects:observe", {
+      ...observation,
       invalidatedSequence: sequence,
       reference: "local/fence/1",
     });
+  const observe = () => {
+    const proof = receiver(path, ticket);
+    assert.equal(proof.verdict, "absent");
+    return submit({ ...ticket, verdict: proof.verdict });
   };
+  const checkSettlement = async () => {
+    const snapshot = await facts();
+    assert.deepEqual(
+      snapshot.spend.map((x) => x.minor),
+      [0],
+    );
+    const releases = snapshot.decisions.filter(
+      (d) => d.releasedAt !== undefined,
+    );
+    assert.equal(releases.length, 1);
+    assert.equal(snapshot.effects.length, 1);
+    assert.equal(snapshot.effects[0].sequence, sequence);
+    assert.deepEqual(receiver(path, ticket), fence);
+    return releases[0];
+  };
+  const lostAck = process.argv.includes("--lose-settlement-ack");
+  if (lostAck) await loseAcknowledgement(ticket, path, submit);
+  const committedAt = performance.now();
+  if (lostAck) await restart();
+  const beforeRetry = lostAck ? await checkSettlement() : null;
   const results = await Promise.all([observe(), observe()]);
-  assert.deepEqual(results.map((r) => r.replayed).sort(), [false, true]);
-  assert.deepEqual(await balance(), [0]);
-  const settledAt = performance.now();
+  assert.deepEqual(results.map((r) => r.replayed).sort(), [lostAck, true]);
+  const decision = await checkSettlement();
+  if (beforeRetry) assert.deepEqual(decision, beforeRetry);
+  const verifiedAt = performance.now();
+  const settledAt = lostAck ? committedAt : verifiedAt;
   await restart();
+  assert.deepEqual(await checkSettlement(), decision);
   assert.equal((await observe()).replayed, true);
-  assert.deepEqual(await balance(), [0]);
-  assert.equal(
-    (await facts()).decisions.filter((d) => d.releasedAt !== undefined).length,
-    1,
-  );
+  assert.deepEqual(await checkSettlement(), decision);
+  await assert.rejects(begin(), /Stale execution attempt/);
   console.log(
     JSON.stringify({
       stage: "cancel-before-send",
       writes: delayed.writes,
+      lostAck,
+      restartAndReplayMs: lostAck ? Math.round(verifiedAt - committedAt) : null,
       delayedRejected: true,
       heldMinor: 800,
       remainingMinor: 0,

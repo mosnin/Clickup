@@ -17,6 +17,13 @@ it("requires a third slot despite three successful pair checks", () => {
   expect(reviewSchedule(jobs, calendar)).toEqual({
     state: "blocked",
     shortage: 2,
+    conflict: {
+      reviews: [1, 2, 3],
+      slots: [
+        { reviewer: "A", tick: 0 },
+        { reviewer: "B", tick: 0 },
+      ],
+    },
     repair: { job: 3, field: "deadline", to: 2, ticks: 1 },
   });
   expect(reviewSchedule(jobs, calendar, 107).state).toBe("unknown");
@@ -84,6 +91,29 @@ it("checks three reviews against explicit slots and independent bound changes", 
             }
             if (result.state !== "blocked")
               throw Error("false fit or incomplete search");
+            const { reviews, slots } = result.conflict;
+            const members = reviews.map((n) => sets[n - 1]);
+            const union = new Set(members.flat());
+            const witness = new Set(slots.map((s) => s.reviewer + s.tick));
+            if (
+              new Set(reviews).size !== reviews.length ||
+              union.size >= members.length ||
+              witness.size !== union.size ||
+              slots.length !== union.size ||
+              slots.some((s) => !union.has(s.reviewer + s.tick))
+            )
+              throw Error("inaccurate conflict");
+            // Removing any member must restore feasibility within the group.
+            const smaller = (group: string[][]) =>
+              group.length === 0 ||
+              (group.length === 1
+                ? group[0].length > 0
+                : group[0].some((x) => group[1].some((y) => x !== y)));
+            for (const i of members.keys())
+              if (!smaller(members.filter((_, j) => i !== j)))
+                throw Error("redundant review");
+            if (reviews.length > 1 && sets.some((s) => !s.length))
+              throw Error("missed singleton");
             const count = new Set(sets.flat()).size;
             if (result.shortage !== (count < 3 ? count : null))
               throw Error("wrong capacity");
@@ -129,3 +159,27 @@ it("checks three reviews against explicit slots and independent bound changes", 
     pairMisses: 1564,
   });
 }, 20000);
+
+it("isolates a restricted pair even when three slots exist", () => {
+  const restricted: Job = { ...first, eligible: "A" };
+  const other: Job = { ...first, eligible: "B", deadline: 2, expiry: 2 };
+  for (const jobs of [
+    [other, restricted, restricted],
+    [restricted, other, restricted],
+    [restricted, restricted, other],
+  ] as [Job, Job, Job][]) {
+    const pair = jobs.flatMap((j, i) => (j === restricted ? [i + 1] : []));
+    expect(reviewSchedule(jobs, calendar)).toEqual({
+      state: "blocked",
+      shortage: null,
+      repair: null,
+      conflict: { reviews: pair, slots: [{ reviewer: "A", tick: 0 }] },
+    });
+    for (const n of pair) {
+      const changed: [Job, Job, Job] = [...jobs];
+      changed[n - 1] = first;
+      expect(reviewSchedule(changed, calendar).state).toBe("fits");
+    }
+    expect(reviewSchedule(jobs, calendar, 1).state).toBe("unknown");
+  }
+});

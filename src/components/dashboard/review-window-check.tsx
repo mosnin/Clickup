@@ -68,10 +68,14 @@ export function ReviewWindowCheck() {
       return r.slots
         .map((slot, i) => `Review ${i + 1}: ${slot.reviewer} at ${slot.tick}.`)
         .join(" ");
+    const { reviews, slots } = r.conflict;
+    const label = (s: (typeof slots)[number]) => s.reviewer + " at " + s.tick;
     const conflict =
-      r.shortage === null
-        ? "No shared schedule."
-        : `Only ${r.shortage} eligible ${r.shortage === 1 ? "slot" : "slots"} for ${third ? 3 : 2} reviews.`;
+      reviews.length === 1
+        ? `Review ${reviews[0]} has no eligible slot.`
+        : reviews.length === 2
+          ? `Reviews ${reviews.join(" and ")} share only ${label(slots[0])}.`
+          : `Only ${slots.length} eligible slots for 3 reviews (${slots.map(label).join(", ")}).`;
     if (!r.repair)
       return (
         conflict +
