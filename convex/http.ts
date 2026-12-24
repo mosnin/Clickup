@@ -1,3 +1,4 @@
+import { confirmTask } from "./taskProof";
 import { anyApi, httpRouter } from "convex/server";
 import type { FunctionReference } from "convex/server";
 import { Webhook } from "svix";
@@ -162,4 +163,5 @@ http.route({ path: "/clerk", method: "POST", handler: handleClerkWebhook });
 http.route({ pathPrefix: "/hooks/", method: "POST", handler: fireWorkflowWebhook });
 // Admetos event bus deliveries (Govern agent events). 404 unless configured.
 http.route({ path: "/admetos/events", method: "POST", handler: receiveAdmetosEvent });
+http.route({ path: "/admetos/task-proof", method: "POST", handler: confirmTask });
 export default http;

@@ -746,13 +746,27 @@ describe("emitEvent scheduling", () => {
         createdAt: 0,
         ...(opts.orgId ? { admetosOrgId: opts.orgId } : {}),
       });
+      const spaceId = await ctx.db.insert("spaces", {
+        name: "Work", parentType: "workspace", parentId: ws, position: 0, createdAt: 0,
+      });
+      const listId = await ctx.db.insert("lists", {
+        name: "Scope", parentType: "space", parentId: spaceId, position: 0, createdAt: 0,
+      });
+      const statusId = await ctx.db.insert("listStatuses", {
+        listId, name: "Open", category: "open", color: "#aaa", position: 0, createdAt: 0,
+      });
+      const taskId = await ctx.db.insert("tasks", {
+        listId, statusId, title: "A task", assigneeClerkIds: [], createdByClerkId: "usr_owner001",
+        position: 0, createdAt: 0,
+      });
       await emitEvent(ctx, {
         scopeType: opts.personal ? "user" : "workspace",
         scopeId: opts.personal ? "usr_owner001" : ws,
         type: opts.type ?? "task.created",
         actor: { type: "user", id: "usr_owner001", name: "Owner" },
         entityType: "task",
-        entityId: "task_1",
+        entityId: taskId,
+        listId,
         entityTitle: "A task",
       });
       const fns = await ctx.db.system.query("_scheduled_functions").collect();

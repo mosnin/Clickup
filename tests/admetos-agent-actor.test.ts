@@ -343,13 +343,18 @@ describe("agent actors on the bus", () => {
     await t.run(async (ctx) => {
       const { emitEvent } = await import("../convex/events");
       const workspace = await ctx.db.query("workspaces").first();
+      const statusId = (await ctx.db.query("listStatuses").first())!._id;
+      const taskId = await ctx.db.insert("tasks", {
+        listId, statusId, title: "A task", assigneeClerkIds: [], createdByClerkId: "usr_owner001",
+        position: 0, createdAt: 0,
+      });
       await emitEvent(ctx, {
         scopeType: "workspace",
         scopeId: workspace!._id,
         type: "task.created",
         actor: { type: "user", id: "usr_owner001", name: "Owner" },
         entityType: "task",
-        entityId: "task_1",
+        entityId: taskId,
         entityTitle: "Theirs",
         listId,
       });

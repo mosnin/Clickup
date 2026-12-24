@@ -52,12 +52,12 @@ describe("what is ready", () => {
     expect(readyTasks(g)).toEqual(["b"]);
   });
 
-  it("does not invent a blocker it cannot see", () => {
-    // A dependency outside the readable set is somebody else's business.
-    // Treating it as open would make every cross-boundary task look stuck,
-    // which is a great way to make a fleet stop working for no reason.
+  it("withholds readiness without naming an unreadable dependency", () => {
     const g = graph({ b: { blockedBy: ["invisible"] } });
-    expect(readyTasks(g)).toEqual(["b"]);
+    expect(readyTasks(g)).toEqual([]);
+    expect(unlockRanking(g)).toEqual([]);
+    expect(flowProgress(g).ready).toBe(0);
+    expect(neighbourhood(g, "b", 2).upstream).toEqual([]);
   });
 });
 

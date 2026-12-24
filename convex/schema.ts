@@ -522,7 +522,17 @@ export default defineSchema({
     .index("by_field", ["fieldId"])
     .index("by_task_and_field", ["taskId", "fieldId"]),
 
+  // Last published state transition per task. Retain after deletion.
+  taskPublicationHeads: defineTable({
+    taskId: v.id("tasks"),
+    eventId: v.id("events"),
+    org: v.string(),
+    version: v.number(),
+  }).index("by_task", ["taskId"]),
+
   tasks: defineTable({
+    // Durable idempotency marker. Deleting the successor never re-arms its parent.
+    recurrenceSuccessor: v.optional(v.id("tasks")),
     listId: v.id("lists"),
     title: v.string(),
     description: v.optional(v.string()),
@@ -2572,6 +2582,8 @@ export default defineSchema({
   // It powers three things: the human-facing activity feed, agent cursor
   // polling (events.since), and outbound webhook fan-out.
   events: defineTable({
+    taskVersion: v.optional(v.number()),
+    taskState: v.optional(v.union(v.literal("open"), v.literal("active"), v.literal("done"), v.literal("canceled"), v.literal("deleted"))),
     scopeType: v.union(v.literal("user"), v.literal("workspace")),
     scopeId: v.string(),
     type: v.string(),

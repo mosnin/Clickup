@@ -42,6 +42,8 @@ export const AGENT_TOKEN_HEADER = "admetos-agent-token";
  * type. Anything not here never leaves the deployment.
  */
 export const ADMETOS_EVENT_TYPES: Readonly<Record<string, string>> = {
+  "task.status_changed": `com.admetos.${ADMETOS_APP_ID}.task.status_changed`,
+  "task.deleted": `com.admetos.${ADMETOS_APP_ID}.task.deleted`,
   "task.created": `com.admetos.${ADMETOS_APP_ID}.task.created`,
   "task.completed": `com.admetos.${ADMETOS_APP_ID}.task.completed`,
   // A person approved a gated task. Govern reads it as a vote on a held tool
@@ -177,6 +179,8 @@ export type BusEventRow = Pick<
   | "entityTitle"
   | "listId"
   | "payload"
+  | "taskVersion"
+  | "taskState"
   | "createdAt"
 >;
 
@@ -291,7 +295,7 @@ function taskCard(row: BusEventRow, facts: BusFacts): ObjectCard {
   return {
     is: "work",
     title: clip(row.entityTitle || "Untitled task"),
-    state,
+    state: row.taskState && row.taskState !== "deleted" ? row.taskState : state,
     ...(t?.dueDate !== undefined && Number.isFinite(t.dueDate)
       ? { due: new Date(t.dueDate).toISOString() }
       : {}),
@@ -307,6 +311,7 @@ export function busObject(
   facts: BusFacts = {},
 ): { subject: string; object: ObjectCard; links: Link[] } | null {
   switch (row.type) {
+    case "task.status_changed":
     case "task.created":
     case "task.completed":
     case "task.approved": {
@@ -478,6 +483,7 @@ export function busData(
     ...(shared.links.length ? { links: shared.links } : {}),
   };
   switch (row.type) {
+    case "task.status_changed":
     case "task.created":
     case "task.completed":
     case "task.approved":
@@ -555,15 +561,19 @@ export async function buildEnvelope(
 ): Promise<AdmetosEnvelope | null> {
   const type = ADMETOS_EVENT_TYPES[row.type];
   if (!type || row.scopeType !== "workspace") return null;
-  const shared = busObject(row, facts);
-  const data = busData(row, facts);
+  const deleted = row.type === "task.deleted";
+  const shared = deleted ? { subject: operateUrn("task", row.entityId) } : busObject(row, facts);
+  const data = deleted ? {
+    taskId: row.entityId,
+    object: { is: "work", title: "Deleted task", state: "canceled" },
+  } : busData(row, facts);
   if (!shared || !data) return null;
   return {
     specversion: "1.0",
     id: await busEventId(row.createdAt, row._id),
     source: `adm://${ADMETOS_APP_ID}`,
     type,
-    time: new Date(row.createdAt).toISOString(),
+    time: new Date(row.taskVersion ?? row.createdAt).toISOString(),
     subject: shared.subject,
     datacontenttype: "application/json",
     data,

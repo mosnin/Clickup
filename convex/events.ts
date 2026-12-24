@@ -8,6 +8,7 @@ import { eventVisibility, takeVisible } from "./_eventAccess";
 import type { Actor } from "./_agentAuth";
 import { ADMETOS_EVENT_TYPES, admetosBusConfig } from "./_admetosBus";
 import { admetosAgentProofFor } from "./_admetosAgentProof";
+import { workState } from "./_admetosObjects";
 import { traceFor } from "./_admetosTrace";
 import { FIRST_ATTEMPT_CLAIM, claimDelivery, newDelivery } from "./_admetosOutbox";
 
@@ -148,6 +149,26 @@ async function queueAdmetosPublish(
   const workspace = workspaceId ? await ctx.db.get(workspaceId) : null;
   if (!workspace?.admetosOrgId) return;
   const now = Date.now();
+  if (e.entityType === "task" && e.type.startsWith("task.")) {
+    const id = ctx.db.normalizeId("tasks", e.entityId);
+    const task = id ? await ctx.db.get(id) : null;
+    if (!task || task.listId !== e.listId) return;
+    const list = await ctx.db.get(task.listId);
+    const space = list && await getSpaceForList(ctx, list);
+    if (!space || space.private || space.parentType !== "workspace" || space.parentId !== workspace._id) return;
+    const status = await ctx.db.get(task.statusId);
+    if (!status && e.type !== "task.deleted") return;
+    const head = await ctx.db.query("taskPublicationHeads")
+      .withIndex("by_task", q => q.eq("taskId", task._id)).unique();
+    // The graph orders by millisecond. Serialize per occurrence, even for
+    // multiple transitions in the same mutation. Preserve the actual event clock.
+    const version = Math.max(now, (head?.version ?? -1) + 1);
+    const taskState = e.type === "task.deleted" ? "deleted" : workState(status?.category);
+    await ctx.db.patch(eventId, { taskVersion: version, taskState });
+    const next = { taskId: task._id, eventId, org: workspace.admetosOrgId, version };
+    if (head) await ctx.db.replace(head._id, next);
+    else await ctx.db.insert("taskPublicationHeads", next);
+  }
   const proof = admetosAgentProofFor(ctx.db, e.actor, workspace._id, now);
   const traceId = traceFor(ctx.db);
   const held = claimDelivery(newDelivery(now), now, FIRST_ATTEMPT_CLAIM)!;

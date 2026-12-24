@@ -168,7 +168,7 @@ async function spawnRecurringInstance(
   ctx: MutationCtx,
   completedTask: Doc<"tasks">,
 ): Promise<void> {
-  if (!completedTask.recurrence) return;
+  if (!completedTask.recurrence || completedTask.recurrenceSuccessor) return;
 
   const baseDue = completedTask.dueDate ?? Date.now();
   const newDue = addRecurrence(baseDue, completedTask.recurrence);
@@ -176,7 +176,7 @@ async function spawnRecurringInstance(
     ? addRecurrence(completedTask.startDate, completedTask.recurrence)
     : undefined;
 
-  await createTaskCore(
+  const successor = await createTaskCore(
     ctx,
     {
       listId: completedTask.listId,
@@ -192,6 +192,7 @@ async function spawnRecurringInstance(
     },
     { type: "system", id: "recurrence", name: "Recurrence" },
   );
+  await ctx.db.patch(completedTask._id, { recurrenceSuccessor: successor });
 }
 
 const priorityValidator = v.union(
@@ -960,7 +961,18 @@ export async function updateTaskCore(
   if (!wasComplete && willBeComplete) {
     await emitTaskEvent(ctx, updated, "task.completed", actor);
     await applyAutomations(ctx, updated, "status_changed_to_complete");
-    await spawnRecurringInstance(ctx, updated);
+    const final = await ctx.db.get(args.taskId);
+    if (final) {
+      if (final.statusId !== updated.statusId) {
+        await emitTaskEvent(ctx, final, "task.status_changed", {
+          type: "system", id: "automation", name: "Automation",
+        });
+      }
+      const status = await ctx.db.get(final.statusId);
+      if (status?.category === "complete" || status?.category === "closed") {
+        await spawnRecurringInstance(ctx, final);
+      }
+    }
   }
   // A step reaching complete or closed (by this patch or an automation it
   // set off) may finish its run.
@@ -1225,6 +1237,7 @@ export async function removeTaskCore(
       deleted.push(s);
       await cleanupTaskArtifacts(ctx, s._id);
       await decrementRollupForTask(ctx, s);
+      await emitTaskEvent(ctx, s, "task.deleted", actor);
       await ctx.db.delete(s._id);
     }
   }

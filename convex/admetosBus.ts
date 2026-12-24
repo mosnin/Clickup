@@ -1,3 +1,5 @@
+import { getSpaceForList } from "./_authz";
+import { workState } from "./_admetosObjects";
 import { v } from "convex/values";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import type { ActionCtx, QueryCtx } from "./_generated/server";
@@ -12,6 +14,7 @@ import {
   type PublishOutcome,
   admetosBusConfig,
   buildEnvelope,
+  busEventId,
   isTraceId,
   newTraceId,
   publishToBus,
@@ -56,6 +59,7 @@ const MAX_RUNS_READ = 500;
  */
 async function factsFor(ctx: QueryCtx, event: Doc<"events">): Promise<BusFacts> {
   if (
+    event.type === "task.status_changed" ||
     event.type === "task.created" ||
     event.type === "task.completed" ||
     event.type === "task.approved"
@@ -117,10 +121,23 @@ async function factsFor(ctx: QueryCtx, event: Doc<"events">): Promise<BusFacts> 
 }
 
 export const _event = internalQuery({
-  args: { eventId: v.id("events") },
-  handler: async (ctx, { eventId }) => {
+  args: { eventId: v.id("events"), expectedOrg: v.optional(v.string()) },
+  handler: async (ctx, { eventId, expectedOrg }) => {
     const event = await ctx.db.get(eventId);
     if (!event) return null;
+    // Do not enrich a queued public event from a private or moved task.
+    if (event.taskVersion !== undefined) {
+      const space = event.spaceId && await ctx.db.get(event.spaceId);
+      if (!space || space.private || space.parentType !== "workspace" || space.parentId !== event.scopeId) return null;
+      const ws = ctx.db.normalizeId("workspaces", space.parentId);
+      if (!ws || (await ctx.db.get(ws))?.admetosOrgId !== expectedOrg) return null;
+      const id = ctx.db.normalizeId("tasks", event.entityId);
+      const task = id && await ctx.db.get(id);
+      if (task) {
+        const list = await ctx.db.get(task.listId);
+        if (!list || task.listId !== event.listId || (await getSpaceForList(ctx, list))?._id !== event.spaceId) return null;
+      }
+    }
     return { event, facts: await factsFor(ctx, event) };
   },
 });
@@ -266,7 +283,7 @@ async function attempt(
 
   let found;
   try {
-    found = await ctx.runQuery(internal.admetosBus._event, { eventId: row.eventId });
+    found = await ctx.runQuery(internal.admetosBus._event, { eventId: row.eventId, expectedOrg: row.orgId });
   } catch (err) {
     await settle("retry", { error: `could not read the event: ${err instanceof Error ? err.message : String(err)}` });
     return;
@@ -422,5 +439,35 @@ export const redrive = internalMutation({
     await ctx.db.patch(row._id, { ...back, updatedAt: now });
     await ctx.scheduler.runAfter(0, internal.admetosBus.drain, {});
     return { redriven: true };
+  },
+});
+
+// Only compare a state and event already seen by the reader. Never return
+// a title, another occurrence, or the replacement value on disagreement.
+export const _currentTask = internalQuery({
+  args: { org: v.string(), id: v.string(), event: v.string(), state: v.string() },
+  handler: async (ctx, args) => {
+    const taskId = ctx.db.normalizeId("tasks", args.id);
+    if (!taskId) return false;
+    const head = await ctx.db.query("taskPublicationHeads")
+      .withIndex("by_task", q => q.eq("taskId", taskId)).unique();
+    if (!head || head.org !== args.org) return false;
+    const e = await ctx.db.get(head.eventId);
+    if (!e?.spaceId || e.taskState !== args.state || e.taskVersion !== head.version) return false;
+    // Node history is bounded. A live card can also be matched by its exact
+    // owner-assigned monotonic time when its event has rotated out of history.
+    if (args.event !== await busEventId(e.createdAt, e._id) &&
+        (args.state === "deleted" || args.event !== `version:${head.version}`)) return false;
+    const space = await ctx.db.get(e.spaceId);
+    if (!space || space.private || space.parentType !== "workspace" || space.parentId !== e.scopeId) return false;
+    const workspace = ctx.db.normalizeId("workspaces", space.parentId);
+    if (!workspace || (await ctx.db.get(workspace))?.admetosOrgId !== args.org) return false;
+    const task = await ctx.db.get(taskId);
+    if (args.state === "deleted") return task === null && e.type === "task.deleted";
+    if (!task || task.listId !== e.listId) return false;
+    const list = await ctx.db.get(task.listId);
+    if (!list || (await getSpaceForList(ctx, list))?._id !== e.spaceId) return false;
+    const status = await ctx.db.get(task.statusId);
+    return !!status && status.listId === task.listId && workState(status.category) === args.state;
   },
 });

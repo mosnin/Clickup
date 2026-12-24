@@ -39,7 +39,7 @@ export type GraphNode = {
   id: string;
   /** Complete or closed — a done task blocks nothing. */
   done: boolean;
-  /** Ids this task waits on. Unknown ids are ignored, not assumed open. */
+  /** Ids this task waits on. Missing ids prevent certifying readiness. */
   blockedBy: string[];
 };
 
@@ -64,9 +64,8 @@ function index(nodes: GraphNode[]): Index {
   const dependents = new Map<string, string[]>();
   for (const n of nodes) {
     for (const dep of n.blockedBy) {
-      // An edge to a task we cannot see is dropped rather than invented. A
-      // blocker outside the readable set is somebody else's business, and
-      // treating it as open would make every cross-boundary task look stuck.
+      // Traversal never includes an unseen task. Readiness is stricter:
+      // a missing dependency cannot prove an open task is ready.
       if (!byId.has(dep)) continue;
       const list = dependents.get(dep);
       if (list) list.push(n.id);
@@ -76,19 +75,15 @@ function index(nodes: GraphNode[]): Index {
   return { byId, dependents };
 }
 
-/** Open blockers only — a done blocker is history. */
-function openBlockers(node: GraphNode, idx: Index): string[] {
-  return node.blockedBy.filter((id) => {
-    const b = idx.byId.get(id);
-    return b !== undefined && !b.done;
-  });
+/** Unknown dependencies are private. Never advertise them as satisfied. */
+function ready(n: GraphNode, idx: Index): boolean {
+  return !n.done && n.blockedBy.every(id => idx.byId.get(id)?.done === true);
 }
 
-/** Open, and nothing open is in front of it. */
 export function readyTasks(nodes: GraphNode[]): string[] {
   const idx = index(nodes);
   return nodes
-    .filter((n) => !n.done && openBlockers(n, idx).length === 0)
+    .filter((n) => ready(n, idx))
     .map((n) => n.id);
 }
 
@@ -144,10 +139,8 @@ export function unlockRanking(
   nodes: GraphNode[],
 ): { id: string; unlocks: number; depth: number }[] {
   const idx = index(nodes);
-  const ready = nodes.filter(
-    (n) => !n.done && openBlockers(n, idx).length === 0,
-  );
-  return ready
+  const candidates = nodes.filter(n => ready(n, idx));
+  return candidates
     .map((n) => ({
       id: n.id,
       unlocks: descendants(idx, n.id).size,
@@ -261,8 +254,7 @@ export function structuralStalls(
   const idx = index(nodes);
   const stalls: { id: string; blocking: number }[] = [];
   for (const n of nodes) {
-    if (n.done) continue;
-    if (openBlockers(n, idx).length > 0) continue;
+    if (!ready(n, idx)) continue;
     // Ready, and nobody can pick it up.
     if (canReach(n.id)) continue;
     stalls.push({ id: n.id, blocking: descendants(idx, n.id).size });

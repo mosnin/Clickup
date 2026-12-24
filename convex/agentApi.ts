@@ -6239,6 +6239,9 @@ export const getTaskGraph = query({
     return {
       listId,
       progress: flowProgress(nodes),
+      // Do not disclose the absent ids or certify a partial dependency graph.
+      dependencyCoverage: nodes.some(n => n.blockedBy.some(id => !titles.has(id)))
+        ? "partial" : "complete",
       // Best first: what releases the most downstream work.
       nextBest: unlockRanking(nodes)
         .slice(0, 10)
